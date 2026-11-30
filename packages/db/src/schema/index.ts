@@ -10,6 +10,7 @@ export * from './shop';
 // M3: purchase_order
 // M4: stock, shop, route
 // M5: sale, sale_line
+export * from './sale';
 // M6: credit_entry
 // M7: return
 // M8: web_order
