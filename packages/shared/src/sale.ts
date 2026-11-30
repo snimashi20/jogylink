@@ -90,11 +90,7 @@ export type ConfirmSignature = z.infer<typeof ConfirmSignatureSchema>;
  * Financial records are append-only after posting; never hard-deleted).
  */
 export const ReverseSaleSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(3, 'Enter the reason for reversing this sale receipt')
-    .max(240),
+  reason: z.string().trim().min(3, 'Enter the reason for reversing this sale receipt').max(240),
 });
 export type ReverseSale = z.infer<typeof ReverseSaleSchema>;
 

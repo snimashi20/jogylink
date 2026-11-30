@@ -246,15 +246,11 @@ class InMemoryOfflineBillingRepository implements PosBillingRepository {
     return sale;
   }
 
-  async confirmSignature(
-    saleId: string,
-    input: string | ConfirmSignature,
-  ): Promise<SaleResponse> {
+  async confirmSignature(saleId: string, input: string | ConfirmSignature): Promise<SaleResponse> {
     const sale = this.sales.get(saleId);
     if (!sale) throw new Error('Sale not found');
 
-    const payload: ConfirmSignature =
-      typeof input === 'string' ? { signerName: input } : input;
+    const payload: ConfirmSignature = typeof input === 'string' ? { signerName: input } : input;
     const trimmedSigner = payload.signerName?.trim() || null;
     const trimmedRefusal = payload.signatureRefusedReason?.trim() || null;
 

@@ -9,6 +9,7 @@
     "allowJs": false,
     "noEmit": true,
     "declaration": false,
+    "declarationMap": false,
     "incremental": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
