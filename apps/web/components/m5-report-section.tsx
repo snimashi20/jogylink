@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react';
 import { ProductProfitReportResponseSchema } from '@jogylink/shared';
-import { MoneyDisplay } from '@jogylink/ui';
 import type { DateRange } from '../lib/date-range';
+import { formatRs } from '../lib/format';
 import { apiGet } from '../lib/server-api';
 import { WidgetCard } from './widget-card';
+
+function renderMoneyCell(amount: number, strong = false): ReactNode {
+  const isNegative = amount < 0;
+  const formatted = isNegative ? `-${formatRs(Math.abs(amount))}` : formatRs(amount);
+  return (
+    <span
+      className={[
+        'block text-right tabular-nums whitespace-nowrap',
+        strong ? 'font-semibold' : 'font-normal',
+        isNegative ? 'text-alarm font-semibold' : 'text-charcoal',
+      ].join(' ')}
+    >
+      {formatted}
+    </span>
+  );
+}
 
 export async function SellersAndProfitSection({ range }: { range: DateRange }): Promise<ReactNode> {
   try {
@@ -51,15 +67,9 @@ export async function SellersAndProfitSection({ range }: { range: DateRange }): 
                   <td className="px-3 py-2 text-stone">{row.batchCode}</td>
                   <td className="px-3 py-2 capitalize text-stone">{row.priceType}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{row.unitsSold}</td>
-                  <td className="px-3 py-2 text-right">
-                    <MoneyDisplay amount={row.revenue} align="right" />
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <MoneyDisplay amount={row.estimatedCost} align="right" />
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <MoneyDisplay amount={row.grossProfit} align="right" size="strong" />
-                  </td>
+                  <td className="px-3 py-2 text-right">{renderMoneyCell(row.revenue)}</td>
+                  <td className="px-3 py-2 text-right">{renderMoneyCell(row.estimatedCost)}</td>
+                  <td className="px-3 py-2 text-right">{renderMoneyCell(row.grossProfit, true)}</td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold">
                     {row.marginPercent.toFixed(1)}%
                   </td>
