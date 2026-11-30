@@ -8,6 +8,7 @@ import { RoutesModule } from './routes/routes.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
 import { UsersModule } from './users/users.module';
+import { SalesModule } from './sales/sales.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     ShopsModule,
     RoutesModule,
+    SalesModule,
   ],
   controllers: [HealthController],
 })
