@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, like, lte } from 'drizzle-orm';
 import { products, routes, saleLines, sales, shops, users } from '@jogylink/db';
 import {
   calculateSaleTotalsCents,
@@ -30,6 +30,17 @@ import { DB, type Db } from '../db/db.module';
 import { SettingsService } from '../settings/settings.service';
 
 const moneyString = (cents: number): string => fromCents(cents).toFixed(2);
+
+const COLOMBO_OFFSET = '+05:30';
+const MAX_RECEIPT_RETRIES = 5;
+
+function colomboDayStart(isoDate: string): Date {
+  return new Date(`${isoDate}T00:00:00.000${COLOMBO_OFFSET}`);
+}
+
+function colomboDayEnd(isoDate: string): Date {
+  return new Date(`${isoDate}T23:59:59.999${COLOMBO_OFFSET}`);
+}
 
 @Injectable()
 export class SalesService {
@@ -134,61 +145,95 @@ export class SalesService {
       if (route) routeLabel = route.name;
     }
 
-    const receiptNo = input.receiptNo ?? this.generateReceiptNo(soldAt);
+    let lastReceiptNo = input.receiptNo ?? '';
 
-    try {
-      const saleId = await this.db.transaction(async (tx) => {
-        const [insertedSale] = await tx
-          .insert(sales)
-          .values({
-            ...(input.id ? { id: input.id } : {}),
-            receiptNo,
-            shopId: shop.id,
-            routeLabel,
-            soldAt,
-            status: 'completed',
-            goodsTotal: moneyString(totals.goodsTotalCents),
-            returnsDeducted: moneyString(totals.returnsDeductedCents),
-            netBill: moneyString(totals.netBillCents),
-            previousBalance: moneyString(totals.previousBalanceCents),
-            totalDue: moneyString(totals.totalDueCents),
-            paidAmount: moneyString(totals.paidAmountCents),
-            outstandingBalance: moneyString(totals.outstandingBalanceCents),
-            paymentType: totals.paymentType,
-            dueDate,
-            signatureReceived: input.signatureReceived,
-            signerName: input.signerName ?? null,
-            signaturePhotoUrl: input.signaturePhotoUrl ?? null,
-            signatureRefusedReason: input.signatureRefusedReason ?? null,
-            returnsSnapshot: input.returns,
-            servedBy: servedByUserId,
-          })
-          .returning({ id: sales.id });
+    for (let attempt = 0; attempt < MAX_RECEIPT_RETRIES; attempt++) {
+      let receiptNo = input.receiptNo;
+      try {
+        const saleId = await this.db.transaction(async (tx) => {
+          const resolvedReceiptNo = receiptNo ?? (await this.generateNextReceiptNo(tx, soldAt));
+          receiptNo = resolvedReceiptNo;
+          lastReceiptNo = resolvedReceiptNo;
 
-        await tx.insert(saleLines).values(
-          preparedLines.map((line) => ({
-            saleId: insertedSale!.id,
-            productId: line.productId,
-            batchId: line.batchId,
-            batchCode: line.batchCode,
-            qty: line.qty,
-            unitPrice: moneyString(line.unitPriceCents),
-            unitCost: moneyString(line.unitCostCents),
-            priceType: line.priceType,
-            lineTotal: moneyString(line.lineTotalCents),
-          })),
-        );
+          const [insertedSale] = await tx
+            .insert(sales)
+            .values({
+              ...(input.id ? { id: input.id } : {}),
+              receiptNo: resolvedReceiptNo,
+              shopId: shop.id,
+              routeLabel,
+              soldAt,
+              status: 'completed',
+              goodsTotal: moneyString(totals.goodsTotalCents),
+              returnsDeducted: moneyString(totals.returnsDeductedCents),
+              netBill: moneyString(totals.netBillCents),
+              previousBalance: moneyString(totals.previousBalanceCents),
+              totalDue: moneyString(totals.totalDueCents),
+              paidAmount: moneyString(totals.paidAmountCents),
+              outstandingBalance: moneyString(totals.outstandingBalanceCents),
+              paymentType: totals.paymentType,
+              dueDate,
+              signatureReceived: input.signatureReceived,
+              signerName: input.signerName ?? null,
+              signaturePhotoUrl: input.signaturePhotoUrl ?? null,
+              signatureRefusedReason: input.signatureRefusedReason ?? null,
+              returnsSnapshot: input.returns,
+              servedBy: servedByUserId,
+            })
+            .returning({ id: sales.id });
 
-        return insertedSale!.id;
-      });
+          await tx.insert(saleLines).values(
+            preparedLines.map((line) => ({
+              saleId: insertedSale!.id,
+              productId: line.productId,
+              batchId: line.batchId,
+              batchCode: line.batchCode,
+              qty: line.qty,
+              unitPrice: moneyString(line.unitPriceCents),
+              unitCost: moneyString(line.unitCostCents),
+              priceType: line.priceType,
+              lineTotal: moneyString(line.lineTotalCents),
+            })),
+          );
 
-      return this.get(saleId);
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new ConflictException(`A sale with receipt number "${receiptNo}" already exists`);
+          return insertedSale!.id;
+        });
+
+        return this.get(saleId);
+      } catch (err) {
+        if (!isUniqueViolation(err)) {
+          throw err;
+        }
+
+        // Concurrent replay of the same client UUID: return the winning sale idempotently.
+        if (input.id) {
+          const [existing] = await this.db
+            .select({ id: sales.id })
+            .from(sales)
+            .where(eq(sales.id, input.id))
+            .limit(1);
+          if (existing) {
+            return this.get(existing.id);
+          }
+        }
+
+        // Explicit caller-supplied receipt number collided with another sale.
+        if (input.receiptNo) {
+          throw new ConflictException(
+            `A sale with receipt number "${input.receiptNo}" already exists`,
+          );
+        }
+
+        // Auto-generated sequential receipt number collided under concurrency: retry.
+        if (attempt === MAX_RECEIPT_RETRIES - 1) {
+          throw new ConflictException(
+            `Could not allocate a unique receipt number after ${MAX_RECEIPT_RETRIES} attempts (last tried "${lastReceiptNo}")`,
+          );
+        }
       }
-      throw err;
     }
+
+    throw new ConflictException('Could not allocate a unique receipt number');
   }
 
   async get(id: string): Promise<SaleResponse> {
@@ -203,8 +248,8 @@ export class SalesService {
   async list(query: SaleListQuery): Promise<SaleListResponse> {
     const filters = [];
     if (query.shopId) filters.push(eq(sales.shopId, query.shopId));
-    if (query.from) filters.push(gte(sales.soldAt, new Date(`${query.from}T00:00:00.000Z`)));
-    if (query.to) filters.push(lte(sales.soldAt, new Date(`${query.to}T23:59:59.999Z`)));
+    if (query.from) filters.push(gte(sales.soldAt, colomboDayStart(query.from)));
+    if (query.to) filters.push(lte(sales.soldAt, colomboDayEnd(query.to)));
 
     const where = filters.length > 0 ? and(...filters) : undefined;
     const offset = (query.page - 1) * query.pageSize;
@@ -267,11 +312,19 @@ export class SalesService {
         reversalReason: input.reason.trim(),
         reversedAt: new Date(),
       })
-      .where(eq(sales.id, id))
+      .where(and(eq(sales.id, id), eq(sales.status, 'completed')))
       .returning({ id: sales.id });
 
     if (!updated) {
-      throw new NotFoundException('Sale receipt not found');
+      const [existing] = await this.db
+        .select({ id: sales.id, status: sales.status })
+        .from(sales)
+        .where(eq(sales.id, id))
+        .limit(1);
+      if (!existing) {
+        throw new NotFoundException('Sale receipt not found');
+      }
+      throw new ConflictException('Sale receipt has already been reversed');
     }
     return this.get(updated.id);
   }
@@ -287,8 +340,8 @@ export class SalesService {
    * Excludes reversed sales per append-only financial integrity rules.
    */
   async getSummary(from: string, to: string): Promise<SalesSummaryResponse> {
-    const startDate = new Date(`${from}T00:00:00.000Z`);
-    const endDate = new Date(`${to}T23:59:59.999Z`);
+    const startDate = colomboDayStart(from);
+    const endDate = colomboDayEnd(to);
 
     const rows = await this.db
       .select()
@@ -332,8 +385,8 @@ export class SalesService {
    * Excludes reversed sales per append-only financial integrity rules.
    */
   async getProductProfitReport(from: string, to: string): Promise<ProductProfitReportResponse> {
-    const startDate = new Date(`${from}T00:00:00.000Z`);
-    const endDate = new Date(`${to}T23:59:59.999Z`);
+    const startDate = colomboDayStart(from);
+    const endDate = colomboDayEnd(to);
 
     const matchingSales = await this.db
       .select({ id: sales.id })
@@ -507,9 +560,24 @@ export class SalesService {
     });
   }
 
-  private generateReceiptNo(date: Date): string {
-    const year = date.getUTCFullYear();
-    const randomPart = String(Math.floor(10000 + Math.random() * 90000));
-    return `INV-${year}-${randomPart}`;
+  private async generateNextReceiptNo(tx: Pick<Db, 'select'>, date: Date): Promise<string> {
+    const colomboYear = new Date(date.getTime() + 5.5 * 60 * 60 * 1000).getUTCFullYear();
+    const prefix = `INV-${colomboYear}-`;
+
+    const rows = await tx
+      .select({ receiptNo: sales.receiptNo })
+      .from(sales)
+      .where(like(sales.receiptNo, `${prefix}%`));
+
+    let maxSeq = 0;
+    for (const row of rows) {
+      const suffix = row.receiptNo.slice(prefix.length);
+      if (/^\d+$/.test(suffix)) {
+        const parsed = Number.parseInt(suffix, 10);
+        if (parsed > maxSeq) maxSeq = parsed;
+      }
+    }
+
+    return `${prefix}${String(maxSeq + 1).padStart(5, '0')}`;
   }
 }

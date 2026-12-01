@@ -3,8 +3,11 @@ import {
   calculateSaleTotalsCents,
   ConfirmSignatureSchema,
   formatThermalReceipt,
+  IsoDateStringSchema,
   resolveSaleLineUnitPriceCents,
   ReverseSaleSchema,
+  SaleAnalyticsQuerySchema,
+  SaleListQuerySchema,
   toCents,
   type SaleResponse,
 } from '../src';
@@ -125,5 +128,32 @@ describe('M5 — sale arithmetic, pricing, and 48-column thermal receipt', () =>
     expect(text).toContain('Receipt No : INV-2026-04821');
     expect(text).toContain('Shop Owner Signature:');
     expect(text).toContain('All prices are wholesale (trade) prices');
+
+    // Long shop/server names must still be truncated to 48 columns
+    const longText = formatThermalReceipt({
+      ...sampleSale,
+      shopName: 'Sri Lanka Super Wholesale Confectionery Distributors Pvt Ltd',
+      shopLocality: 'Bandaragama Junction',
+      servedByName: 'K. Sunil Bandara Wickramasinghe',
+    });
+    for (const line of longText.split('\n')) {
+      expect(line.length).toBeLessThanOrEqual(48);
+    }
+  });
+
+  it('validates ISO date query parameters for sales list and analytics endpoints', () => {
+    expect(IsoDateStringSchema.safeParse('2026-11-05').success).toBe(true);
+    expect(IsoDateStringSchema.safeParse('garbage').success).toBe(false);
+    expect(IsoDateStringSchema.safeParse('2026-02-31').success).toBe(false);
+
+    expect(SaleListQuerySchema.safeParse({ from: '2026-11-01', to: '2026-11-30' }).success).toBe(
+      true,
+    );
+    expect(SaleListQuerySchema.safeParse({ from: 'not-a-date' }).success).toBe(false);
+
+    expect(
+      SaleAnalyticsQuerySchema.safeParse({ from: '2026-11-01', to: '2026-11-30' }).success,
+    ).toBe(true);
+    expect(SaleAnalyticsQuerySchema.safeParse({ to: '2026-13-40' }).success).toBe(false);
   });
 });

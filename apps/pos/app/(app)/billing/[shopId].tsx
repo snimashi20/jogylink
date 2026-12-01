@@ -15,6 +15,17 @@ import {
   posPalette,
 } from '../../../src/components/PosBillingComponents';
 
+interface CartEntry {
+  item: PosSellableItem;
+  qty: number;
+}
+
+function getCatalogLineKey(
+  item: Pick<PosSellableItem, 'productId' | 'batchId' | 'batchCode'>,
+): string {
+  return `${item.productId}:${item.batchId ?? item.batchCode}`;
+}
+
 export default function PosBillingScreen() {
   const { shopId } = useLocalSearchParams<{ shopId: string }>();
   const router = useRouter();
@@ -23,8 +34,7 @@ export default function PosBillingScreen() {
   const [shop, setShop] = useState<PosShopSummary | null>(null);
   const [catalog, setCatalog] = useState<PosSellableItem[]>([]);
   const [search, setSearch] = useState('');
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [returnsDeducted, setReturnsDeducted] = useState<number>(0);
+  const [cart, setCart] = useState<Record<string, CartEntry>>({});
 
   useEffect(() => {
     if (shopId) {
@@ -36,36 +46,44 @@ export default function PosBillingScreen() {
     void repo.getSellableVanCatalog(search).then(setCatalog);
   }, [search]);
 
-  const summary = useMemo(() => {
-    let itemCount = 0;
-    let goodsTotalCents = 0;
-    for (const item of catalog) {
-      const qty = quantities[item.productId] ?? 0;
-      if (qty > 0) {
-        itemCount += 1;
-        goodsTotalCents += toCents(item.wholesalePrice) * qty;
+  function handleChangeQuantity(item: PosSellableItem, nextQty: number) {
+    const key = getCatalogLineKey(item);
+    setCart((prev) => {
+      if (nextQty <= 0) {
+        if (!(key in prev)) return prev;
+        const { [key]: _, ...rest } = prev;
+        return rest;
       }
+      return { ...prev, [key]: { item, qty: nextQty } };
+    });
+  }
+
+  const summary = useMemo(() => {
+    const entries = Object.values(cart);
+    let goodsTotalCents = 0;
+    for (const { item, qty } of entries) {
+      goodsTotalCents += toCents(item.wholesalePrice) * qty;
     }
-    const returnsCents = Math.min(goodsTotalCents, toCents(returnsDeducted));
+    const returnsCents = 0;
     const netBillCents = Math.max(0, goodsTotalCents - returnsCents);
     return {
-      itemCount,
+      itemCount: entries.length,
       goodsTotal: fromCents(goodsTotalCents),
       returnsAmount: fromCents(returnsCents),
       netBill: fromCents(netBillCents),
     };
-  }, [catalog, quantities, returnsDeducted]);
+  }, [cart]);
 
   if (!shop) return null;
 
   function handleProceedToPayment() {
-    const selectedLines = catalog
-      .filter((item) => (quantities[item.productId] ?? 0) > 0)
-      .map((item) => ({
+    const selectedLines = Object.values(cart)
+      .filter(({ qty }) => qty > 0)
+      .map(({ item, qty }) => ({
         productId: item.productId,
         batchId: item.batchId,
         batchCode: item.batchCode,
-        qty: quantities[item.productId]!,
+        qty,
         priceType: 'wholesale' as const,
       }));
 
@@ -130,16 +148,17 @@ export default function PosBillingScreen() {
         />
 
         {/* C5 Product Rows */}
-        {catalog.map((item) => (
-          <PosProductRow
-            key={`${item.productId}-${item.batchCode}`}
-            item={item}
-            quantity={quantities[item.productId] ?? 0}
-            onChangeQuantity={(nextQty) =>
-              setQuantities((prev) => ({ ...prev, [item.productId]: nextQty }))
-            }
-          />
-        ))}
+        {catalog.map((item) => {
+          const lineKey = getCatalogLineKey(item);
+          return (
+            <PosProductRow
+              key={lineKey}
+              item={item}
+              quantity={cart[lineKey]?.qty ?? 0}
+              onChangeQuantity={(nextQty) => handleChangeQuantity(item, nextQty)}
+            />
+          );
+        })}
       </ScrollView>
 
       {/* Sticky Bottom Action Bar (Level 2 Elevation, 72px primary action) */}
@@ -176,21 +195,23 @@ export default function PosBillingScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
+          {/* Returns flow is owned by M7; disabled until M7 integrates line-backed returns */}
           <Pressable
             accessibilityRole="button"
-            onPress={() => setReturnsDeducted((prev) => (prev === 0 ? 600 : 0))}
+            accessibilityState={{ disabled: true }}
+            disabled
             style={{
               height: 72,
               paddingHorizontal: 16,
               borderRadius: 6,
               borderWidth: 1,
-              borderColor: posPalette.charcoal,
-              backgroundColor: posPalette.white,
+              borderColor: posPalette.lightSand,
+              backgroundColor: posPalette.cream,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.stone }}>
               + ADD RETURN
             </Text>
           </Pressable>

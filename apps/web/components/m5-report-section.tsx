@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import { ProductProfitReportResponseSchema } from '@jogylink/shared';
 import type { DateRange } from '../lib/date-range';
 import { formatRs } from '../lib/format';
@@ -80,7 +81,8 @@ export async function SellersAndProfitSection({ range }: { range: DateRange }): 
         </div>
       </WidgetCard>
     );
-  } catch {
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
     return (
       <WidgetCard title="Best and worst sellers, profit per product" owner="M5" state="error" wide>
         Could not load product profitability report.

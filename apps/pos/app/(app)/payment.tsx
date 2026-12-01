@@ -1,11 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { fromCents, toCents, type PaymentType, type SaleLineInput } from '@jogylink/shared';
+import {
+  fromCents,
+  toCents,
+  type PaymentType,
+  type SaleLineInput,
+  type SaleResponse,
+} from '@jogylink/shared';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { printSingleCopySaleReceipt } from '../../src/billing/printer';
 import { getPosBillingRepository, type PosShopSummary } from '../../src/billing/repository';
 import { PosMoneyDisplay, posPalette } from '../../src/components/PosBillingComponents';
+
+function generateClientUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 export default function PosPaymentScreen() {
   const params = useLocalSearchParams<{
@@ -19,9 +36,11 @@ export default function PosPaymentScreen() {
   const { state } = useAuth();
   const repo = getPosBillingRepository();
 
+  const saleIdRef = useRef<string>(generateClientUuid());
   const [shop, setShop] = useState<PosShopSummary | null>(null);
   const [mode, setMode] = useState<PaymentType>('part_cash');
   const [paidInput, setPaidInput] = useState<string>('0');
+  const [savedSale, setSavedSale] = useState<SaleResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +74,7 @@ export default function PosPaymentScreen() {
   const dueDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   function selectPaymentMode(nextMode: PaymentType) {
+    if (savedSale) return;
     setMode(nextMode);
     if (nextMode === 'cash') {
       setPaidInput(totalDue.toFixed(2));
@@ -64,24 +84,30 @@ export default function PosPaymentScreen() {
   }
 
   async function handlePrintAndSave() {
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      const lines = JSON.parse(params.linesJson ?? '[]') as SaleLineInput[];
-      const servedByName = state.status === 'signed-in' ? state.user.name : 'K. Sunil';
+      let sale = savedSale;
+      if (!sale) {
+        const lines = JSON.parse(params.linesJson ?? '[]') as SaleLineInput[];
+        const servedByName = state.status === 'signed-in' ? state.user.name : 'K. Sunil';
 
-      const sale = await repo.saveSale(
-        {
-          shopId: shop!.id,
-          lines,
-          returns: [],
-          returnsDeducted,
-          previousBalance: shop!.outstandingBalance,
-          paidAmount: fromCents(parsedPaidCents),
-          signatureReceived: false,
-        },
-        servedByName,
-      );
+        sale = await repo.saveSale(
+          {
+            id: saleIdRef.current,
+            shopId: shop!.id,
+            lines,
+            returns: [],
+            returnsDeducted,
+            previousBalance: shop!.outstandingBalance,
+            paidAmount: fromCents(parsedPaidCents),
+            signatureReceived: false,
+          },
+          servedByName,
+        );
+        setSavedSale(sale);
+      }
 
       await printSingleCopySaleReceipt(sale);
       router.replace(`/(app)/signature/${sale.id}`);
@@ -104,8 +130,14 @@ export default function PosPaymentScreen() {
           alignItems: 'center',
         }}
       >
-        <Pressable onPress={() => router.back()}>
-          <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.white }}>
+        <Pressable disabled={submitting || Boolean(savedSale)} onPress={() => router.back()}>
+          <Text
+            style={{
+              fontSize: 18,
+              fontWeight: '700',
+              color: submitting || savedSale ? posPalette.lightSand : posPalette.white,
+            }}
+          >
             {'< Back'}
           </Text>
         </Pressable>
@@ -171,6 +203,7 @@ export default function PosPaymentScreen() {
                 <Pressable
                   key={option.key}
                   accessibilityRole="button"
+                  disabled={submitting || Boolean(savedSale)}
                   onPress={() => selectPaymentMode(option.key)}
                   style={{
                     flex: 1,
@@ -182,6 +215,7 @@ export default function PosPaymentScreen() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     paddingHorizontal: 8,
+                    opacity: savedSale ? 0.6 : 1,
                   }}
                 >
                   <Text
@@ -206,7 +240,7 @@ export default function PosPaymentScreen() {
           </Text>
           <TextInput
             value={paidInput}
-            editable={mode === 'part_cash'}
+            editable={mode === 'part_cash' && !savedSale}
             keyboardType="decimal-pad"
             onChangeText={setPaidInput}
             style={{
@@ -214,7 +248,8 @@ export default function PosPaymentScreen() {
               borderRadius: 6,
               borderWidth: 1,
               borderColor: posPalette.charcoal,
-              backgroundColor: mode === 'part_cash' ? posPalette.white : posPalette.cream,
+              backgroundColor:
+                mode === 'part_cash' && !savedSale ? posPalette.white : posPalette.cream,
               paddingHorizontal: 16,
               fontSize: 24,
               fontWeight: '700',
@@ -245,7 +280,7 @@ export default function PosPaymentScreen() {
 
         {error ? (
           <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.dangerCrimson }}>
-            {error}
+            {savedSale ? `Bill ${savedSale.receiptNo} is saved. Printer error: ${error}` : error}
           </Text>
         ) : null}
 
@@ -257,13 +292,17 @@ export default function PosPaymentScreen() {
           style={{
             height: 72,
             borderRadius: 6,
-            backgroundColor: posPalette.bucketRed,
+            backgroundColor: submitting ? posPalette.stone : posPalette.bucketRed,
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
           <Text style={{ fontSize: 20, fontWeight: '700', color: posPalette.white }}>
-            {submitting ? 'PRINTING RECEIPT…' : 'PRINT RECEIPT'}
+            {submitting
+              ? 'PRINTING RECEIPT…'
+              : savedSale
+                ? `RETRY PRINT RECEIPT (${savedSale.receiptNo})`
+                : 'PRINT RECEIPT'}
           </Text>
         </Pressable>
       </ScrollView>

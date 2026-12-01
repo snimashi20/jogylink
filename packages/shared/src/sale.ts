@@ -142,14 +142,30 @@ export const SaleResponseSchema = z.object({
 });
 export type SaleResponse = z.infer<typeof SaleResponseSchema>;
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const IsoDateStringSchema = z
+  .string()
+  .regex(ISO_DATE_RE, 'Date must be in YYYY-MM-DD format')
+  .refine((val) => {
+    const d = new Date(`${val}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === val;
+  }, 'Enter a valid calendar date (YYYY-MM-DD)');
+
 export const SaleListQuerySchema = z.object({
   shopId: z.string().uuid().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
+  from: IsoDateStringSchema.optional(),
+  to: IsoDateStringSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type SaleListQuery = z.infer<typeof SaleListQuerySchema>;
+
+export const SaleAnalyticsQuerySchema = z.object({
+  from: IsoDateStringSchema.optional(),
+  to: IsoDateStringSchema.optional(),
+});
+export type SaleAnalyticsQuery = z.infer<typeof SaleAnalyticsQuerySchema>;
 
 export const SaleListResponseSchema = z.object({
   items: z.array(SaleResponseSchema),
@@ -298,6 +314,10 @@ function padLeft(text: string, width: number): string {
   return text.length >= width ? text.slice(0, width) : ' '.repeat(width - text.length) + text;
 }
 
+function fitWidth(text: string, width: number = RECEIPT_WIDTH): string {
+  return text.length > width ? text.slice(0, width) : text;
+}
+
 function centerText(text: string, width: number = RECEIPT_WIDTH): string {
   if (text.length >= width) return text.slice(0, width);
   const left = Math.floor((width - text.length) / 2);
@@ -350,11 +370,11 @@ export function formatThermalReceipt(
     centerText(`${businessName}  (${systemName})`),
     centerText(`Tel: ${phone}   ${route}`),
     doubleLine,
-    `Receipt No : ${sale.receiptNo}`,
-    `Date/Time  : ${formatDateYmd(soldDate)}  ${formatTime12h(soldDate)}`,
-    `Shop Name  : ${shopHeader}`,
-    `Shop Code  : ${sale.shopCode}`,
-    `Served by  : ${sale.servedByName}`,
+    fitWidth(`Receipt No : ${sale.receiptNo}`),
+    fitWidth(`Date/Time  : ${formatDateYmd(soldDate)}  ${formatTime12h(soldDate)}`),
+    fitWidth(`Shop Name  : ${shopHeader}`),
+    fitWidth(`Shop Code  : ${sale.shopCode}`),
+    fitWidth(`Served by  : ${sale.servedByName}`),
     singleLine,
     `${padRight('ITEM', 22)}${padLeft('QTY', 5)}${padLeft('PRICE', 10)}${padLeft('AMOUNT', 11)}`,
     singleLine,
@@ -406,7 +426,7 @@ export function formatThermalReceipt(
   lines.push(
     `${padRight('OUTSTANDING BALANCE', 35)}${padLeft(formatReceiptMoney(sale.outstandingBalance), 13)}`,
   );
-  lines.push(`Next visit / due date : ${dueDateStr}`);
+  lines.push(fitWidth(`Next visit / due date : ${dueDateStr}`));
   lines.push(doubleLine);
   lines.push('Goods received in good condition and the');
   lines.push('above balance is agreed.');
@@ -414,7 +434,9 @@ export function formatThermalReceipt(
   lines.push('Shop Owner Signature: ______________________');
   lines.push('');
   lines.push(
-    `Name: ${sale.signerName ? padRight(sale.signerName, 38) : '______________________________________'}`,
+    fitWidth(
+      `Name: ${sale.signerName ? padRight(sale.signerName, 38) : '______________________________________'}`,
+    ),
   );
   lines.push(doubleLine);
   lines.push(centerText('Please keep this receipt for your records'));

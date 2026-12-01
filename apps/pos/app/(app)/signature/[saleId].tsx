@@ -13,9 +13,9 @@ export default function PosSignaturePromptScreen() {
 
   const [sale, setSale] = useState<SaleResponse | null>(null);
   const [signerName, setSignerName] = useState('');
-  const [photoCaptured, setPhotoCaptured] = useState(true);
   const [refusedToSign, setRefusedToSign] = useState(false);
   const [refusalReason, setRefusalReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,17 +30,27 @@ export default function PosSignaturePromptScreen() {
   if (!sale) return null;
 
   async function handleConfirmSignature() {
+    if (submitting) return;
+    setError(null);
+
     if (refusedToSign) {
       if (!refusalReason.trim()) {
         setError('Enter the reason why the shop refused to sign the receipt');
         return;
       }
-      await repo.confirmSignature(sale!.id, {
-        signerName: null,
-        signaturePhotoUrl: null,
-        signatureRefusedReason: refusalReason.trim(),
-      });
-      router.replace('/(app)/shops');
+      setSubmitting(true);
+      try {
+        await repo.confirmSignature(sale!.id, {
+          signerName: null,
+          signaturePhotoUrl: null,
+          signatureRefusedReason: refusalReason.trim(),
+        });
+        router.replace('/(app)/shops');
+      } catch (err) {
+        setError((err as Error).message || 'Could not record signature refusal. Try again.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -48,16 +58,30 @@ export default function PosSignaturePromptScreen() {
       setError('Enter the name of the shop owner or person signing the receipt');
       return;
     }
-    const evidencePhotoUri = photoCaptured
-      ? `pos-evidence://signed-receipts/${sale!.receiptNo}-${Date.now()}.jpg`
-      : null;
 
-    await repo.confirmSignature(sale!.id, {
-      signerName: signerName.trim(),
-      signaturePhotoUrl: evidencePhotoUri,
-      signatureRefusedReason: null,
-    });
-    router.replace('/(app)/shops');
+    setSubmitting(true);
+    try {
+      await repo.confirmSignature(sale!.id, {
+        signerName: signerName.trim(),
+        // Leave null until a real camera capture + upload flow is wired (never fabricate evidence URLs).
+        signaturePhotoUrl: null,
+        signatureRefusedReason: null,
+      });
+      router.replace('/(app)/shops');
+    } catch (err) {
+      setError((err as Error).message || 'Could not save signature confirmation. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleReprint() {
+    setError(null);
+    try {
+      await printSingleCopySaleReceipt(sale!);
+    } catch (err) {
+      setError((err as Error).message || 'Could not reprint receipt. Check the printer.');
+    }
   }
 
   return (
@@ -91,8 +115,7 @@ export default function PosSignaturePromptScreen() {
             1. Ask the shop owner to sign the single printed receipt with a pen.
           </Text>
           <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
-            2. Capture a photo of the signed receipt on the POS, then hand the receipt to the shop
-            owner to keep.
+            2. Record the signer name below, then hand the signed receipt to the shop owner to keep.
           </Text>
           <Text style={{ fontSize: 18, color: posPalette.stone }}>
             SMS confirmation queued for {sale.shopPhone ?? 'shop phone'} (sent after sync).
@@ -119,32 +142,10 @@ export default function PosSignaturePromptScreen() {
               }}
             />
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPhotoCaptured((prev) => !prev)}
-              style={{
-                minHeight: 56,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: photoCaptured ? posPalette.freshGreen : posPalette.charcoal,
-                backgroundColor: photoCaptured ? posPalette.freshGreen : posPalette.white,
-                paddingHorizontal: 16,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 17,
-                  fontWeight: '700',
-                  color: photoCaptured ? posPalette.white : posPalette.charcoal,
-                }}
-              >
-                {photoCaptured
-                  ? '● Signed Receipt Photo Captured (Tap to Retake)'
-                  : 'Capture Photo of Signed Receipt'}
-              </Text>
-            </Pressable>
+            <Text style={{ fontSize: 15, color: posPalette.stone }}>
+              Receipt photo capture is not enabled on this build; signature name is recorded without
+              a photo attachment.
+            </Text>
           </View>
         ) : (
           <View style={{ gap: 8 }}>
@@ -223,7 +224,8 @@ export default function PosSignaturePromptScreen() {
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => void printSingleCopySaleReceipt(sale)}
+            disabled={submitting}
+            onPress={() => void handleReprint()}
             style={{
               height: 72,
               paddingHorizontal: 20,
@@ -242,18 +244,23 @@ export default function PosSignaturePromptScreen() {
 
           <Pressable
             accessibilityRole="button"
+            disabled={submitting}
             onPress={() => void handleConfirmSignature()}
             style={{
               flex: 1,
               height: 72,
               borderRadius: 6,
-              backgroundColor: refusedToSign ? posPalette.dangerCrimson : posPalette.bucketRed,
+              backgroundColor: submitting
+                ? posPalette.stone
+                : refusedToSign
+                  ? posPalette.dangerCrimson
+                  : posPalette.bucketRed,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             <Text style={{ fontSize: 20, fontWeight: '700', color: posPalette.white }}>
-              {refusedToSign ? 'RECORD REFUSAL' : 'SIGNATURE TAKEN'}
+              {submitting ? 'SAVING…' : refusedToSign ? 'RECORD REFUSAL' : 'SIGNATURE TAKEN'}
             </Text>
           </Pressable>
         </View>

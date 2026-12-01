@@ -14,15 +14,21 @@ import {
   CreateSaleSchema,
   ReverseSaleSchema,
   SaleListQuerySchema,
+  SaleAnalyticsQuerySchema,
   type ConfirmSignature,
   type CreateSale,
   type ReverseSale,
   type SaleListQuery,
+  type SaleAnalyticsQuery,
 } from '@jogylink/shared';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SalesService } from './sales.service';
+
+function todayColomboIso(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
+}
 
 @Controller('sales')
 export class SalesController {
@@ -42,15 +48,17 @@ export class SalesController {
   }
 
   @Get('analytics/summary')
-  getSummary(@Query('from') from?: string, @Query('to') to?: string) {
-    const today = new Date().toISOString().slice(0, 10);
-    return this.sales.getSummary(from ?? today, to ?? today);
+  getSummary(@Query(new ZodValidationPipe(SaleAnalyticsQuerySchema)) query: SaleAnalyticsQuery) {
+    const today = todayColomboIso();
+    return this.sales.getSummary(query.from ?? today, query.to ?? today);
   }
 
   @Get('analytics/products')
-  getProductProfitReport(@Query('from') from?: string, @Query('to') to?: string) {
-    const today = new Date().toISOString().slice(0, 10);
-    return this.sales.getProductProfitReport(from ?? today, to ?? today);
+  getProductProfitReport(
+    @Query(new ZodValidationPipe(SaleAnalyticsQuerySchema)) query: SaleAnalyticsQuery,
+  ) {
+    const today = todayColomboIso();
+    return this.sales.getProductProfitReport(query.from ?? today, query.to ?? today);
   }
 
   @Get(':id')

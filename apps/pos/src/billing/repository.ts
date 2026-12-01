@@ -151,11 +151,20 @@ class InMemoryOfflineBillingRepository implements PosBillingRepository {
   }
 
   async saveSale(input: CreateSale, servedByName: string): Promise<SaleResponse> {
+    if (input.id) {
+      const existing = this.sales.get(input.id);
+      if (existing) return existing;
+    }
+
     const shop = await this.getShopById(input.shopId);
     if (!shop) throw new Error('Shop not found');
 
     const lines = input.lines.map((line, index) => {
-      const item = this.catalog.find((c) => c.productId === line.productId);
+      const item = this.catalog.find(
+        (c) =>
+          c.productId === line.productId &&
+          (line.batchId ? c.batchId === line.batchId : c.batchCode === line.batchCode),
+      );
       if (!item) throw new Error(`Product ${line.productId} not found in van catalog`);
       if (item.expiryStage === 'blocked') {
         throw new Error(

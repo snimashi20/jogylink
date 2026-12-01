@@ -114,8 +114,8 @@ describe('M5 — Sales, Receipt & Signature API', () => {
     expect(receiptRes.body.thermalText).toContain('Please keep this receipt for your records');
     expect(receiptRes.body.thermalText).toContain('All prices are wholesale (trade) prices');
 
-    // Verify A1 Dashboard Summary
-    const today = new Date().toISOString().slice(0, 10);
+    // Verify A1 Dashboard Summary (Asia/Colombo calendar date)
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
     const summaryRes = await t.http
       .get(`/api/sales/analytics/summary?from=${today}&to=${today}`)
       .set(bearer(workerToken));
@@ -125,12 +125,11 @@ describe('M5 — Sales, Receipt & Signature API', () => {
     expect(summary.totalCashCollected).toBe(2000);
   });
 
-  it('supports recording signature refusal (Risk R3) and append-only controlled reversal (v2.0 §6)', async () => {
+  it('supports recording signature refusal (Risk R3), prevents double reversal, and validates dates', async () => {
     const createRes = await t.http
       .post('/api/sales')
       .set(bearer(workerToken))
       .send({
-        receiptNo: 'INV-2026-04822',
         shopId,
         lines: [
           {
@@ -145,6 +144,7 @@ describe('M5 — Sales, Receipt & Signature API', () => {
       });
     expect(createRes.status).toBe(201);
     const saleId = createRes.body.id as string;
+    expect(createRes.body.receiptNo).toMatch(/^INV-\d{4}-\d{5,}$/);
 
     // Record signature refusal reason (Risk R3)
     const refusedRes = await t.http
@@ -167,5 +167,54 @@ describe('M5 — Sales, Receipt & Signature API', () => {
     expect(reverseRes.status).toBe(201);
     expect(reverseRes.body.status).toBe('reversed');
     expect(reverseRes.body.reversalReason).toBe('Entered against wrong shop during route stop');
+
+    // Reversing an already-reversed sale must return 409 Conflict and preserve original reason
+    const doubleReverseRes = await t.http
+      .post(`/api/sales/${saleId}/reverse`)
+      .set(bearer(ownerToken))
+      .send({ reason: 'Attempt to overwrite original reason' });
+    expect(doubleReverseRes.status).toBe(409);
+
+    const fetched = await t.http.get(`/api/sales/${saleId}`).set(bearer(ownerToken));
+    expect(fetched.body.reversalReason).toBe('Entered against wrong shop during route stop');
+
+    // Concurrent UUID replay must be idempotent (both return 201 with the same sale ID)
+    const concurrentUuid = '88888888-8888-4888-8888-888888888888';
+    const concurrentPayload = {
+      id: concurrentUuid,
+      shopId,
+      lines: [
+        {
+          productId: kaluDodolId,
+          batchCode: 'B-20260815',
+          qty: 2,
+          priceType: 'wholesale',
+        },
+      ],
+      previousBalance: 0,
+      paidAmount: 300,
+    };
+    const [r1, r2] = await Promise.all([
+      t.http.post('/api/sales').set(bearer(workerToken)).send(concurrentPayload),
+      t.http.post('/api/sales').set(bearer(workerToken)).send(concurrentPayload),
+    ]);
+    expect(r1.status).toBe(201);
+    expect(r2.status).toBe(201);
+    expect(r1.body.id).toBe(concurrentUuid);
+    expect(r2.body.id).toBe(concurrentUuid);
+
+    // Invalid date query parameters must return 400 (not 500)
+    const badList = await t.http.get('/api/sales?from=garbage').set(bearer(workerToken));
+    expect(badList.status).toBe(400);
+
+    const badSummary = await t.http
+      .get('/api/sales/analytics/summary?from=not-a-date')
+      .set(bearer(workerToken));
+    expect(badSummary.status).toBe(400);
+
+    const badProducts = await t.http
+      .get('/api/sales/analytics/products?to=2026-02-31')
+      .set(bearer(workerToken));
+    expect(badProducts.status).toBe(400);
   });
 });
