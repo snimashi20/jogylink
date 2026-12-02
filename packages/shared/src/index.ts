@@ -6,3 +6,4 @@ export * from './setting';
 export * from './shop';
 export * from './route';
 export * from './credit';
+export * from './web-order';

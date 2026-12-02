@@ -1,5 +1,5 @@
 {
-  "id": "f7e6a526-3548-45c0-aa5c-bdca7d75fc5f",
+  "id": "889c106e-d8dd-4a51-8862-c81e6027d4da",
   "prevId": "f90163ac-0bf0-4d4c-9c44-e7cad76cb2d3",
   "version": "7",
   "dialect": "postgresql",
@@ -442,8 +442,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.credit_entry": {
-      "name": "credit_entry",
+    "public.web_order_line": {
+      "name": "web_order_line",
       "schema": "",
       "columns": {
         "id": {
@@ -453,95 +453,70 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "shop_id": {
-          "name": "shop_id",
+        "web_order_id": {
+          "name": "web_order_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "kind": {
-          "name": "kind",
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_name": {
+          "name": "product_name",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "amount": {
-          "name": "amount",
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price": {
+          "name": "unit_price",
           "type": "numeric(12, 2)",
           "primaryKey": false,
           "notNull": true
         },
-        "source_uuid": {
-          "name": "source_uuid",
-          "type": "text",
+        "line_total": {
+          "name": "line_total",
+          "type": "numeric(12, 2)",
           "primaryKey": false,
           "notNull": true
-        },
-        "sale_uuid": {
-          "name": "sale_uuid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "credit_entry_shop_idx": {
-          "name": "credit_entry_shop_idx",
+        "web_order_line_order_product_unique": {
+          "name": "web_order_line_order_product_unique",
           "columns": [
             {
-              "expression": "shop_id",
+              "expression": "web_order_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "occurred_at",
+              "expression": "product_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "credit_entry_due_date_idx": {
-          "name": "credit_entry_due_date_idx",
+        "web_order_line_product_idx": {
+          "name": "web_order_line_product_idx",
           "columns": [
             {
-              "expression": "due_date",
+              "expression": "product_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -554,25 +529,25 @@
         }
       },
       "foreignKeys": {
-        "credit_entry_shop_id_shop_id_fk": {
-          "name": "credit_entry_shop_id_shop_id_fk",
-          "tableFrom": "credit_entry",
-          "tableTo": "shop",
+        "web_order_line_web_order_id_web_order_id_fk": {
+          "name": "web_order_line_web_order_id_web_order_id_fk",
+          "tableFrom": "web_order_line",
+          "tableTo": "web_order",
           "columnsFrom": [
-            "shop_id"
+            "web_order_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "credit_entry_recorded_by_user_id_fk": {
-          "name": "credit_entry_recorded_by_user_id_fk",
-          "tableFrom": "credit_entry",
-          "tableTo": "user",
+        "web_order_line_product_id_product_id_fk": {
+          "name": "web_order_line_product_id_product_id_fk",
+          "tableFrom": "web_order_line",
+          "tableTo": "product",
           "columnsFrom": [
-            "recorded_by"
+            "product_id"
           ],
           "columnsTo": [
             "id"
@@ -582,32 +557,238 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "web_order_line_quantity_positive": {
+          "name": "web_order_line_quantity_positive",
+          "value": "\"web_order_line\".\"quantity\" > 0"
+        },
+        "web_order_line_price_non_negative": {
+          "name": "web_order_line_price_non_negative",
+          "value": "\"web_order_line\".\"unit_price\" >= 0"
+        },
+        "web_order_line_total_adds_up": {
+          "name": "web_order_line_total_adds_up",
+          "value": "\"web_order_line\".\"line_total\" = \"web_order_line\".\"unit_price\" * \"web_order_line\".\"quantity\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.web_order": {
+      "name": "web_order",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "order_number": {
+          "name": "order_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tracking_token": {
+          "name": "tracking_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "web_order_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'new'"
+        },
+        "status_reason": {
+          "name": "status_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_name": {
+          "name": "customer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "address_line": {
+          "name": "address_line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "web_payment_method",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_status": {
+          "name": "payment_status",
+          "type": "web_payment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subtotal": {
+          "name": "subtotal",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delivery_charge": {
+          "name": "delivery_charge",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0.00'"
+        },
+        "total": {
+          "name": "total",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "courier_name": {
+          "name": "courier_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tracking_number": {
+          "name": "tracking_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "courier_tracking_url": {
+          "name": "courier_tracking_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "web_order_status_idx": {
+          "name": "web_order_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "web_order_created_at_idx": {
+          "name": "web_order_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "credit_entry_source_uuid_unique": {
-          "name": "credit_entry_source_uuid_unique",
+        "web_order_order_number_unique": {
+          "name": "web_order_order_number_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "source_uuid"
+            "order_number"
+          ]
+        },
+        "web_order_tracking_token_unique": {
+          "name": "web_order_tracking_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tracking_token"
           ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "credit_entry_kind_known": {
-          "name": "credit_entry_kind_known",
-          "value": "\"credit_entry\".\"kind\" in ('sale', 'return', 'payment', 'adjustment')"
+        "web_order_money_non_negative": {
+          "name": "web_order_money_non_negative",
+          "value": "\"web_order\".\"subtotal\" >= 0 and \"web_order\".\"delivery_charge\" >= 0"
         },
-        "credit_entry_amount_non_zero": {
-          "name": "credit_entry_amount_non_zero",
-          "value": "\"credit_entry\".\"amount\" <> 0"
+        "web_order_total_adds_up": {
+          "name": "web_order_total_adds_up",
+          "value": "\"web_order\".\"total\" = \"web_order\".\"subtotal\" + \"web_order\".\"delivery_charge\""
         },
-        "credit_entry_amount_matches_kind": {
-          "name": "credit_entry_amount_matches_kind",
-          "value": "(\"credit_entry\".\"kind\" = 'sale' and \"credit_entry\".\"amount\" > 0)\n           or (\"credit_entry\".\"kind\" in ('return', 'payment') and \"credit_entry\".\"amount\" < 0)\n           or \"credit_entry\".\"kind\" = 'adjustment'"
+        "web_order_number_format": {
+          "name": "web_order_number_format",
+          "value": "\"web_order\".\"order_number\" ~ '^WO-[0-9]{4}-[0-9]{5}$'"
         },
-        "credit_entry_due_date_only_on_sale": {
-          "name": "credit_entry_due_date_only_on_sale",
-          "value": "\"credit_entry\".\"due_date\" is null or \"credit_entry\".\"kind\" = 'sale'"
+        "web_order_courier_known_after_dispatch": {
+          "name": "web_order_courier_known_after_dispatch",
+          "value": "\"web_order\".\"status\" not in ('handed_to_courier', 'in_transit', 'delivered', 'delivery_failed', 'returned')\n          or (\"web_order\".\"courier_name\" is not null and \"web_order\".\"tracking_number\" is not null)"
+        },
+        "web_order_reason_when_cancelled_or_failed": {
+          "name": "web_order_reason_when_cancelled_or_failed",
+          "value": "\"web_order\".\"status\" not in ('cancelled', 'delivery_failed') or \"web_order\".\"status_reason\" is not null"
+        },
+        "web_order_payment_status_matches_method": {
+          "name": "web_order_payment_status_matches_method",
+          "value": "(\"web_order\".\"payment_method\" = 'card' and \"web_order\".\"payment_status\" in ('pending', 'authorised', 'settled', 'failed', 'refund_pending', 'refunded'))\n          or (\"web_order\".\"payment_method\" = 'cod' and \"web_order\".\"payment_status\" in ('awaiting_collection', 'collected', 'remitted', 'refund_pending', 'refunded'))"
         }
       },
       "isRLSEnabled": false
@@ -628,6 +809,44 @@
       "values": [
         "piece",
         "weight"
+      ]
+    },
+    "public.web_order_status": {
+      "name": "web_order_status",
+      "schema": "public",
+      "values": [
+        "new",
+        "confirmed",
+        "packed",
+        "handed_to_courier",
+        "in_transit",
+        "delivered",
+        "delivery_failed",
+        "returned",
+        "cancelled"
+      ]
+    },
+    "public.web_payment_method": {
+      "name": "web_payment_method",
+      "schema": "public",
+      "values": [
+        "cod",
+        "card"
+      ]
+    },
+    "public.web_payment_status": {
+      "name": "web_payment_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "authorised",
+        "settled",
+        "failed",
+        "awaiting_collection",
+        "collected",
+        "remitted",
+        "refund_pending",
+        "refunded"
       ]
     }
   },
