@@ -130,6 +130,12 @@ export const WebOrderCreateSchema = z.object({
 });
 export type WebOrderCreate = z.infer<typeof WebOrderCreateSchema>;
 
+/**
+ * Flat courier charge paid by the customer (V2 section 2: customer-paid delivery).
+ * PLACEHOLDER until the courier is chosen; to become an owner setting (M1 settings) later.
+ */
+export const WEB_DELIVERY_CHARGE = 350;
+
 // ---------- Order as the owner sees it (A8) ----------
 
 export const WebOrderLineSchema = z.object({
@@ -231,3 +237,15 @@ export const WebOrderTrackResponseSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type WebOrderTrackResponse = z.infer<typeof WebOrderTrackResponseSchema>;
+
+/**
+ * What checkout (W5) gets back, for the confirmation page (W6).
+ * The tracking token is returned once here and sent by SMS; it is never listed anywhere else.
+ */
+export const WebOrderCreatedResponseSchema = WebOrderTrackResponseSchema.extend({
+  trackingToken: TrackingTokenSchema,
+  subtotal: MoneySchema,
+  deliveryCharge: MoneySchema,
+  lines: z.array(WebOrderLineSchema),
+});
+export type WebOrderCreatedResponse = z.infer<typeof WebOrderCreatedResponseSchema>;
