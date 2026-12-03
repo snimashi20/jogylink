@@ -1,5 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../app/(shop)/checkout/actions';
+import { CHECKOUT_LIMIT, resetCheckoutLimits } from '../lib/checkout-limit';
+
+let forwardedFor = '203.0.113.7';
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ 'x-forwarded-for': `${forwardedFor}, 10.0.0.1` }),
+}));
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 const valid = {
@@ -36,6 +42,10 @@ function mockApi(status: number, body: unknown) {
   return fetchMock;
 }
 
+beforeEach(() => {
+  resetCheckoutLimits();
+  forwardedFor = '203.0.113.7';
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('placeOrder (W5 server action)', () => {
@@ -76,5 +86,23 @@ describe('placeOrder (W5 server action)', () => {
     const result = await placeOrder(valid);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/could not reach/);
+  });
+
+  it('limits one customer to a few orders in ten minutes, but not other customers', async () => {
+    mockApi(201, created);
+    for (let i = 0; i < CHECKOUT_LIMIT; i++) expect((await placeOrder(valid)).ok).toBe(true);
+    const blocked = await placeOrder(valid);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.message).toMatch(/Please wait 10 minutes/);
+
+    forwardedFor = '198.51.100.9';
+    expect((await placeOrder(valid)).ok).toBe(true);
+  });
+
+  it('explains when the API itself is busy (429)', async () => {
+    mockApi(429, { message: 'Too many requests' });
+    const result = await placeOrder(valid);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(/a lot of orders right now/);
   });
 });

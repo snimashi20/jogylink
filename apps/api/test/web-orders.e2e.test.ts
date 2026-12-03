@@ -9,6 +9,7 @@ import {
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
 import { LogSmsSender, SMS_SENDER } from '../src/sms/sms-sender';
+import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -231,5 +232,22 @@ describe('order SMS (sent after the change is saved)', () => {
     await vi.waitFor(() =>
       expect(sms().sent.some((m) => m.message.includes('with Pronto (PR9)'))).toBe(true),
     );
+  });
+});
+
+describe('rate limits on the public routes', () => {
+  it('answers 429 once a caller looks up too many tracking links', async () => {
+    const limiter = t.moduleRef.get(PublicRateLimiter, { strict: false });
+    limiter.clear();
+    try {
+      for (let i = 0; i < PUBLIC_LIMITS.track.limit; i++) {
+        expect((await track('x'.repeat(43))).status).toBe(404);
+      }
+      const res = await track('x'.repeat(43));
+      expect(res.status).toBe(429);
+      expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+    } finally {
+      limiter.clear();
+    }
   });
 });

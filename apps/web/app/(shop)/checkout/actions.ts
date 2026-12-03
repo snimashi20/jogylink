@@ -1,6 +1,8 @@
 'use server';
 
 import { WebOrderCreatedResponseSchema, WebOrderCreateSchema } from '@jogylink/shared';
+import { headers } from 'next/headers';
+import { clientIp, takeCheckoutSlot } from '../../../lib/checkout-limit';
 import { publicPost } from '../../../lib/public-api';
 
 export type PlaceOrderResult =
@@ -23,6 +25,18 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     return { ok: false, fieldErrors };
   }
 
+  const slot = takeCheckoutSlot(clientIp(await headers()));
+  if (!slot.ok) {
+    const minutes = Math.max(1, Math.ceil(slot.retryAfterSeconds / 60));
+    return {
+      ok: false,
+      fieldErrors: {},
+      message: `You have placed several orders in a short time. Please wait ${minutes} ${
+        minutes === 1 ? 'minute' : 'minutes'
+      } and try again, or call us.`,
+    };
+  }
+
   let res;
   try {
     res = await publicPost('/web-orders', parsed.data);
@@ -36,6 +50,13 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   if (res.ok) {
     const order = WebOrderCreatedResponseSchema.parse(res.body);
     return { ok: true, trackingToken: order.trackingToken };
+  }
+  if (res.status === 429) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      message: 'We are receiving a lot of orders right now. Please try again in a few minutes.',
+    };
   }
   if (res.status === 400) {
     return {

@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import {
   WebOrderCreateSchema,
   WebOrderListQuerySchema,
@@ -26,6 +28,7 @@ import {
 } from '@jogylink/shared';
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PublicRateLimiter } from './public-rate-limiter';
 import { WebOrdersService } from './web-orders.service';
 
 /**
@@ -38,14 +41,19 @@ import { WebOrdersService } from './web-orders.service';
  */
 @Controller('web-orders')
 export class WebOrdersController {
-  constructor(@Inject(WebOrdersService) private readonly orders: WebOrdersService) {}
+  constructor(
+    @Inject(WebOrdersService) private readonly orders: WebOrdersService,
+    @Inject(PublicRateLimiter) private readonly limiter: PublicRateLimiter,
+  ) {}
 
   @Public()
   @Post()
   @HttpCode(201)
   create(
+    @Req() req: Request,
     @Body(new ZodValidationPipe(WebOrderCreateSchema)) body: WebOrderCreate,
   ): Promise<WebOrderCreatedResponse> {
+    this.limiter.hit('checkout', req.ip ?? 'unknown');
     return this.orders.create(body);
   }
 
@@ -53,8 +61,10 @@ export class WebOrdersController {
   @Public()
   @Get('track')
   track(
+    @Req() req: Request,
     @Query(new ZodValidationPipe(WebOrderTrackQuerySchema)) query: WebOrderTrackQuery,
   ): Promise<WebOrderTrackResponse> {
+    this.limiter.hit('track', req.ip ?? 'unknown');
     return this.orders.track(query.token);
   }
 
