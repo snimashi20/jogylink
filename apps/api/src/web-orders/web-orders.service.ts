@@ -27,6 +27,7 @@ import {
 import { isUniqueViolation } from '../common/db-errors';
 import { DB, type Db } from '../db/db.module';
 import { SettingsService } from '../settings/settings.service';
+import { OrderSms } from './order-sms';
 
 type OrderRow = typeof webOrders.$inferSelect;
 type LineRow = typeof webOrderLines.$inferSelect;
@@ -45,13 +46,16 @@ const newTrackingToken = (): string => randomBytes(32).toString('base64url');
  * - The order status only moves along WEB_ORDER_TRANSITIONS from @jogylink/shared.
  * - Tracking is by a random token, never by order number alone (V2, section 5.1).
  *
- * Not yet: stock reservation at checkout (needs M4's stock tables) and SMS (next M8 PR).
+ * - The customer gets an SMS after the order is saved and at key steps (see order-sms.ts).
+ *
+ * Not yet: stock reservation at checkout (needs M4's stock tables).
  */
 @Injectable()
 export class WebOrdersService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(OrderSms) private readonly sms: OrderSms,
   ) {}
 
   async create(input: WebOrderCreate): Promise<WebOrderCreatedResponse> {
@@ -123,6 +127,8 @@ export class WebOrdersService {
             .returning();
           return { row: row!, lineRows };
         });
+        // After the commit, and without waiting: a slow SMS gateway must not slow checkout.
+        void this.sms.notify(order.row);
         return {
           ...this.toTrack(order.row),
           trackingToken: order.row.trackingToken,
@@ -203,6 +209,7 @@ export class WebOrdersService {
       .where(and(eq(webOrders.id, id), eq(webOrders.status, current.status)))
       .returning();
     if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+    void this.sms.notify(row);
 
     const lines = await this.linesFor([id]);
     return this.toResponse(row, lines.get(id) ?? []);

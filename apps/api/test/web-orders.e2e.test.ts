@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { products } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
@@ -8,6 +8,7 @@ import {
   WebOrderResponseSchema,
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
+import { LogSmsSender, SMS_SENDER } from '../src/sms/sms-sender';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -211,5 +212,24 @@ describe('PATCH /api/web-orders/:id/status (status engine)', () => {
   it('is owner-only', async () => {
     const { id } = await placeOrder();
     expect((await move(id, { status: 'confirmed' }, worker)).status).toBe(403);
+  });
+});
+
+describe('order SMS (sent after the change is saved)', () => {
+  const sms = () => t.moduleRef.get<LogSmsSender>(SMS_SENDER, { strict: false });
+
+  it('texts the tracking link when an order is placed, and the courier when it leaves', async () => {
+    const { id, token } = await placeOrder();
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes(`/track/${token}`))).toBe(true),
+    );
+    expect(sms().sent.at(-1)?.to).toBe('0771234567');
+
+    await move(id, { status: 'confirmed' });
+    await move(id, { status: 'packed' });
+    await move(id, { status: 'handed_to_courier', courierName: 'Pronto', trackingNumber: 'PR9' });
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes('with Pronto (PR9)'))).toBe(true),
+    );
   });
 });

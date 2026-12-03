@@ -45,8 +45,8 @@ export default async function TrackPage({ params, searchParams }: Props) {
               role="status"
               className="mt-6 rounded-card border border-safe bg-safe/10 p-4 text-body text-charcoal"
             >
-              <strong>Thank you, your order is placed.</strong> Bookmark this page or keep its link
-              to follow your order.
+              <strong>Thank you, your order is placed.</strong> We are also sending this tracking
+              link to your phone by SMS.
             </p>
           )}
           <TrackedOrder order={result.data} />
