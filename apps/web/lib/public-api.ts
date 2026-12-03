@@ -17,3 +17,18 @@ export async function publicGet<T>(
   if (!res.ok) throw new Error(`The API answered ${res.status} for ${path}`);
   return { kind: 'ok', data: parse(await res.json()) };
 }
+
+export type PublicPostResult =
+  { ok: true; status: number; body: unknown } | { ok: false; status: number; body: unknown };
+
+/** POST JSON to a PUBLIC API route from the server (checkout). Never sends a login token. */
+export async function publicPost(path: string, body: unknown): Promise<PublicPostResult> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  const data: unknown = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body: data };
+}
