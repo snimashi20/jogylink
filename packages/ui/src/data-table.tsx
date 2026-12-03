@@ -130,7 +130,7 @@ export function DataTable<T>({
       <div className="hidden overflow-x-auto rounded-card border border-sand bg-white md:block">
         <table className="min-w-full border-collapse text-left text-body">
           <caption className="sr-only">{caption}</caption>
-          <thead className="sticky top-0 z-10 bg-charcoal text-white">
+          <thead className="bg-charcoal text-white">
             <tr>
               {columns.map((column) => {
                 const direction =

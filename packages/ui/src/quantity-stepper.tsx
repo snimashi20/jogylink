@@ -26,8 +26,12 @@ export function QuantityStepper({
   const inputId = useId();
   const errorId = useId();
   const [draft, setDraft] = useState(String(value));
+  const [showInputError, setShowInputError] = useState(false);
 
-  useEffect(() => setDraft(String(value)), [value]);
+  useEffect(() => {
+    setDraft(String(value));
+    setShowInputError(false);
+  }, [value]);
 
   const boundsError =
     !Number.isInteger(min) || (max !== undefined && !Number.isInteger(max))
@@ -46,7 +50,7 @@ export function QuantityStepper({
         : max !== undefined && parsed > max
           ? `Quantity cannot be greater than ${max}.`
           : null;
-  const error = boundsError ?? inputError;
+  const visibleError = boundsError ?? (showInputError ? inputError : null);
   const unavailable = Boolean(disabledReason) || Boolean(boundsError);
   const canDecrease = value - step >= min;
   const canIncrease = max === undefined || value + step <= max;
@@ -55,12 +59,19 @@ export function QuantityStepper({
     if (unavailable || (direction < 0 && !canDecrease) || (direction > 0 && !canIncrease)) return;
     const next = value + direction * step;
     setDraft(String(next));
+    setShowInputError(false);
     onChange(next);
   }
 
   function commit() {
-    if (!error && parsed !== value) onChange(parsed);
-    setDraft(String(error ? value : parsed));
+    if (boundsError) return;
+    if (inputError) {
+      setShowInputError(true);
+      return;
+    }
+    if (parsed !== value) onChange(parsed);
+    setDraft(String(parsed));
+    setShowInputError(false);
   }
 
   const decrementProps = canDecrease
@@ -94,9 +105,12 @@ export function QuantityStepper({
           pattern="[0-9]*"
           value={draft}
           disabled={unavailable}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error || disabledReason ? errorId : undefined}
-          onChange={(event) => setDraft(event.target.value)}
+          aria-invalid={Boolean(visibleError)}
+          aria-describedby={visibleError || disabledReason ? errorId : undefined}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setShowInputError(false);
+          }}
           onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
@@ -118,13 +132,13 @@ export function QuantityStepper({
           +
         </Button>
       </div>
-      {disabledReason || error ? (
+      {disabledReason || visibleError ? (
         <p
           id={errorId}
-          role={error && !disabledReason ? 'alert' : undefined}
+          role={visibleError && !disabledReason ? 'alert' : undefined}
           className="text-caption text-stone"
         >
-          {disabledReason ?? error}
+          {disabledReason ?? visibleError}
         </p>
       ) : !canDecrease ? (
         <p className="text-caption text-stone">Minimum quantity is {min}.</p>
