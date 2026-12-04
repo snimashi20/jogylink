@@ -5,6 +5,7 @@ import { DbModule } from './db/db.module';
 import { HealthController } from './health.controller';
 import { ProductsModule } from './products/products.module';
 import { RoutesModule } from './routes/routes.module';
+import { SalesModule } from './sales/sales.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
 import { UsersModule } from './users/users.module';
@@ -20,6 +21,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     UsersModule,
     ShopsModule,
     RoutesModule,
+    SalesModule,
     WebOrdersModule,
   ],
   controllers: [HealthController],

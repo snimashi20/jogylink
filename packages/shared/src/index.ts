@@ -5,4 +5,5 @@ export * from './product';
 export * from './setting';
 export * from './shop';
 export * from './route';
+export * from './sale';
 export * from './web-order';
