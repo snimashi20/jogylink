@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { creditEntries, shops } from '@jogylink/db';
 import {
@@ -15,6 +15,8 @@ import {
   type CreditEntryResponse,
   type CreditSummaryResponse,
   type LedgerRow,
+  type PostedEntryResponse,
+  type RecordAdjustment,
   type RecordPayment,
   type ShopLedgerQuery,
   type ShopLedgerResponse,
@@ -24,6 +26,18 @@ import { DB, type Db } from '../db/db.module';
 import { SettingsService } from '../settings/settings.service';
 
 type CreditEntryRecord = typeof creditEntries.$inferSelect;
+
+/**
+ * The outcome of posting one movement.
+ *
+ * `created` is false when that `sourceUuid` was already in the ledger. The entry is then the one
+ * already stored, not a second copy — so a caller always has the entry it asked about, and can
+ * still tell a first post from a retry.
+ */
+export interface PostedEntry {
+  entry: CreditEntryResponse;
+  created: boolean;
+}
 
 /** What the ledger needs to post one movement. Money is cents; the direction comes from `kind`. */
 export interface PostEntry {
@@ -65,7 +79,7 @@ export class CreditService {
    * The due date comes from the `credit_term_days` setting, so changing the trade term changes
    * what falls due next — it never rewrites what was already agreed on past sales.
    */
-  async recordSale(entry: Omit<PostEntry, 'kind'>): Promise<CreditEntryResponse | null> {
+  async recordSale(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
     const termDays = await this.settings.get('credit_term_days');
     return this.post(
       { ...entry, kind: 'sale' },
@@ -74,12 +88,12 @@ export class CreditService {
   }
 
   /** Posts the credit for returned goods. Reduces what the shop owes. */
-  recordReturn(entry: Omit<PostEntry, 'kind'>): Promise<CreditEntryResponse | null> {
+  recordReturn(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
     return this.post({ ...entry, kind: 'return' });
   }
 
   /** Posts a payment. Reduces what the shop owes. */
-  recordPayment(entry: Omit<PostEntry, 'kind'>): Promise<CreditEntryResponse | null> {
+  recordPayment(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
     return this.post({ ...entry, kind: 'payment' });
   }
 
@@ -89,18 +103,15 @@ export class CreditService {
    */
   recordAdjustment(
     entry: Omit<PostEntry, 'kind' | 'amountCents'> & { amountCents: Cents },
-  ): Promise<CreditEntryResponse | null> {
+  ): Promise<PostedEntry> {
     return this.post({ ...entry, kind: 'adjustment' }, { signed: true });
   }
 
   /** A9's payment action. Returns the entry and what the shop owes afterwards. */
-  async collectPayment(
-    body: RecordPayment,
-    recordedBy: string,
-  ): Promise<{ entry: CreditEntryResponse | null; balance: number }> {
+  async collectPayment(body: RecordPayment, recordedBy: string): Promise<PostedEntryResponse> {
     await this.requireShop(body.shopId);
 
-    const entry = await this.recordPayment({
+    const posted = await this.recordPayment({
       shopId: body.shopId,
       amountCents: toCents(body.amount),
       sourceUuid: body.sourceUuid,
@@ -109,7 +120,28 @@ export class CreditService {
       note: body.note ?? null,
     });
 
-    return { entry, balance: fromCents(await this.balanceCents(body.shopId)) };
+    return { ...posted, balance: fromCents(await this.balanceCents(body.shopId)) };
+  }
+
+  /**
+   * A9's correction action — the only way the ledger is ever changed by hand.
+   *
+   * Nothing is edited or deleted: the correction is a new row with its own reason, so a figure
+   * can always be traced back through what it was built from.
+   */
+  async applyAdjustment(body: RecordAdjustment, recordedBy: string): Promise<PostedEntryResponse> {
+    await this.requireShop(body.shopId);
+
+    const posted = await this.recordAdjustment({
+      shopId: body.shopId,
+      amountCents: toCents(body.amount),
+      sourceUuid: body.sourceUuid,
+      occurredAt: body.occurredAt ?? new Date(),
+      recordedBy,
+      note: body.note,
+    });
+
+    return { ...posted, balance: fromCents(await this.balanceCents(body.shopId)) };
   }
 
   /** A9 — one shop's statement, with a running balance and how old its debt is. */
@@ -256,14 +288,19 @@ export class CreditService {
   /**
    * The one place a row is written.
    *
-   * Returns the stored entry, or null when that `sourceUuid` was already posted — which is a
-   * normal outcome, not an error: it means the caller is retrying something that already
-   * happened, and the ledger is correct either way.
+   * A `sourceUuid` that is already in the ledger is not an error — it means the caller is
+   * retrying something that already happened, and the ledger is correct either way. What comes
+   * back is then the entry that is already stored, with `created: false`.
+   *
+   * But "already posted" is only the right answer if it is the *same* movement. The same uuid
+   * arriving for another shop, another kind or another amount is a caller bug — a copy-pasted
+   * id, a reused key — and reporting a success for it would hide money that was never recorded.
+   * That is refused with a 409 instead.
    */
   private async post(
     entry: PostEntry,
     options: { dueDate?: Date; signed?: boolean } = {},
-  ): Promise<CreditEntryResponse | null> {
+  ): Promise<PostedEntry> {
     const magnitude = options.signed ? entry.amountCents : Math.abs(entry.amountCents);
     if (!Number.isInteger(magnitude) || magnitude === 0) {
       throw new RangeError(
@@ -290,12 +327,48 @@ export class CreditService {
         .onConflictDoNothing({ target: creditEntries.sourceUuid })
         .returning();
 
-      return row ? toEntryResponse(row) : null;
+      if (row) return { entry: toEntryResponse(row), created: true };
     } catch (error) {
-      // A race with another request posting the same event: the same harmless outcome.
-      if (isUniqueViolation(error)) return null;
-      throw error;
+      // A race with another request posting the same event: the same outcome, checked below.
+      if (!isUniqueViolation(error)) throw error;
     }
+
+    return { entry: await this.existingPost(entry, amountCents), created: false };
+  }
+
+  /**
+   * The entry a repeated `sourceUuid` already has, once it is confirmed to be the same movement.
+   *
+   * Shop, kind and amount are what make it the same money. The note, the time and the sale it
+   * points at are not compared: a retry may legitimately carry a tidier note, and the entry that
+   * is stored is the one that counts.
+   */
+  private async existingPost(entry: PostEntry, amountCents: Cents): Promise<CreditEntryResponse> {
+    const [existing] = await this.db
+      .select()
+      .from(creditEntries)
+      .where(eq(creditEntries.sourceUuid, entry.sourceUuid))
+      .limit(1);
+
+    // Nothing inserted and nothing there: a check constraint refused the row, so say so rather
+    // than reporting a success.
+    if (!existing) {
+      throw new ConflictException(`The ledger refused the entry for ${entry.sourceUuid}.`);
+    }
+
+    const differences: string[] = [];
+    if (existing.shopId !== entry.shopId) differences.push('a different shop');
+    if (existing.kind !== entry.kind) differences.push(`kind "${existing.kind}"`);
+    if (toCents(Number(existing.amount)) !== amountCents) differences.push('a different amount');
+
+    if (differences.length > 0) {
+      throw new ConflictException(
+        `${entry.sourceUuid} is already recorded, against ${differences.join(' and ')}. ` +
+          'Nothing has been posted. Use a new id for a new entry.',
+      );
+    }
+
+    return toEntryResponse(existing);
   }
 
   private async requireShop(shopId: string) {

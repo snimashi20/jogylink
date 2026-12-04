@@ -31,12 +31,25 @@ Every entry carries `source_uuid` — the id of the event it came from, generate
 before the sale was saved. That column is `UNIQUE`, and inserts use `ON CONFLICT DO NOTHING`.
 
 A POS that uploads the same morning twice, a retried admin request, a sync interrupted and
-resumed: none of them can double a shop's debt. Posting an event that is already there returns
-`null` rather than throwing, because a retry is a normal outcome and the ledger is correct either
-way.
+resumed: none of them can double a shop's debt. Posting an event that is already there is not an
+error — a retry is a normal outcome and the ledger is correct either way. What comes back is the
+entry that is **already stored**, with `created: false`, so a caller always has the entry it
+asked about and can still tell a first post from a retry.
 
 This is the property the whole offline design rests on, so it is a constraint rather than a
 remembered check in application code.
+
+### A reused id is not a retry
+
+"Already posted" is only the right answer if it is the same movement. The same `source_uuid`
+arriving for another **shop**, another **kind** or another **amount** is a caller bug — a
+copy-pasted id, a client reusing its key — and answering it with a success would tell the owner a
+payment was recorded when nothing was. So the insert's conflict is resolved by loading the stored
+row and comparing those three fields: identical means a retry, anything else is a **409** and
+nothing is posted.
+
+The note, the time and the sale pointer are deliberately not compared. A retry may carry a tidier
+note, and the entry that is stored is the one that counts; it is never re-written.
 
 ## What the database refuses
 
@@ -76,8 +89,19 @@ FIFO matters here. A shop that pays something on every visit should never show a
 its recent bills look settled — the owner's decision to chase a shop or keep supplying it rests on
 this number, so the allocation is explicit rather than implied by a date filter.
 
-Days are counted on calendar days in UTC, so a sale at 9am and one at 5pm are the same age and a
-clock change cannot move a debt into another bucket. A shop in credit is not aged at all.
+Days are counted on **calendar days in the business's own time zone**, so a sale at 9am and one
+at 5pm are the same age and a clock change cannot move a debt into another bucket. A shop in
+credit is not aged at all.
+
+### Days are Colombo days, not UTC days
+
+`BUSINESS_TIMEZONE` is `Asia/Colombo` (UTC+5:30), and every day boundary in the ledger —
+`dueDateFor`, `daysBetween` — goes through `packages/shared/src/business-day.ts`.
+
+This is not a detail. Every instant between midnight and 05:30 local falls on the *previous* UTC
+day, and a van that starts its route at 05:00 is the normal case rather than an edge one. On UTC
+days, that morning's sales would be dated yesterday and, with a 30-day term, fall due a day early
+— so a shop could be chased, or shown as overdue on A12, a day before it actually was.
 
 The report is calculated in TypeScript over the ledger, because FIFO allocation is awkward in SQL
 and this figure drives real decisions. At ~300 shops that is a small query; if the ledger grows to
@@ -93,8 +117,12 @@ Owner only. The worker bills; the owner manages credit.
 | `GET /credit/ageing` | A12 — the ageing report, per shop and in total |
 | `GET /credit/shops/:shopId` | A9 — one shop's statement, running balance, buckets, over-limit flag |
 | `POST /credit/payments` | A9 — record a payment, idempotent on `sourceUuid` |
+| `POST /credit/adjustments` | A9 — correct the ledger: a signed amount and a required reason, idempotent on `sourceUuid` |
 
-There is deliberately **no endpoint to edit or delete an entry**.
+There is deliberately **no endpoint to edit or delete an entry**. An adjustment is how a mistake
+is corrected, and it corrects nothing in place: it adds a row, so the statement shows both the
+original figure and what was done about it. The reason is required, because an adjustment is the
+one row on a statement that nobody can explain later from the data alone.
 
 Sales, returns and payments taken in the van do not come through these endpoints. They arrive as
 events on `POST /sync` and are posted by `CreditService` in the same transaction as the sale, so
@@ -129,3 +157,7 @@ The A9 and A7 screens, the A1 widgets and the A12 report front-ends (phases 6 an
 (phase 5); credit reminder SMS, which goes through **M8's** SMS service and not a separate
 gateway. `CreditService.recordSale` / `recordReturn` / `recordPayment` are ready for the `/sync`
 handler, which is waiting on M5's server-side sale tables.
+
+`BUSINESS_TIMEZONE` now lives in `@jogylink/shared`. `apps/web/lib/date-range.ts` still declares
+its own copy for the dashboard's date picker; collapsing the two is a one-line change in M4's
+file, left out of this branch rather than done without asking.

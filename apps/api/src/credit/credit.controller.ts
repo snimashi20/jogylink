@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
+  RecordAdjustmentSchema,
   RecordPaymentSchema,
   ShopLedgerQuerySchema,
+  type RecordAdjustment,
   type RecordPayment,
   type ShopLedgerQuery,
 } from '@jogylink/shared';
@@ -19,7 +21,8 @@ import { CreditService } from './credit.service';
  * the sale, so there is one path for money from the van and one for the owner's own corrections.
  *
  * There is deliberately no endpoint to edit or delete an entry. The ledger is append-only; a
- * mistake is corrected by posting an adjustment, which leaves the history visible.
+ * mistake is corrected by posting an adjustment — `POST /credit/adjustments` — which leaves both
+ * the original figure and the correction on the statement.
  */
 @Controller('credit')
 @Roles('owner')
@@ -50,9 +53,10 @@ export class CreditController {
   /**
    * A9 — record a payment the owner collected.
    *
-   * `sourceUuid` is the caller's own id for the payment. Sending the same one again returns the
-   * current balance and posts nothing, so a double-tapped button or a retried request cannot
-   * credit a shop twice.
+   * `sourceUuid` is the caller's own id for the payment. Sending the same one again posts
+   * nothing and answers with the entry that is already stored and `created: false`, so a
+   * double-tapped button or a retried request cannot credit a shop twice. Sending it with
+   * different details is refused with a 409 rather than reported as a success.
    */
   @Post('payments')
   payment(
@@ -60,5 +64,20 @@ export class CreditController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.credit.collectPayment(body, user.id);
+  }
+
+  /**
+   * A9 — correct the ledger.
+   *
+   * The only way a figure is ever changed by hand, and it changes nothing: it adds a signed row
+   * with a required reason, so the statement shows what was wrong and what was done about it.
+   * Idempotent on `sourceUuid` in exactly the same way as a payment.
+   */
+  @Post('adjustments')
+  adjustment(
+    @Body(new ZodValidationPipe(RecordAdjustmentSchema)) body: RecordAdjustment,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.credit.applyAdjustment(body, user.id);
   }
 }

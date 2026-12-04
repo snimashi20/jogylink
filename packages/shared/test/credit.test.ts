@@ -3,14 +3,23 @@ import {
   ageOutstanding,
   balanceFromEntries,
   bucketFor,
+  businessDay,
   daysBetween,
   dueDateFor,
   isValidEntryAmount,
   receiptTotals,
+  RecordAdjustmentSchema,
+  RecordPaymentSchema,
   toCents,
 } from '../src';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+/**
+ * An instant written as a wall-clock time in the shop's own day. Colombo is UTC+5:30, so these
+ * are the cases where the business day and the UTC day disagree.
+ */
+const colombo = (iso: string) => new Date(`${iso}+05:30`);
 
 describe('the receipt calculation', () => {
   it("follows the owner's three lines exactly", () => {
@@ -130,6 +139,21 @@ describe('due dates', () => {
     expect(dueDateFor(new Date('2026-11-26T14:30:00.000Z'), 30)).toEqual(day('2026-12-26'));
   });
 
+  it('counts from the day the shop was visited, not the UTC day', () => {
+    // 05:00 on an early route visit is 23:30 the previous day in UTC. The bill is still that
+    // morning's bill, and falls due 30 days after that morning.
+    const earlyVisit = colombo('2026-11-26T05:00:00');
+    expect(earlyVisit.toISOString()).toBe('2026-11-25T23:30:00.000Z');
+    expect(businessDay(earlyVisit)).toBe('2026-11-26');
+    expect(dueDateFor(earlyVisit, 30)).toEqual(day('2026-12-26'));
+  });
+
+  it('gives the same due date all through one working day', () => {
+    const dawn = colombo('2026-11-26T04:30:00');
+    const night = colombo('2026-11-26T23:30:00');
+    expect(dueDateFor(dawn, 30)).toEqual(dueDateFor(night, 30));
+  });
+
   it('crosses a month and a year end', () => {
     expect(dueDateFor(day('2026-12-20'), 30)).toEqual(day('2027-01-19'));
   });
@@ -145,16 +169,67 @@ describe('due dates', () => {
 
 describe('counting days', () => {
   it('ignores the time of day, so one day late is one day late', () => {
+    expect(daysBetween(colombo('2026-11-26T23:59:00'), colombo('2026-11-27T00:01:00'))).toBe(1);
+    expect(daysBetween(colombo('2026-11-26T01:00:00'), colombo('2026-11-26T23:00:00'))).toBe(0);
+  });
+
+  it('counts the days the shop would count, not UTC days', () => {
+    // Both of these are the morning of the 27th in Colombo; only in UTC are they two days.
     expect(
       daysBetween(new Date('2026-11-26T23:59:00.000Z'), new Date('2026-11-27T00:01:00.000Z')),
-    ).toBe(1);
-    expect(
-      daysBetween(new Date('2026-11-26T01:00:00.000Z'), new Date('2026-11-26T22:00:00.000Z')),
     ).toBe(0);
   });
 
   it('is negative before the date arrives', () => {
     expect(daysBetween(day('2026-12-26'), day('2026-11-26'))).toBe(-30);
+  });
+});
+
+describe('what the payment and adjustment contracts accept', () => {
+  const shopId = '11111111-1111-4111-8111-111111111111';
+
+  it('refuses money received in the future', () => {
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    const result = RecordPaymentSchema.safeParse({
+      shopId,
+      amount: 500,
+      sourceUuid: 'pay-1',
+      receivedAt: tomorrow,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('allows a few minutes of clock drift between the laptop and the server', () => {
+    const justAhead = new Date(Date.now() + 60_000);
+    const result = RecordPaymentSchema.safeParse({
+      shopId,
+      amount: 500,
+      sourceUuid: 'pay-2',
+      receivedAt: justAhead,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('refuses a fraction of a cent', () => {
+    expect(
+      RecordPaymentSchema.safeParse({ shopId, amount: 500.555, sourceUuid: 'pay-3' }).success,
+    ).toBe(false);
+    expect(
+      RecordPaymentSchema.safeParse({ shopId, amount: 500.55, sourceUuid: 'pay-4' }).success,
+    ).toBe(true);
+  });
+
+  it('takes an adjustment either way, but never a zero and never without a reason', () => {
+    const base = { shopId, sourceUuid: 'adj-1', note: 'Wrote the bill up twice' };
+    expect(RecordAdjustmentSchema.safeParse({ ...base, amount: 250 }).success).toBe(true);
+    expect(RecordAdjustmentSchema.safeParse({ ...base, amount: -250 }).success).toBe(true);
+    expect(RecordAdjustmentSchema.safeParse({ ...base, amount: 0 }).success).toBe(false);
+    expect(
+      RecordAdjustmentSchema.safeParse({ shopId, sourceUuid: 'adj-2', amount: 250 }).success,
+    ).toBe(false);
+    expect(RecordAdjustmentSchema.safeParse({ ...base, amount: 250, note: '   ' }).success).toBe(
+      false,
+    );
   });
 });
 

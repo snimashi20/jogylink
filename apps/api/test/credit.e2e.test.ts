@@ -96,14 +96,97 @@ describe('recording a payment', () => {
     const first = await t.http.post('/api/credit/payments').set(bearer(ownerToken)).send(body);
     const second = await t.http.post('/api/credit/payments').set(bearer(ownerToken)).send(body);
 
-    expect(first.body.entry).not.toBeNull();
-    // The retry is not an error: it reports the balance and changes nothing.
+    expect(first.status).toBe(201);
+    expect(first.body.created).toBe(true);
+
+    // The retry is not an error. It hands back the payment that is already in the ledger and
+    // says it posted nothing, so a screen can tell "recorded" from "recorded again".
     expect(second.status).toBe(201);
-    expect(second.body.entry).toBeNull();
+    expect(second.body.created).toBe(false);
+    expect(second.body.entry.id).toBe(first.body.entry.id);
     expect(second.body.balance).toBe(300);
 
     const rows = await t.db.select().from(creditEntries);
     expect(rows.filter((r) => r.sourceUuid === body.sourceUuid)).toHaveLength(1);
+  });
+
+  describe('the same id used for a different payment', () => {
+    it('is refused, rather than reported as a success that posted nothing', async () => {
+      const shopId = await newShop();
+      const other = await newShop();
+      const sourceUuid = `pay-reused-${shopId}`;
+
+      const first = await t.http
+        .post('/api/credit/payments')
+        .set(bearer(ownerToken))
+        .send({ shopId, amount: 500, sourceUuid });
+      expect(first.status).toBe(201);
+
+      // A copy-pasted id, or a client that reuses its key: the amount, the shop and the kind are
+      // what make it the same money, and none of these is.
+      const differentAmount = await t.http
+        .post('/api/credit/payments')
+        .set(bearer(ownerToken))
+        .send({ shopId, amount: 700, sourceUuid });
+      expect(differentAmount.status).toBe(409);
+      expect(differentAmount.body.message).toMatch(/different amount/);
+
+      const differentShop = await t.http
+        .post('/api/credit/payments')
+        .set(bearer(ownerToken))
+        .send({ shopId: other, amount: 500, sourceUuid });
+      expect(differentShop.status).toBe(409);
+
+      const differentKind = await t.http
+        .post('/api/credit/adjustments')
+        .set(bearer(ownerToken))
+        .send({ shopId, amount: -500, sourceUuid, note: 'Reusing the id by mistake' });
+      expect(differentKind.status).toBe(409);
+
+      // Nothing extra was written, and the one entry is still the original payment.
+      const rows = (await t.db.select().from(creditEntries)).filter(
+        (r) => r.sourceUuid === sourceUuid,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.amount).toBe('-500.00');
+      expect(rows[0]?.shopId).toBe(shopId);
+    });
+
+    it('still accepts a retry that only carries a tidier note', async () => {
+      const shopId = await newShop();
+      const sourceUuid = `pay-note-${shopId}`;
+
+      await t.http
+        .post('/api/credit/payments')
+        .set(bearer(ownerToken))
+        .send({ shopId, amount: 500, sourceUuid });
+      const retry = await t.http
+        .post('/api/credit/payments')
+        .set(bearer(ownerToken))
+        .send({ shopId, amount: 500, sourceUuid, note: 'Collected at the shop' });
+
+      expect(retry.status).toBe(201);
+      expect(retry.body.created).toBe(false);
+      // The entry that is stored is the one that counts; the note is not re-written.
+      expect(retry.body.entry.note).toBeNull();
+    });
+  });
+
+  it('refuses money received in the future, or a fraction of a cent', async () => {
+    const shopId = await newShop();
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+
+    const future = await t.http
+      .post('/api/credit/payments')
+      .set(bearer(ownerToken))
+      .send({ shopId, amount: 500, sourceUuid: `future-${shopId}`, receivedAt: tomorrow });
+    expect(future.status).toBe(400);
+
+    const fraction = await t.http
+      .post('/api/credit/payments')
+      .set(bearer(ownerToken))
+      .send({ shopId, amount: 500.555, sourceUuid: `fraction-${shopId}` });
+    expect(fraction.status).toBe(400);
   });
 
   it('refuses a payment of zero or a negative amount', async () => {
@@ -297,6 +380,127 @@ describe('the dashboard widgets and the ageing report', () => {
 
     const res = await t.http.get('/api/credit/ageing').set(bearer(ownerToken));
     expect(res.body.shops.map((s: { shopId: string }) => s.shopId)).not.toContain(shopId);
+  });
+});
+
+describe('correcting the ledger', () => {
+  it('posts a signed correction with its reason and leaves the original in place', async () => {
+    const shopId = await newShop();
+    await credit.recordSale({
+      shopId,
+      amountCents: 80000,
+      sourceUuid: `adj-sale-${shopId}`,
+      occurredAt: day('2026-11-01'),
+    });
+
+    // The shop was billed 800 for goods it never received 150 of.
+    const res = await t.http
+      .post('/api/credit/adjustments')
+      .set(bearer(ownerToken))
+      .send({
+        shopId,
+        amount: -150,
+        sourceUuid: `adj-${shopId}`,
+        occurredAt: day('2026-11-02').toISOString(),
+        note: 'Billed for 3 cases, 2 delivered',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.created).toBe(true);
+    expect(res.body.entry.kind).toBe('adjustment');
+    expect(res.body.entry.amount).toBe(-150);
+    expect(res.body.balance).toBe(650);
+
+    // Nothing was edited: both rows are on the statement, and the correction says why.
+    const ledger = await t.http.get(`/api/credit/shops/${shopId}`).set(bearer(ownerToken));
+    const parsed = ShopLedgerResponseSchema.parse(ledger.body);
+    const oldestFirst = [...parsed.entries].reverse();
+    expect(oldestFirst.map((e) => [e.kind, e.amount, e.runningBalance])).toEqual([
+      ['sale', 800, 800],
+      ['adjustment', -150, 650],
+    ]);
+    expect(parsed.entries[0]?.note).toBe('Billed for 3 cases, 2 delivered');
+  });
+
+  it('can also correct a debt upwards', async () => {
+    const shopId = await newShop();
+    const res = await t.http
+      .post('/api/credit/adjustments')
+      .set(bearer(ownerToken))
+      .send({ shopId, amount: 250, sourceUuid: `adj-up-${shopId}`, note: 'Missed off the bill' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.balance).toBe(250);
+  });
+
+  it('will not take a correction with no reason, or one that changes nothing', async () => {
+    const shopId = await newShop();
+
+    const noReason = await t.http
+      .post('/api/credit/adjustments')
+      .set(bearer(ownerToken))
+      .send({ shopId, amount: 250, sourceUuid: `adj-noreason-${shopId}` });
+    expect(noReason.status).toBe(400);
+
+    const zero = await t.http
+      .post('/api/credit/adjustments')
+      .set(bearer(ownerToken))
+      .send({ shopId, amount: 0, sourceUuid: `adj-zero-${shopId}`, note: 'Nothing at all' });
+    expect(zero.status).toBe(400);
+  });
+
+  it('posts a correction once, however many times the request arrives', async () => {
+    const shopId = await newShop();
+    const body = {
+      shopId,
+      amount: -100,
+      sourceUuid: `adj-dup-${shopId}`,
+      note: 'Double counted',
+    };
+
+    const first = await t.http.post('/api/credit/adjustments').set(bearer(ownerToken)).send(body);
+    const second = await t.http.post('/api/credit/adjustments').set(bearer(ownerToken)).send(body);
+
+    expect(first.body.created).toBe(true);
+    expect(second.body.created).toBe(false);
+    expect(second.body.entry.id).toBe(first.body.entry.id);
+    expect(second.body.balance).toBe(-100);
+  });
+
+  it("is the owner's alone — a worker cannot correct a balance", async () => {
+    const shopId = await newShop();
+    const res = await t.http
+      .post('/api/credit/adjustments')
+      .set(bearer(workerToken))
+      .send({ shopId, amount: -100, sourceUuid: `adj-worker-${shopId}`, note: 'Let me off' });
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses a correction against a shop that does not exist', async () => {
+    const res = await t.http.post('/api/credit/adjustments').set(bearer(ownerToken)).send({
+      shopId: '11111111-1111-4111-8111-111111111111',
+      amount: -100,
+      sourceUuid: 'adj-nobody',
+      note: 'No such shop',
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('a sale made before dawn', () => {
+  it('falls due on the term from the day the shop was visited', async () => {
+    const shopId = await newShop();
+    // 05:00 in Colombo on 26 November: the previous day in UTC, but still that morning's sale.
+    await credit.recordSale({
+      shopId,
+      amountCents: 10000,
+      sourceUuid: `dawn-${shopId}`,
+      occurredAt: new Date('2026-11-26T05:00:00+05:30'),
+    });
+
+    const res = await t.http.get(`/api/credit/shops/${shopId}`).set(bearer(ownerToken));
+    const ledger = ShopLedgerResponseSchema.parse(res.body);
+    expect(ledger.entries[0]?.dueDate).toEqual(day('2026-12-26')); // not the 25th
   });
 });
 
