@@ -166,6 +166,8 @@ export const WebOrderResponseSchema = z.object({
   courierName: z.string().nullable(),
   trackingNumber: z.string().nullable(),
   courierTrackingUrl: z.string().nullable(),
+  /** Why the order was cancelled or the delivery failed; null in every other status. */
+  statusReason: z.string().nullable(),
   lines: z.array(WebOrderLineSchema),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -187,27 +189,98 @@ export const WebOrderListResponseSchema = z.object({
 });
 export type WebOrderListResponse = z.infer<typeof WebOrderListResponseSchema>;
 
+/** Statuses that need a reason, kept with the order while it stays in that status. */
+export const REASON_STATUSES = [
+  'cancelled',
+  'delivery_failed',
+] as const satisfies readonly WebOrderStatus[];
+
+/** Statuses in which the parcel is (or was) with the courier, so courier details can be corrected. */
+export const DISPATCHED_STATUSES = [
+  'handed_to_courier',
+  'in_transit',
+  'delivered',
+  'delivery_failed',
+  'returned',
+] as const satisfies readonly WebOrderStatus[];
+
+export const isDispatched = (status: WebOrderStatus): boolean =>
+  (DISPATCHED_STATUSES as readonly WebOrderStatus[]).includes(status);
+
+const CourierNameSchema = z.string().trim().min(1).max(80);
+const TrackingNumberSchema = z.string().trim().min(1).max(80);
+const CourierTrackingUrlSchema = z.string().trim().url().max(500);
+
 /**
  * Owner moves an order on.
- * Handing to the courier needs the courier and its tracking number (the tracking link is optional,
- * because tracking is updated by hand until a courier API is verified).
- * Cancelling or recording a failed delivery needs a reason.
+ * - Handing to the courier needs the courier and its tracking number (the tracking link is
+ *   optional, because tracking is updated by hand until a courier API is verified).
+ *   Courier details sent with any other move are refused (400), never silently dropped;
+ *   correct them afterwards with WebOrderCourierUpdateSchema.
+ * - Cancelling or recording a failed delivery needs a reason; a reason with any other move is refused.
  */
 export const WebOrderStatusUpdateSchema = z
   .object({
     status: WebOrderStatusSchema,
-    courierName: z.string().trim().min(1).max(80).optional(),
-    trackingNumber: z.string().trim().min(1).max(80).optional(),
-    courierTrackingUrl: z.string().trim().url().max(500).optional(),
+    courierName: CourierNameSchema.optional(),
+    trackingNumber: TrackingNumberSchema.optional(),
+    courierTrackingUrl: CourierTrackingUrlSchema.optional(),
     reason: z.string().trim().min(1).max(300).optional(),
   })
-  .refine((v) => v.status !== 'handed_to_courier' || (v.courierName && v.trackingNumber), {
-    message: 'Courier name and tracking number are required when handing to the courier',
-  })
-  .refine((v) => !['cancelled', 'delivery_failed'].includes(v.status) || v.reason, {
-    message: 'Give a reason when cancelling an order or recording a failed delivery',
+  .superRefine((v, ctx) => {
+    const handover = v.status === 'handed_to_courier';
+    if (handover && !(v.courierName && v.trackingNumber)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['courierName'],
+        message: 'Courier name and tracking number are required when handing to the courier',
+      });
+    }
+    if (!handover) {
+      for (const field of ['courierName', 'trackingNumber', 'courierTrackingUrl'] as const) {
+        if (v[field] !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message:
+              'Courier details are only set when handing to the courier. To correct them, use "Edit courier details".',
+          });
+        }
+      }
+    }
+    const needsReason = (REASON_STATUSES as readonly string[]).includes(v.status);
+    if (needsReason && !v.reason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'Give a reason when cancelling an order or recording a failed delivery',
+      });
+    }
+    if (!needsReason && v.reason !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'A reason is only kept when cancelling or recording a failed delivery',
+      });
+    }
   });
 export type WebOrderStatusUpdate = z.infer<typeof WebOrderStatusUpdateSchema>;
+
+/**
+ * Owner corrects courier details after handover (a typo in the tracking number, a changed courier).
+ * Send only the fields to change; courierTrackingUrl: null removes the link.
+ */
+export const WebOrderCourierUpdateSchema = z
+  .object({
+    courierName: CourierNameSchema.optional(),
+    trackingNumber: TrackingNumberSchema.optional(),
+    courierTrackingUrl: CourierTrackingUrlSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: 'Send at least one courier detail to change',
+  });
+export type WebOrderCourierUpdate = z.infer<typeof WebOrderCourierUpdateSchema>;
 
 // ---------- Track My Order (W7) ----------
 

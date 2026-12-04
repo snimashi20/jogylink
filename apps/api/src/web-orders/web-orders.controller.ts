@@ -11,10 +11,12 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  WebOrderCourierUpdateSchema,
   WebOrderCreateSchema,
   WebOrderListQuerySchema,
   WebOrderStatusUpdateSchema,
   WebOrderTrackQuerySchema,
+  type WebOrderCourierUpdate,
   type WebOrderCreate,
   type WebOrderCreatedResponse,
   type WebOrderListQuery,
@@ -35,6 +37,7 @@ import { WebOrdersService } from './web-orders.service';
  *   GET   /api/web-orders               owner    order list (A8)
  *   GET   /api/web-orders/:id           owner    one order (A8)
  *   PATCH /api/web-orders/:id/status    owner    move the order on (A8)
+ *   PATCH /api/web-orders/:id/courier   owner    correct courier details after handover (A8)
  */
 @Controller('web-orders')
 export class WebOrdersController {
@@ -79,5 +82,14 @@ export class WebOrdersController {
     @Body(new ZodValidationPipe(WebOrderStatusUpdateSchema)) body: WebOrderStatusUpdate,
   ): Promise<WebOrderResponse> {
     return this.orders.updateStatus(id, body);
+  }
+
+  @Roles('owner')
+  @Patch(':id/courier')
+  updateCourier(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(WebOrderCourierUpdateSchema)) body: WebOrderCourierUpdate,
+  ): Promise<WebOrderResponse> {
+    return this.orders.updateCourier(id, body);
   }
 }
