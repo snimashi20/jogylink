@@ -15,6 +15,21 @@ export const DEFAULT_BATCH_SIZE = 100;
 /** SQLite's default limit on bound parameters is 999; stay well inside it. */
 const MAX_PARAMS_PER_STATEMENT = 100;
 
+/**
+ * The most uuids `pending` will leave out of one query, so a long skip list cannot overrun
+ * SQLite's parameter limit. The sync engine never comes near it: one run sets aside at most a
+ * handful of events.
+ */
+const MAX_SKIPPED_UUIDS = 400;
+
+export interface PendingOptions {
+  /**
+   * Events to leave out of this read. For the sync engine's isolation mode: an event that has
+   * just failed on its own is set aside for the rest of that run, so the events behind it move.
+   */
+  skipUuids?: readonly string[];
+}
+
 export interface OutboxOptions {
   /** The clock, injectable so the tests do not depend on wall time. */
   now?: () => number;
@@ -64,9 +79,20 @@ export class Outbox {
   /**
    * The next events to upload, oldest first, so the server sees them in the order the worker
    * created them. Ties on the millisecond are broken by insertion order.
+   *
+   * `skipUuids` passes over events the caller has already tried and failed to send in this
+   * round, so one event the server chokes on cannot hide every event queued behind it. They are
+   * skipped, never dropped: the next call without them in the list offers them again.
    */
-  async pending(limit: number = DEFAULT_BATCH_SIZE): Promise<PendingEvent[]> {
+  async pending(
+    limit: number = DEFAULT_BATCH_SIZE,
+    options: PendingOptions = {},
+  ): Promise<PendingEvent[]> {
     if (limit <= 0) return [];
+
+    const skip = dedupe(options.skipUuids ?? []).slice(0, MAX_SKIPPED_UUIDS);
+    const skipClause =
+      skip.length === 0 ? '' : `AND uuid NOT IN (${skip.map(() => '?').join(', ')})`;
 
     const rows = await this.db.all<{
       uuid: string;
@@ -77,9 +103,10 @@ export class Outbox {
       `SELECT uuid, event_type, payload, created_at
          FROM outbox
         WHERE synced_at IS NULL AND rejected_at IS NULL
+          ${skipClause}
         ORDER BY created_at, rowid
         LIMIT ?;`,
-      [limit],
+      [...skip, limit],
     );
 
     return rows.map((row) => ({

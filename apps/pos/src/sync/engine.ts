@@ -18,9 +18,25 @@ export const DEFAULT_RETRY_DELAYS_MS = [5_000, 15_000, 60_000, 300_000] as const
  *
  * If a single event makes the server fall over, a whole batch fails with it and every sale
  * behind it is stuck. Sending them one at a time isolates the bad one: it keeps failing alone,
- * visibly, while the rest get through.
+ * visibly, while the rest get through. Sending alone is only half of that — see
+ * `MAX_ISOLATED_SKIPS_PER_RUN`.
  */
 const ISOLATE_AFTER_FAILURES = 3;
+
+/**
+ * While isolating, how many single events may be set aside in one run.
+ *
+ * An event sent on its own that still fails is the bad one. It stays queued and is tried again
+ * on every later run, but for the rest of this run it is stepped over, because `pending()`
+ * always offers the oldest event first and an event that is never got past is an event that
+ * blocks every sale behind it — which is the thing isolation mode exists to prevent.
+ *
+ * The cap is what tells one bad event apart from a server that is simply down: when this many
+ * single events have failed, the problem is not one of them, and the run stops and backs off
+ * rather than retrying once per queued event on a connection the business pays for by the
+ * megabyte.
+ */
+const MAX_ISOLATED_SKIPS_PER_RUN = 3;
 
 /** A guard against spinning forever inside one run; the leftovers go on the next trigger. */
 const MAX_BATCHES_PER_RUN = 100;
@@ -161,73 +177,96 @@ export class SyncEngine {
 
     let uploaded = 0;
     let rejected = 0;
+    /**
+     * Events that failed on their own in this run. Stepped over for the rest of it so the queue
+     * behind them moves; still queued, still counted as pending, tried again on the next run.
+     */
+    const setAside = new Set<string>();
+    let lastError: string | null = null;
 
     for (let batchNo = 0; batchNo < MAX_BATCHES_PER_RUN; batchNo += 1) {
       // One event at a time once something is clearly wrong, so a single bad event cannot hold
       // up everything else.
-      const limit = this.consecutiveFailures >= ISOLATE_AFTER_FAILURES ? 1 : this.batchSize;
-      const batch = await this.options.outbox.pending(limit);
+      const isolating = this.consecutiveFailures >= ISOLATE_AFTER_FAILURES;
+      const limit = isolating ? 1 : this.batchSize;
+      const batch = await this.options.outbox.pending(limit, { skipUuids: [...setAside] });
       if (batch.length === 0) break;
 
       const uuids = batch.map((event) => event.uuid);
-      let response: UploadResponse;
+      let response: UploadResponse | null = null;
+      let failure: string | null = null;
 
       try {
         response = await this.options.api.upload(batch);
       } catch (error) {
         // Might work later: no signal, a timeout, a 500, a reply that did not parse. The queue
         // is left exactly as it was.
-        const message = describe(error);
-        await this.options.outbox.recordAttempt(uuids, message);
-        this.consecutiveFailures += 1;
-        await this.refreshCounts();
-        this.scheduleRetry();
-        this.patch({
-          lastAttemptAt: new Date(this.now()),
-          lastError: message,
-          lastUploaded: uploaded,
-        });
-        return { uploaded, rejected, pending: this.state.pending, error: message };
+        failure = describe(error);
       }
 
-      // Confirmations and the refreshed cache land together, so a balance is never counted twice.
-      const { confirmed } = await this.options.repository.applySyncResult({
-        acceptedUuids: response.accepted,
-        shops: response.shops,
-        products: response.products,
-      });
-
-      const quarantined = await this.options.outbox.recordRejections(response.rejected ?? []);
-      // Anything the server neither accepted nor refused stays queued; this just records that we
-      // tried, so the screen can show an event that keeps going nowhere.
-      await this.options.outbox.recordAttempt(uuids, null);
-
-      uploaded += confirmed;
-      rejected += quarantined;
-
-      // Progress is counted from what the database actually changed, never from the length of
-      // the server's `accepted` list. A server that keeps naming an event it already has would
-      // otherwise keep this loop going, burning requests on a connection that costs money.
-      if (confirmed === 0 && quarantined === 0) {
-        // The server answered but took nothing. Sending the same batch again immediately would
-        // spin, so treat it as a failure and wait.
-        const message = 'The server accepted none of the events it was sent.';
-        this.consecutiveFailures += 1;
-        await this.options.outbox.recordAttempt(uuids, message);
-        await this.refreshCounts();
-        this.scheduleRetry();
-        this.patch({
-          lastAttemptAt: new Date(this.now()),
-          lastError: message,
-          lastUploaded: uploaded,
+      if (response !== null) {
+        // Confirmations and the refreshed cache land together, so a balance is never counted
+        // twice.
+        const { confirmed } = await this.options.repository.applySyncResult({
+          acceptedUuids: response.accepted,
+          shops: response.shops,
+          products: response.products,
         });
-        return { uploaded, rejected, pending: this.state.pending, error: message };
+
+        const quarantined = await this.options.outbox.recordRejections(response.rejected ?? []);
+        // Anything the server neither accepted nor refused stays queued; this just records that
+        // we tried, so the screen can show an event that keeps going nowhere.
+        await this.options.outbox.recordAttempt(uuids, null);
+
+        uploaded += confirmed;
+        rejected += quarantined;
+
+        // Progress is counted from what the database actually changed, never from the length of
+        // the server's `accepted` list. A server that keeps naming an event it already has would
+        // otherwise keep this loop going, burning requests on a connection that costs money.
+        if (confirmed === 0 && quarantined === 0) {
+          // The server answered but took nothing. Sending the same batch again immediately would
+          // spin, so treat it as a failure.
+          failure = 'The server accepted none of the events it was sent.';
+        }
       }
 
-      this.consecutiveFailures = 0;
+      if (failure === null) {
+        // Only a clean run from the start means the trouble is over; while something has been
+        // set aside, keep sending singly so the next bad event is found rather than batched
+        // behind a good one.
+        if (setAside.size === 0) this.consecutiveFailures = 0;
+        continue;
+      }
+
+      this.consecutiveFailures += 1;
+      await this.options.outbox.recordAttempt(uuids, failure);
+      lastError = failure;
+
+      // One event, sent by itself, that the server will not take: step over it and carry on with
+      // the events behind it. Nothing is deleted and nothing is marked — it is simply not the
+      // only thing this run is allowed to try.
+      const single = batch.length === 1 ? batch[0] : undefined;
+      if (isolating && single !== undefined && setAside.size < MAX_ISOLATED_SKIPS_PER_RUN) {
+        setAside.add(single.uuid);
+        continue;
+      }
+
+      break;
     }
 
     await this.refreshCounts();
+
+    if (lastError !== null) {
+      this.scheduleRetry();
+      this.patch({
+        lastAttemptAt: new Date(this.now()),
+        lastError,
+        lastUploaded: uploaded,
+      });
+      return { uploaded, rejected, pending: this.state.pending, error: lastError };
+    }
+
     this.patch({
       phase: 'idle',
       lastAttemptAt: new Date(this.now()),

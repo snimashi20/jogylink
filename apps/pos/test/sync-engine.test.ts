@@ -320,6 +320,53 @@ describe('sync engine', () => {
       expect(await outbox.pendingCount()).toBe(3); // and all three are still here
     });
 
+    it('steps over the event that crashes the server and sends the rest', async () => {
+      for (const uuid of ['a', 'b', 'c']) await repo.saveSale(sale(uuid));
+
+      // A server that is fine except for one event: any batch containing "a" falls over.
+      server.set(async (events) => {
+        if (events.some((event) => event.uuid === 'a')) throw new Error('event a killed it');
+        return { accepted: events.map((event) => event.uuid) };
+      });
+
+      // Three batch failures put the engine in isolation mode; from there "a" is sent alone,
+      // fails alone, and is stepped over so b and c can go up.
+      for (let round = 0; round < 5; round += 1) {
+        await engine.syncNow();
+        scheduler.fire();
+      }
+      // The last fire() started a run of its own; join it so the state has settled.
+      await engine.syncNow();
+
+      expect(await outbox.pendingCount()).toBe(1); // only "a"
+      expect((await outbox.pending()).map((event) => event.uuid)).toEqual(['a']);
+
+      // Stepped over, not dropped or quarantined: it is still queued, still being tried, and
+      // the sales behind it are on the server.
+      expect(await repo.getSyncStatus()).toMatchObject({ pending: 1, needsAttention: 0 });
+      expect(server.calls.flat().filter((event) => event.uuid === 'a').length).toBeGreaterThan(3);
+      expect(engine.getState().lastError).toMatch(/event a killed it/);
+      expect(engine.getState().phase).toBe('retrying');
+    });
+
+    it('stops rather than retrying once per event when the server itself is down', async () => {
+      for (const uuid of ['a', 'b', 'c', 'd', 'e', 'f']) await repo.saveSale(sale(uuid));
+      server.failWith('the server fell over');
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await engine.syncNow();
+        scheduler.fire();
+      }
+      const beforeIsolating = server.calls.length;
+
+      await engine.syncNow();
+
+      // In isolation mode a run tries a few events and gives up: the queue is six long, but a
+      // down server does not get six requests.
+      expect(server.calls.length - beforeIsolating).toBeLessThanOrEqual(4);
+      expect(await outbox.pendingCount()).toBe(6);
+    });
+
     it('treats a reply that accepts nothing as a failure rather than looping', async () => {
       await repo.saveSale(sale('sale-1'));
       server.set(async () => ({ accepted: [] }));

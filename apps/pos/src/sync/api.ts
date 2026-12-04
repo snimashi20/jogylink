@@ -65,7 +65,10 @@ export function createSyncApi(options: SyncApiOptions = {}): SyncApi {
       }
 
       if (!response.ok) {
-        throw new Error(`The server answered ${response.status}. Nothing has been sent yet.`);
+        // Deliberately not "nothing was sent": a server that fails after committing has taken
+        // the events, and the device cannot tell. It says what is certainly true instead — the
+        // events stay queued and go up again, and the uuids make the second arrival harmless.
+        throw new Error(`The server answered ${response.status}. It will be sent again.`);
       }
 
       const parsed = SyncResponseSchema.safeParse(await response.json().catch(() => null));

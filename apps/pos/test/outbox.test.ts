@@ -52,6 +52,22 @@ describe('device outbox', () => {
     expect((await outbox.pending()).map((e) => e.uuid)).toEqual(['first', 'second', 'third']);
   });
 
+  it('steps over the uuids the caller is setting aside, without dropping them', async () => {
+    await outbox.append(sale('a'));
+    time.advance(1);
+    await outbox.append(sale('b'));
+    time.advance(1);
+    await outbox.append(sale('c'));
+
+    expect((await outbox.pending(1, { skipUuids: ['a'] })).map((e) => e.uuid)).toEqual(['b']);
+    expect((await outbox.pending(10, { skipUuids: ['a', 'b'] })).map((e) => e.uuid)).toEqual(['c']);
+    expect(await outbox.pending(10, { skipUuids: ['a', 'b', 'c'] })).toEqual([]);
+
+    // Skipping is for one read only: nothing is marked, so they are all still waiting.
+    expect((await outbox.pending()).map((e) => e.uuid)).toEqual(['a', 'b', 'c']);
+    expect(await outbox.pendingCount()).toBe(3);
+  });
+
   it('ignores the same uuid a second time instead of queueing it twice', async () => {
     expect(await outbox.append(sale('a', 15000))).toBe(true);
     expect(await outbox.append(sale('a', 99999))).toBe(false);

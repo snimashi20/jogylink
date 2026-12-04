@@ -49,6 +49,8 @@ reaching for HTTP or the radio itself, so the rules below are tested without a n
 | Server accepts some of a batch | Marks exactly those; the rest stay queued for the next run |
 | Server refuses an event | Quarantines it with its reason: out of the queue, still on the device, listed for a person. Never retried automatically, never deleted |
 | Three failures in a row | Sends one event per request, so a single bad event cannot block the sales behind it |
+| An event fails on its own | Stepped over for the rest of that run so the queue behind it moves. Still queued, still counted as pending, tried again on the next run — forever |
+| Three events fail on their own in one run | The problem is the server, not one event: the run stops and backs off instead of retrying once per queued event |
 | Server echoes a uuid it already had | Counts as no progress. Progress is measured from rows the database actually changed, never from the length of `accepted` |
 | Two callers sync at once | The second joins the run in progress; events are never in two requests at once |
 
@@ -58,6 +60,19 @@ turns a server bug into lost money; see [m6-code-reuse.md](m6-code-reuse.md).
 
 `attempts`, `last_attempt_at` and `last_error` live in the outbox, so after a restart the sync
 status screen can still say why nothing is moving.
+
+### Events go up in order, but the order is not load-bearing
+
+`pending()` offers events oldest first, so on a normal run the server sees them in the order the
+worker made them. Stepping over a stuck event breaks that order, which is safe here and would not
+be in every design: each event is an independent insert keyed by its own uuid, and a shop's
+balance is derived as sales − payments − return credits, a sum that does not care which arrived
+first. A payment can land before the sale it was handed over with; the balance is the same either
+way, and the sale still arrives. No event references another, so there is no row that can be
+inserted too early.
+
+The one thing stepping over must not do is lose the event, and it does not: nothing is marked and
+nothing is deleted. A stepped-over event is simply not the only thing that run is allowed to try.
 
 ### Money on the sync wire is integer cents
 
