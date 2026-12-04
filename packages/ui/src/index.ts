@@ -20,4 +20,5 @@ export { Modal, ConfirmDialog, type ModalProps, type ConfirmDialogProps } from '
 export { MoneyDisplay, type MoneyDisplayProps } from './money-display';
 export { BalanceBanner, type BalanceBannerProps } from './balance-banner';
 export { ProductRow, type ProductRowProps } from './product-row';
+export { QuantityStepper, type QuantityStepperProps } from './quantity-stepper';
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from './breadcrumb';

@@ -36,7 +36,7 @@ export default function PosPaymentScreen() {
   const { state } = useAuth();
   const repo = getPosBillingRepository();
 
-  const saleIdRef = useRef<string>(generateClientUuid());
+  const saleIdRef = useRef<string | null>(null);
   const [shop, setShop] = useState<PosShopSummary | null>(null);
   const [mode, setMode] = useState<PaymentType>('part_cash');
   const [paidInput, setPaidInput] = useState<string>('0');
@@ -90,6 +90,9 @@ export default function PosPaymentScreen() {
     try {
       let sale = savedSale;
       if (!sale) {
+        if (!saleIdRef.current) {
+          saleIdRef.current = generateClientUuid();
+        }
         const lines = JSON.parse(params.linesJson ?? '[]') as SaleLineInput[];
         const servedByName = state.status === 'signed-in' ? state.user.name : 'K. Sunil';
 

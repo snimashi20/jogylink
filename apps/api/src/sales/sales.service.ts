@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, count, desc, eq, gte, inArray, like, lte } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, like, lte, sql } from 'drizzle-orm';
 import { products, routes, saleLines, sales, shops, users } from '@jogylink/db';
 import {
   calculateSaleTotalsCents,
@@ -563,21 +563,16 @@ export class SalesService {
   private async generateNextReceiptNo(tx: Pick<Db, 'select'>, date: Date): Promise<string> {
     const colomboYear = new Date(date.getTime() + 5.5 * 60 * 60 * 1000).getUTCFullYear();
     const prefix = `INV-${colomboYear}-`;
+    const pattern = `^INV-${colomboYear}-([0-9]+)$`;
 
-    const rows = await tx
-      .select({ receiptNo: sales.receiptNo })
+    const [row] = await tx
+      .select({
+        maxSeq: sql<number>`coalesce(max(substring(${sales.receiptNo} from ${pattern})::int), 0)`,
+      })
       .from(sales)
       .where(like(sales.receiptNo, `${prefix}%`));
 
-    let maxSeq = 0;
-    for (const row of rows) {
-      const suffix = row.receiptNo.slice(prefix.length);
-      if (/^\d+$/.test(suffix)) {
-        const parsed = Number.parseInt(suffix, 10);
-        if (parsed > maxSeq) maxSeq = parsed;
-      }
-    }
-
-    return `${prefix}${String(maxSeq + 1).padStart(5, '0')}`;
+    const nextSeq = Number(row?.maxSeq ?? 0) + 1;
+    return `${prefix}${String(nextSeq).padStart(5, '0')}`;
   }
 }

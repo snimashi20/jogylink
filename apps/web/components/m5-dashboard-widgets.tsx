@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { isRedirectError } from 'next/dist/client/components/redirect-error';
+import { unstable_rethrow } from 'next/navigation';
 import { SalesSummaryResponseSchema } from '@jogylink/shared';
 import type { DateRange } from '../lib/date-range';
 import { formatRs } from '../lib/format';
@@ -30,7 +30,7 @@ export async function TodaysSalesWidget({ range }: { range: DateRange }): Promis
       </WidgetCard>
     );
   } catch (err) {
-    if (isRedirectError(err)) throw err;
+    unstable_rethrow(err);
     return (
       <WidgetCard title="Today's sales" owner="M5" state="error">
         Could not load sales totals. Check that the API is running.
@@ -63,7 +63,7 @@ export async function CashCollectedWidget({ range }: { range: DateRange }): Prom
       </WidgetCard>
     );
   } catch (err) {
-    if (isRedirectError(err)) throw err;
+    unstable_rethrow(err);
     return (
       <WidgetCard title="Cash collected" owner="M5" state="error">
         Could not load cash collection figures.
