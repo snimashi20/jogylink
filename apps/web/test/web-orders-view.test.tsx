@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebOrderResponse } from '@jogylink/shared';
+import { WebOrdersView } from '../app/(admin)/web-orders/web-orders-view';
+
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+
+const order = (over: Partial<WebOrderResponse> = {}): WebOrderResponse => ({
+  id: '11111111-1111-4111-8111-111111111111',
+  orderNumber: 'WO-2026-00001',
+  status: 'packed',
+  customerName: 'Nimali Perera',
+  phone: '0771234567',
+  email: null,
+  addressLine: '12 Temple Road',
+  city: 'Horana',
+  note: null,
+  paymentMethod: 'cod',
+  paymentStatus: 'awaiting_collection',
+  subtotal: 330,
+  deliveryCharge: 350,
+  total: 680,
+  courierName: null,
+  trackingNumber: null,
+  courierTrackingUrl: null,
+  statusReason: null,
+  lines: [
+    {
+      productId: '22222222-2222-4222-8222-222222222222',
+      productName: 'Kalu Dodol 250g',
+      quantity: 2,
+      unitPrice: 165,
+      lineTotal: 330,
+    },
+  ],
+  createdAt: new Date('2026-12-03T05:00:00Z'),
+  updatedAt: new Date('2026-12-03T05:00:00Z'),
+  ...over,
+});
+
+beforeEach(() => {
+  vi.unstubAllGlobals();
+  refresh.mockClear();
+});
+
+describe('A8 Website orders', () => {
+  it('shows the chosen order with only the moves the status engine allows', () => {
+    render(<WebOrdersView orders={[order()]} total={1} />);
+    const panel = screen.getByRole('region', { name: 'Order WO-2026-00001' });
+    expect(within(panel).getByText(/12 Temple Road, Horana/)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Hand to courier' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Cancel order' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Mark delivered' })).toBeNull();
+  });
+
+  it('will not hand over without courier details, then sends them', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<WebOrdersView orders={[order()]} total={1} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hand to courier' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hand to courier' }));
+    expect(
+      within(dialog).getByText(/Courier name and tracking number are required/),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await userEvent.type(within(dialog).getAllByLabelText(/^Courier/)[0]!, 'Domex');
+    await userEvent.type(within(dialog).getByLabelText(/^Tracking number/), 'DX1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hand to courier' }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/backend/web-orders/11111111-1111-4111-8111-111111111111/status');
+    expect(JSON.parse(String(init.body))).toEqual({
+      status: 'handed_to_courier',
+      courierName: 'Domex',
+      trackingNumber: 'DX1',
+    });
+  });
+
+  it('needs a reason to cancel', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    render(<WebOrdersView orders={[order()]} total={1} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+    expect(within(dialog).getByText(/Give a reason/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says there is nothing more to do for a delivered order', () => {
+    render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+    expect(screen.getByText(/delivered\. Nothing more to do/)).toBeInTheDocument();
+  });
+
+  it('explains an empty filter', () => {
+    render(<WebOrdersView orders={[]} total={0} status="returned" />);
+    expect(screen.getAllByText('No returned orders.').length).toBeGreaterThan(0);
+  });
+
+  it('shows why an order was cancelled', () => {
+    render(
+      <WebOrdersView
+        orders={[order({ status: 'cancelled', statusReason: 'Customer asked to cancel' })]}
+        total={1}
+      />,
+    );
+    expect(screen.getByText('Why it is cancelled')).toBeInTheDocument();
+    expect(screen.getByText('Customer asked to cancel')).toBeInTheDocument();
+  });
+
+  it('corrects a mistyped tracking number, sending only what changed', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const withCourier = order({
+      status: 'in_transit',
+      courierName: 'Domex',
+      trackingNumber: 'DX1',
+    });
+    render(<WebOrdersView orders={[withCourier]} total={1} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit courier details' }));
+    const dialog = await screen.findByRole('dialog');
+    const number = within(dialog).getByLabelText(/^Tracking number/);
+    await userEvent.clear(number);
+    await userEvent.type(number, 'DX12');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save courier details' }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/backend/web-orders/11111111-1111-4111-8111-111111111111/courier');
+    expect(JSON.parse(String(init.body))).toEqual({ trackingNumber: 'DX12' });
+  });
+
+  it('does not offer a courier edit before handover', () => {
+    render(<WebOrdersView orders={[order()]} total={1} />);
+    expect(screen.queryByRole('button', { name: 'Edit courier details' })).toBeNull();
+  });
+});
