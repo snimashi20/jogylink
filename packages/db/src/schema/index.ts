@@ -16,3 +16,4 @@ export * from './web-order';
 // M5: sale, sale_line
 export * from './sale';
 // M7: return
+export * from './return';
