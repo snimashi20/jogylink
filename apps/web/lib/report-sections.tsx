@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
 import type { DateRange } from './date-range';
 import { SellersAndProfitSection } from '../components/m5-report-section';
+import { UnrecoveredClaimsSection } from '../components/returns-widgets';
 
 /** Same idea as dashboard-widgets.tsx: each member replaces their placeholder with a real section. */
 export interface ReportSection {
@@ -29,5 +30,10 @@ export const REPORT_SECTIONS: ReportSection[] = [
     render: (range) => <SellersAndProfitSection range={range} />,
   },
   comingSoon('credit-ageing', 'Credit ageing', 'M6'),
-  comingSoon('unrecovered-claims', 'Loss from unrecovered claims', 'M7'),
+  {
+    id: 'unrecovered-claims',
+    title: 'Loss from unrecovered claims',
+    owner: 'M7',
+    render: (range) => <UnrecoveredClaimsSection range={range} />,
+  },
 ];
