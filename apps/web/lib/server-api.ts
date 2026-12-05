@@ -19,3 +19,25 @@ export async function apiGet<T>(path: string, parse: (value: unknown) => T): Pro
   if (!res.ok) throw new Error(`The API answered ${res.status} for ${path}`);
   return parse(await res.json());
 }
+
+/**
+ * The same, but a 404 comes back as null instead of throwing, so a detail page can answer with
+ * Next's notFound() screen. A record that does not exist is not a server fault: the owner has
+ * most likely followed an old link or edited the address.
+ */
+export async function apiGetOrNull<T>(
+  path: string,
+  parse: (value: unknown) => T,
+): Promise<T | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) redirect('/login');
+
+  const res = await fetch(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/login');
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`The API answered ${res.status} for ${path}`);
+  return parse(await res.json());
+}
