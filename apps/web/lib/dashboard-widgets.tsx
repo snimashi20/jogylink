@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
+import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
 
@@ -42,8 +43,18 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
   comingSoon('below-reorder', 'Below reorder level', 'M3'),
   comingSoon('stock-value', 'Stock value on hand', 'M2'),
   comingSoon('stock-split', 'Stock: store and van', 'M4'),
-  comingSoon('outstanding-credit', 'Outstanding credit', 'M6'),
-  comingSoon('overdue-accounts', 'Overdue accounts', 'M6'),
+  {
+    id: 'outstanding-credit',
+    title: 'Outstanding credit',
+    owner: 'M6',
+    render: () => <OutstandingCreditWidget />,
+  },
+  {
+    id: 'overdue-accounts',
+    title: 'Overdue accounts',
+    owner: 'M6',
+    render: () => <OverdueAccountsWidget />,
+  },
   comingSoon('returns-awaiting-claim', 'Returns awaiting claim', 'M7'),
   comingSoon('quarantine-value', 'Value in quarantine', 'M7'),
 ];
