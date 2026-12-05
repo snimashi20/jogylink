@@ -1,6 +1,10 @@
 import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
+import {
+  PUBLIC_LIMITS,
+  PublicRateLimiter,
+  TooManyRequests,
+} from '../src/web-orders/public-rate-limiter';
 
 describe('PublicRateLimiter', () => {
   it('allows up to the limit, then answers 429 with a retry time', () => {
@@ -17,7 +21,7 @@ describe('PublicRateLimiter', () => {
     }
     expect(err?.getStatus()).toBe(429);
     expect(err?.getResponse()).toMatchObject({ retryAfterSeconds: 599 });
-    expect(JSON.stringify(err?.getResponse())).toMatch(/about 10 minutes/);
+    expect((err?.getResponse() as { message: string }).message).toMatch(/about 10 minutes/);
   });
 
   it('counts each caller and each route separately', () => {
@@ -34,8 +38,11 @@ describe('PublicRateLimiter', () => {
     expect(() => limiter.hit('track', 'a', windowSeconds * 1000)).not.toThrow();
   });
 
-  it('keeps the daily checkout total under the yearly order-number space', () => {
-    // WO-<year>-<5 digits> allows 99,999 orders a year.
-    expect(PUBLIC_LIMITS.checkoutDaily.limit * 366).toBeLessThan(99_999);
+  it('words a wait of an hour or more as "call us", not as a number of minutes', () => {
+    const msg = (s: number) =>
+      (new TooManyRequests(s).getResponse() as { message: string }).message;
+    expect(msg(30)).toMatch(/wait a minute/);
+    expect(msg(600)).toMatch(/about 10 minutes/);
+    expect(msg(86_400)).toMatch(/call or WhatsApp us/);
   });
 });

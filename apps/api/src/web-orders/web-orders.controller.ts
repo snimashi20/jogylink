@@ -47,7 +47,7 @@ export class WebOrdersController {
 
   @Public()
   @UseGuards(PublicRateLimitGuard)
-  @RateLimit('checkout', 'checkoutDaily')
+  @RateLimit('checkout')
   @Post()
   @HttpCode(201)
   create(

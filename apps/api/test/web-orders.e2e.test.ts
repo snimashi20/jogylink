@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { products } from '@jogylink/db';
+import { products, webOrders } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
   WebOrderCreatedResponseSchema,
@@ -9,6 +9,7 @@ import {
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
 import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
+import { MAX_WEB_ORDERS_A_DAY } from '../src/web-orders/web-orders.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -329,15 +330,51 @@ describe('rate limits on the public routes', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('stops all checkouts for the day after the global daily ceiling', async () => {
-    for (let i = 0; i < PUBLIC_LIMITS.checkoutDaily.limit; i++) limiter().hit('checkoutDaily', '*');
-    const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
+  it('counts a malformed checkout against the per-caller limit, before parsing it', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++)
+      limiter().hit('checkout', '::ffff:127.0.0.1');
+    for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++) limiter().hit('checkout', '127.0.0.1');
+    const res = await checkout({ nonsense: true });
     expect(res.status).toBe(429);
   });
 
-  it('counts a malformed checkout before parsing it (the guard runs before validation)', async () => {
-    for (let i = 0; i < PUBLIC_LIMITS.checkoutDaily.limit; i++) limiter().hit('checkoutDaily', '*');
-    const res = await checkout({ nonsense: true });
-    expect(res.status).toBe(429);
+  it("does not spend the day's order budget on malformed checkouts", async () => {
+    for (let i = 0; i < 300; i++) {
+      if (i % 50 === 0) limiter().clear(); // stay under the per-caller window
+      expect((await checkout({ nonsense: true })).status).toBe(400);
+    }
+    // A real order still goes through: junk never counted.
+    limiter().clear();
+    expect((await checkout(cart([{ productId: kalu.id, quantity: 1 }]))).status).toBe(201);
+  });
+
+  it('refuses checkouts once the day has MAX_WEB_ORDERS_A_DAY real orders, and survives a restart', async () => {
+    // Count what already exists today, then add rows directly up to the ceiling.
+    const before = await t.db.select().from(webOrders);
+    const missing = MAX_WEB_ORDERS_A_DAY - before.length;
+    const year = new Date().getUTCFullYear();
+    const filler = Array.from({ length: Math.max(0, missing) }, (_, i) => ({
+      orderNumber: `WO-${year + 50}-${String(i + 1).padStart(5, '0')}`,
+      trackingToken: `filler-${i}`.padEnd(43, 'x'),
+      customerName: 'Filler',
+      phone: '0771234567',
+      addressLine: 'x',
+      city: 'x',
+      paymentMethod: 'cod' as const,
+      paymentStatus: 'awaiting_collection' as const,
+      subtotal: '0.00',
+      deliveryCharge: '0.00',
+      total: '0.00',
+    }));
+    if (filler.length) await t.db.insert(webOrders).values(filler);
+    try {
+      // The in-memory limiter is empty, as after a redeploy: the ceiling still holds.
+      limiter().clear();
+      const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
+      expect(res.status).toBe(429);
+      expect(res.body.message).toMatch(/call or WhatsApp us/);
+    } finally {
+      await t.db.delete(webOrders).where(eq(webOrders.customerName, 'Filler'));
+    }
   });
 });

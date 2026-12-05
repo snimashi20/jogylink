@@ -21,18 +21,12 @@ import type { Request, Response } from 'express';
  * the API, not a customer. The per-customer checkout limit belongs in the web app's checkout
  * action (it comes with the W5 checkout PR).
  *
- * `checkoutDaily` is different: one GLOBAL ceiling on orders per day, whoever sends them.
- * Order numbers are WO-<year>-<5 digits>, so at most 99,999 a year. Per-caller limits cannot
- * protect that (a script gets its own bucket). 250 a day is far above Jogy's real web volume
- * and keeps a year at most 91,250, so scripted checkouts can block orders for a day but can
- * never use up the year's numbers. Widening the number to 6 digits (a DB constraint change) is
- * the structural fix and needs a migration, so it is a separate PR.
+ * The daily ceiling on web orders is NOT here: it counts orders that exist in the database
+ * (WebOrdersService), so junk requests cannot spend it and a restart cannot reset it.
  */
 export const PUBLIC_LIMITS = {
   /** Orders placed per caller per 10 minutes. */
   checkout: { limit: 60, windowSeconds: 10 * 60 },
-  /** Orders placed by everyone together per 24 hours (see above). */
-  checkoutDaily: { limit: 250, windowSeconds: 24 * 60 * 60 },
   /** Tracking lookups per caller per minute. */
   track: { limit: 120, windowSeconds: 60 },
   /** Catalogue reads per caller per minute (each one reads every product). */
@@ -50,7 +44,9 @@ export class TooManyRequests extends HttpException {
         message:
           retryAfterSeconds < 120
             ? 'Too many requests. Please wait a minute and try again.'
-            : `Too many requests. Please try again in about ${minutes} minutes.`,
+            : retryAfterSeconds < 3600
+              ? `Too many requests. Please try again in about ${minutes} minutes.`
+              : 'Too many orders right now. Please call or WhatsApp us to place your order.',
         retryAfterSeconds,
       },
       HttpStatus.TOO_MANY_REQUESTS,
@@ -91,7 +87,7 @@ const RATE_LIMIT_KEY = 'publicRateLimits';
 
 /**
  * Marks a public route as rate limited. Several routes may be given; each is counted.
- * Use together with @UseGuards(PublicRateLimitGuard).
+ * Use together with @UseGuards(PublicRateLimitGuard), on a handler or a controller class.
  */
 export const RateLimit = (...routes: PublicRoute[]) => SetMetadata(RATE_LIMIT_KEY, routes);
 
@@ -109,12 +105,15 @@ export class PublicRateLimitGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const routes =
-      this.reflector.get<PublicRoute[] | undefined>(RATE_LIMIT_KEY, context.getHandler()) ?? [];
+      this.reflector.getAllAndOverride<PublicRoute[] | undefined>(RATE_LIMIT_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) ?? [];
     const req = context.switchToHttp().getRequest<Request>();
     const caller = req.ip ?? 'unknown';
     try {
       for (const route of routes) {
-        this.limiter.hit(route, route === 'checkoutDaily' ? '*' : caller);
+        this.limiter.hit(route, caller);
       }
     } catch (err) {
       if (err instanceof TooManyRequests) {
