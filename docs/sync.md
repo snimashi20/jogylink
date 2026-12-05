@@ -124,23 +124,76 @@ device has not managed to send. `applySyncResult` therefore marks events synced 
 cached balance **in one transaction** — if it did not, an event could be counted as both pending
 and included in the server's figure.
 
-Still to come: the **server side of `/sync`**, and the device's `batch`/`stock` cache.
+Still to come: the device's `batch`/`stock` cache.
 
-The endpoint is blocked, not forgotten. Ingesting a sale means inserting into the server's `sale`
-and `sale_line` tables, which `packages/db/src/schema/index.ts` assigns to **M5** and which do not
-exist yet; `return` belongs to M7 the same way. The wire contract both sides will use is already
-written and frozen in `packages/shared/src/sync.ts`, so the device half is finished and testable
-against it, and the handler can be built the day M5's tables land. Nothing in the device code
-changes when it does.
+## The server side of `/sync`
+
+`apps/api/src/sync`. It owns no tables. A sale becomes M5's `sale` and `sale_line` rows plus one
+`sale` entry in M6's credit ledger; a payment becomes a `payment` entry. Each is stored by the
+module that owns it rather than copied into a table belonging to sync, and every write is keyed by
+the device's uuid, so a replayed batch changes nothing.
+
+`POST /sync` answers **200, never 201**: the request is not "create a thing", it is "here is what
+happened in the van, tell me what you now hold". It is open to a **worker** as well as the owner,
+because the worker is the person who makes the sales and takes the cash. The owner's own screens
+reach the same ledger through `/credit`, which stays owner-only.
+
+### Three outcomes, not two
+
+`accepted` and `rejected` are what the wire carries. The outcome that matters most is **neither**.
+
+| Outcome | Meaning | When |
+|---|---|---|
+| `accepted` | The server holds it | Ingested now, or already present |
+| `rejected` | Retrying is pointless | The data will never be valid: a payload that does not parse, a bill that does not add up, a uuid that disagrees with its envelope, a shop or product the server does not have |
+| neither | Ask again later | Anything that is the server's own fault or limitation |
+
+A rejection takes an event out of the queue and puts it in front of a person, so it is used only
+for data that cannot come right. **A server fault is never rejected** — that would turn a bug on
+this side into a lost sale on the van. Events are ingested one at a time, so one bad event never
+blocks the rest of a batch; a 4xx from the service an event is handed to is read as a statement
+about the data, and anything else is read as our own fault.
+
+### What is deferred today, and why that is not a rejection
+
+**Returns.** There is no `return` table yet — it is M7's — and the device still writes a `v: 1`
+return event while M7's published `SyncReturnPayloadSchema` is at `v: 2`. Both are gaps on our
+side, so return events are deferred unparsed. Bringing the device up to `v: 2` is M6's work.
+
+**Sales by weight.** The device records grams against a price per kilogram. M5's `sale_line` takes
+an integer `qty` and no unit of measure, so 250 g at Rs 900/kg would land as `qty` 250 priced per
+kilogram — a bill a thousand times too big. The event stays queued instead. Lifting this needs a
+unit on `SaleLineInputSchema`; nothing on the device changes when it lands.
+
+### The one divergence that is live
+
+`SaleLineInputSchema` has no unit-price field, so `SalesService.create` recomputes every line from
+the product's price **today**. A bill printed in the van on Monday and uploaded on Friday is
+stored in `sale` at Friday's price — exactly what the integer-cents rule above was meant to
+prevent.
+
+It is confined, not fixed. The credit ledger, which a balance is derived from, is posted from the
+device's own total, so **the shop owes what its receipt says**; only M5's snapshot columns
+disagree. `apps/api/test/sync.e2e.test.ts` pins both halves of that down. Raised with M5:
+`SaleLineInputSchema` needs `unitPriceCents` so an offline bill can be stored as it was printed.
 
 ## Testing
 
-Correctness is proved with **Testcontainers** against a real PostgreSQL instance:
+The server half is proved by `apps/api/test/sync.e2e.test.ts` against a real PostgreSQL engine
+(PGlite) built from the real migration files, so the unique keys and `ON CONFLICT` clauses that
+make the protocol idempotent are genuinely exercised rather than mocked:
 
-1. Publish a batch of sale events; assert the rows land exactly once.
-2. Publish the **same batch twice**; assert no duplicates.
-3. Kill the connection mid-upload; reconnect; assert nothing is lost and nothing is duplicated.
-4. Create a sale offline and a conflicting admin edit online; assert the documented resolution.
+1. a batch of sale and payment events lands exactly once, and the ledger shows what the shop owes;
+2. the **same batch sent twice** is accepted both times and stores one copy of each event;
+3. a batch carrying one unusable event accepts the rest and rejects only that one;
+4. a bill that does not add up, a payload uuid that disagrees with its envelope, and an unknown
+   shop or product are rejected with a reason a person can act on;
+5. a return and a sale by weight are left out of **both** lists, and the sale behind them still
+   goes in;
+6. a payment of 1,351 cents moves the balance by 1,351 cents — no rupee hop on this path;
+7. the shop is charged the printed total even where M5's recomputed snapshot row disagrees.
+
+Still to prove: a sale created offline against a conflicting admin edit online.
 
 The device half is proved the same way, against a real SQLite database through `node:sqlite`
 rather than a mock, so the primary key and the `ON CONFLICT` clause are genuinely exercised:

@@ -9,6 +9,7 @@ import { RoutesModule } from './routes/routes.module';
 import { SalesModule } from './sales/sales.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
+import { SyncModule } from './sync/sync.module';
 import { UsersModule } from './users/users.module';
 import { WebOrdersModule } from './web-orders/web-orders.module';
 
@@ -24,6 +25,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     RoutesModule,
     SalesModule,
     CreditModule,
+    SyncModule,
     WebOrdersModule,
   ],
   controllers: [HealthController],
