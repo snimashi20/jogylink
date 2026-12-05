@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { products } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
@@ -300,24 +300,44 @@ describe('review fixes: courier corrections and status reasons', () => {
 });
 
 describe('rate limits on the public routes', () => {
-  it('answers 429 once a caller looks up too many tracking links', async () => {
-    const limiter = t.moduleRef.get(PublicRateLimiter, { strict: false });
-    limiter.clear();
-    try {
-      for (let i = 0; i < PUBLIC_LIMITS.track.limit; i++) {
-        expect((await track('x'.repeat(43))).status).toBe(404);
-      }
-      const res = await track('x'.repeat(43));
-      expect(res.status).toBe(429);
-      expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
-    } finally {
-      limiter.clear();
+  const limiter = () => t.moduleRef.get(PublicRateLimiter);
+  beforeEach(() => limiter().clear());
+  afterAll(() => limiter().clear());
+
+  it('answers 429 with Retry-After and no-store once a caller looks up too many links', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.track.limit; i++) {
+      expect((await track('x'.repeat(43))).status).toBe(404);
     }
+    const res = await track('x'.repeat(43));
+    expect(res.status).toBe(429);
+    expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+    expect(res.headers['retry-after']).toBe(String(res.body.retryAfterSeconds));
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('lets the catalogue be cached for a minute', async () => {
-    const res = await t.http.get('/api/shop/products');
-    expect(res.status).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=60');
+  it('caches the catalogue for a minute, but never a 429 from it', async () => {
+    const ok = await t.http.get('/api/shop/products');
+    expect(ok.status).toBe(200);
+    expect(ok.headers['cache-control']).toBe('public, max-age=60');
+
+    // Fill the window with real requests until it trips.
+    let res = ok;
+    for (let i = 0; res.status === 200 && i < PUBLIC_LIMITS.catalogue.limit; i++) {
+      res = await t.http.get('/api/shop/products');
+    }
+    expect(res.status).toBe(429);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('stops all checkouts for the day after the global daily ceiling', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.checkoutDaily.limit; i++) limiter().hit('checkoutDaily', '*');
+    const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
+    expect(res.status).toBe(429);
+  });
+
+  it('counts a malformed checkout before parsing it (the guard runs before validation)', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.checkoutDaily.limit; i++) limiter().hit('checkoutDaily', '*');
+    const res = await checkout({ nonsense: true });
+    expect(res.status).toBe(429);
   });
 });
