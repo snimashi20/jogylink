@@ -17,5 +17,8 @@ export {
 } from './data-table';
 export { ProductCard, formatRupees, type ProductCardProps } from './product-card';
 export { Modal, ConfirmDialog, type ModalProps, type ConfirmDialogProps } from './modal';
+export { MoneyDisplay, type MoneyDisplayProps } from './money-display';
+export { BalanceBanner, type BalanceBannerProps } from './balance-banner';
+export { ProductRow, type ProductRowProps } from './product-row';
 export { QuantityStepper, type QuantityStepperProps } from './quantity-stepper';
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from './breadcrumb';

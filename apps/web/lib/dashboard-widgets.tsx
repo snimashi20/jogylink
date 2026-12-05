@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
 import type { DateRange } from './date-range';
+import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
 
 /**
  * THE DASHBOARD (A1) AND REPORTS (A12) SHARE THIS PATTERN. To add your widget:
@@ -25,8 +26,18 @@ const comingSoon = (id: string, title: string, owner: string): DashboardWidget =
 });
 
 export const DASHBOARD_WIDGETS: DashboardWidget[] = [
-  comingSoon('todays-sales', "Today's sales", 'M5'),
-  comingSoon('cash-collected', 'Cash collected', 'M5'),
+  {
+    id: 'todays-sales',
+    title: "Today's sales",
+    owner: 'M5',
+    render: (range) => <TodaysSalesWidget range={range} />,
+  },
+  {
+    id: 'cash-collected',
+    title: 'Cash collected',
+    owner: 'M5',
+    render: (range) => <CashCollectedWidget range={range} />,
+  },
   comingSoon('expiring-soon', 'Expiring soon', 'M3'),
   comingSoon('below-reorder', 'Below reorder level', 'M3'),
   comingSoon('stock-value', 'Stock value on hand', 'M2'),

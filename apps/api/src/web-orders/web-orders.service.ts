@@ -6,15 +6,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, like } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { products, webOrderLines, webOrders } from '@jogylink/db';
 import {
   canMoveWebOrder,
+  DISPATCHED_STATUSES,
+  isDispatched,
+  REASON_STATUSES,
   fromCents,
   initialPaymentStatus,
   resolveRetailPriceCents,
   toCents,
   WEB_DELIVERY_CHARGE,
+  type WebOrderCourierUpdate,
   type WebOrderCreate,
   type WebOrderCreatedResponse,
   type WebOrderLine,
@@ -24,7 +28,6 @@ import {
   type WebOrderStatusUpdate,
   type WebOrderTrackResponse,
 } from '@jogylink/shared';
-import { isUniqueViolation } from '../common/db-errors';
 import { DB, type Db } from '../db/db.module';
 import { SettingsService } from '../settings/settings.service';
 
@@ -32,6 +35,15 @@ type OrderRow = typeof webOrders.$inferSelect;
 type LineRow = typeof webOrderLines.$inferSelect;
 
 const money = (cents: number): string => (cents / 100).toFixed(2);
+
+/** Advisory-lock key for order numbering (any fixed number, unique to this purpose). */
+const ORDER_NUMBER_LOCK = 802_001;
+
+/**
+ * The business's time zone: an order number carries the year as the shop sees it.
+ * Same value as BUSINESS_TIMEZONE in the web app (and M6's business-day.ts once it lands).
+ */
+const BUSINESS_TIMEZONE = 'Asia/Colombo';
 const cents = (value: string): number => toCents(Number(value));
 
 /** 32 random bytes -> 43 URL-safe characters. Unguessable, so the tracking link is the secret. */
@@ -84,57 +96,48 @@ export class WebOrdersService {
     const subtotalCents = lines.reduce((sum, l) => sum + l.lineCents, 0);
     const deliveryCents = toCents(WEB_DELIVERY_CHARGE);
 
-    // Two customers can check out at the same moment and get the same next number.
-    // The unique index catches it; we simply try again with a fresh number.
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const order = await this.db.transaction(async (tx) => {
-          const orderNumber = await this.nextOrderNumber(tx);
-          const [row] = await tx
-            .insert(webOrders)
-            .values({
-              orderNumber,
-              trackingToken: newTrackingToken(),
-              customerName: input.customerName,
-              phone: input.phone,
-              email: input.email ?? null,
-              addressLine: input.addressLine,
-              city: input.city,
-              note: input.note ?? null,
-              paymentMethod: input.paymentMethod,
-              paymentStatus: initialPaymentStatus(input.paymentMethod),
-              subtotal: money(subtotalCents),
-              deliveryCharge: money(deliveryCents),
-              total: money(subtotalCents + deliveryCents),
-            })
-            .returning();
-          const lineRows = await tx
-            .insert(webOrderLines)
-            .values(
-              lines.map((l) => ({
-                webOrderId: row!.id,
-                productId: l.productId,
-                productName: l.productName,
-                quantity: l.quantity,
-                unitPrice: money(l.unitCents),
-                lineTotal: money(l.lineCents),
-              })),
-            )
-            .returning();
-          return { row: row!, lineRows };
-        });
-        return {
-          ...this.toTrack(order.row),
-          trackingToken: order.row.trackingToken,
-          subtotal: fromCents(cents(order.row.subtotal)),
-          deliveryCharge: fromCents(cents(order.row.deliveryCharge)),
-          lines: order.lineRows.map((l) => this.toLine(l)),
-        };
-      } catch (err) {
-        if (!isUniqueViolation(err)) throw err;
-      }
-    }
-    throw new ConflictException('Could not place the order. Please try again.');
+    const order = await this.db.transaction(async (tx) => {
+      const orderNumber = await this.nextOrderNumber(tx);
+      const [row] = await tx
+        .insert(webOrders)
+        .values({
+          orderNumber,
+          trackingToken: newTrackingToken(),
+          customerName: input.customerName,
+          phone: input.phone,
+          email: input.email ?? null,
+          addressLine: input.addressLine,
+          city: input.city,
+          note: input.note ?? null,
+          paymentMethod: input.paymentMethod,
+          paymentStatus: initialPaymentStatus(input.paymentMethod),
+          subtotal: money(subtotalCents),
+          deliveryCharge: money(deliveryCents),
+          total: money(subtotalCents + deliveryCents),
+        })
+        .returning();
+      const lineRows = await tx
+        .insert(webOrderLines)
+        .values(
+          lines.map((l) => ({
+            webOrderId: row!.id,
+            productId: l.productId,
+            productName: l.productName,
+            quantity: l.quantity,
+            unitPrice: money(l.unitCents),
+            lineTotal: money(l.lineCents),
+          })),
+        )
+        .returning();
+      return { row: row!, lineRows };
+    });
+    return {
+      ...this.toTrack(order.row),
+      trackingToken: order.row.trackingToken,
+      subtotal: fromCents(cents(order.row.subtotal)),
+      deliveryCharge: fromCents(cents(order.row.deliveryCharge)),
+      lines: order.lineRows.map((l) => this.toLine(l)),
+    };
   }
 
   async list(query: WebOrderListQuery): Promise<WebOrderListResponse> {
@@ -184,23 +187,63 @@ export class WebOrdersService {
       );
     }
 
+    // The schema has already refused courier details outside handover and a reason outside
+    // cancel / failed delivery, so nothing sent here is dropped.
     const changes: Partial<typeof webOrders.$inferInsert> = {
       status: input.status,
       updatedAt: new Date(),
+      statusReason: (REASON_STATUSES as readonly string[]).includes(input.status)
+        ? input.reason
+        : null,
     };
+    // statusReason is the reason for the status the order is in now:
+    // - set when cancelling or recording a failed delivery;
+    // - cleared when the order moves on normally (a delivered order never says "Nobody home");
+    // - KEPT when a failed delivery ends as returned, because then it is still the reason the
+    //   order ended where it did (refund, courier dispute). Full history is for a later
+    //   status-history table.
+    if (current.status === 'delivery_failed' && input.status === 'returned') {
+      delete changes.statusReason;
+    }
     if (input.status === 'handed_to_courier') {
       changes.courierName = input.courierName;
       changes.trackingNumber = input.trackingNumber;
+      changes.courierTrackingUrl = input.courierTrackingUrl ?? null;
     }
-    if (input.courierTrackingUrl !== undefined)
-      changes.courierTrackingUrl = input.courierTrackingUrl;
-    if (input.reason !== undefined) changes.statusReason = input.reason;
 
     // "where status = current" stops two owners' clicks from both applying.
     const [row] = await this.db
       .update(webOrders)
       .set(changes)
       .where(and(eq(webOrders.id, id), eq(webOrders.status, current.status)))
+      .returning();
+    if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+
+    const lines = await this.linesFor([id]);
+    return this.toResponse(row, lines.get(id) ?? []);
+  }
+
+  /**
+   * Owner corrects courier details after handover (a mistyped tracking number, a changed courier).
+   * Only while the parcel is, or was, with the courier; the status does not change.
+   */
+  async updateCourier(id: string, input: WebOrderCourierUpdate): Promise<WebOrderResponse> {
+    const current = await this.find(id);
+    if (!isDispatched(current.status)) {
+      throw new ConflictException(
+        `Courier details can be changed only after the order is handed to the courier (it is "${current.status}")`,
+      );
+    }
+    const changes: Partial<typeof webOrders.$inferInsert> = { updatedAt: new Date() };
+    if (input.courierName !== undefined) changes.courierName = input.courierName;
+    if (input.trackingNumber !== undefined) changes.trackingNumber = input.trackingNumber;
+    if (input.courierTrackingUrl !== undefined)
+      changes.courierTrackingUrl = input.courierTrackingUrl;
+
+    const [row] = await this.db
+      .update(webOrders)
+      .set(changes)
+      .where(and(eq(webOrders.id, id), inArray(webOrders.status, [...DISPATCHED_STATUSES])))
       .returning();
     if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
 
@@ -216,10 +259,30 @@ export class WebOrdersService {
     return row;
   }
 
-  /** Next WO-<year>-<5 digits> for this calendar year. */
-  private async nextOrderNumber(tx: Pick<Db, 'select'>): Promise<string> {
-    const year = new Date().getFullYear();
-    const prefix = `WO-${year}-`;
+  /**
+   * Next WO-<year>-<5 digits>, inside the checkout transaction.
+   * A transaction-scoped advisory lock makes concurrent checkouts take numbers one at a time,
+   * so there is no read-then-insert race and no retry. pg_advisory_XACT_lock (not the session
+   * lock) is released by COMMIT, so it stays correct behind Neon's transaction-mode pooler.
+   *
+   * REQUIRES READ COMMITTED (Postgres's default, and what this app uses): the MAX read below must
+   * take a fresh snapshot after the lock is granted, so it sees the number the previous holder
+   * committed. Under REPEATABLE READ / SERIALIZABLE the snapshot is fixed at the lock statement,
+   * two orders could get the same number, and the unique index would turn that into a 500.
+   * Do not raise the isolation level of this transaction without changing this allocation.
+   *
+   * The year comes from the database clock (the same clock as created_at), read in the business
+   * time zone, so it is pinned by the code rather than by the server's TimeZone setting and an
+   * order placed on 1 January in Colombo is numbered for the new year.
+   */
+  private async nextOrderNumber(tx: Pick<Db, 'execute' | 'select'>): Promise<string> {
+    await tx.execute(sql`select pg_advisory_xact_lock(${ORDER_NUMBER_LOCK})`);
+    const [clock] = await tx
+      .select({
+        year: sql<number>`extract(year from now() at time zone ${sql.raw(`'${BUSINESS_TIMEZONE}'`)})::int`,
+      })
+      .from(sql`(select 1) as clock`);
+    const prefix = `WO-${clock!.year}-`;
     const [last] = await tx
       .select({ orderNumber: webOrders.orderNumber })
       .from(webOrders)
@@ -286,6 +349,7 @@ export class WebOrdersService {
       courierName: r.courierName,
       trackingNumber: r.trackingNumber,
       courierTrackingUrl: r.courierTrackingUrl,
+      statusReason: r.statusReason,
       lines: lines.map((l) => this.toLine(l)),
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
