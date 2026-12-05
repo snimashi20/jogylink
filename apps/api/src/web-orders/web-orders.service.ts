@@ -4,6 +4,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, like, sql } from 'drizzle-orm';
@@ -29,6 +30,7 @@ import {
   type WebOrderTrackResponse,
 } from '@jogylink/shared';
 import { DB, type Db } from '../db/db.module';
+import { TooManyRequests } from './public-rate-limiter';
 import { SettingsService } from '../settings/settings.service';
 
 type OrderRow = typeof webOrders.$inferSelect;
@@ -44,6 +46,15 @@ const ORDER_NUMBER_LOCK = 802_001;
  * Same value as BUSINESS_TIMEZONE in the web app (and M6's business-day.ts once it lands).
  */
 const BUSINESS_TIMEZONE = 'Asia/Colombo';
+
+/**
+ * At most this many web orders per Colombo business day, counted from the orders that exist.
+ * Order numbers are WO-<year>-<5 digits> (99,999 a year) and 250 x 366 = 91,500, so the year's
+ * numbers cannot run out. Far above Jogy's real web volume. Junk requests never reach this
+ * count (they fail validation first) and a restart cannot reset it.
+ * Widening the number to 6 digits (a migration) is the structural fix; until then this holds it.
+ */
+export const MAX_WEB_ORDERS_A_DAY = 250;
 const cents = (value: string): number => toCents(Number(value));
 
 /** 32 random bytes -> 43 URL-safe characters. Unguessable, so the tracking link is the secret. */
@@ -61,6 +72,8 @@ const newTrackingToken = (): string => randomBytes(32).toString('base64url');
  */
 @Injectable()
 export class WebOrdersService {
+  private readonly logger = new Logger(WebOrdersService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(SettingsService) private readonly settings: SettingsService,
@@ -98,6 +111,8 @@ export class WebOrdersService {
 
     const order = await this.db.transaction(async (tx) => {
       const orderNumber = await this.nextOrderNumber(tx);
+      // Under the same advisory lock, so two checkouts cannot both slip past the ceiling.
+      await this.enforceDailyCeiling(tx);
       const [row] = await tx
         .insert(webOrders)
         .values({
@@ -257,6 +272,30 @@ export class WebOrdersService {
     const [row] = await this.db.select().from(webOrders).where(eq(webOrders.id, id)).limit(1);
     if (!row) throw new NotFoundException('Order not found');
     return row;
+  }
+
+  /**
+   * The global daily ceiling (see MAX_WEB_ORDERS_A_DAY). Counts today's orders in the Colombo
+   * business day, the same day boundary nextOrderNumber uses for the year.
+   */
+  private async enforceDailyCeiling(tx: Pick<Db, 'select'>): Promise<void> {
+    const tz = sql.raw(`'${BUSINESS_TIMEZONE}'`);
+    const [today] = await tx
+      .select({
+        n: sql<number>`count(*)::int`,
+        secondsLeft: sql<number>`ceil(extract(epoch from ((date_trunc('day', now() at time zone ${tz}) + interval '1 day') at time zone ${tz}) - now()))::int`,
+      })
+      .from(webOrders)
+      .where(
+        sql`${webOrders.createdAt} >= date_trunc('day', now() at time zone ${tz}) at time zone ${tz}`,
+      );
+    if (today!.n >= MAX_WEB_ORDERS_A_DAY) {
+      // Nobody can order online until tomorrow: make sure someone can find out why.
+      this.logger.warn(
+        `Daily web-order ceiling (${MAX_WEB_ORDERS_A_DAY}) reached; refusing checkouts until midnight Colombo time`,
+      );
+      throw new TooManyRequests(Math.max(1, today!.secondsLeft));
+    }
   }
 
   /**
