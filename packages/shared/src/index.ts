@@ -7,3 +7,4 @@ export * from './shop';
 export * from './route';
 export * from './sale';
 export * from './web-order';
+export * from './sync';
