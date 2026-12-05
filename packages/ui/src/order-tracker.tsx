@@ -34,7 +34,12 @@ export type OrderTrackerException = {
 
 export type OrderTrackerProps = {
   steps: OrderTrackerStep[];
-  /** Key of the step the order is on now (the last step reached). */
+  /**
+   * Key of the step the order is on now (the last step reached).
+   * `''` (or any key not in `steps`) means NO step is marked: every step shows "not yet", there
+   * is no aria-current and no "Current:" line. Used for a cancelled order, which could have
+   * stopped anywhere; the exception banner explains it.
+   */
   currentKey: string;
   exception?: OrderTrackerException;
   className?: string;
