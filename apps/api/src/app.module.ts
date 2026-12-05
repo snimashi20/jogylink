@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
+import { CreditModule } from './credit/credit.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health.controller';
 import { ProductsModule } from './products/products.module';
@@ -22,6 +23,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     ShopsModule,
     RoutesModule,
     SalesModule,
+    CreditModule,
     WebOrdersModule,
   ],
   controllers: [HealthController],
