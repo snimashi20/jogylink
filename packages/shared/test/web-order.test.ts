@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WEB_ORDER_STATUSES,
   WebOrderCreateSchema,
+  WebOrderCourierUpdateSchema,
   WebOrderStatusUpdateSchema,
   WebOrderTrackQuerySchema,
   canMoveWebOrder,
@@ -126,6 +127,31 @@ describe('WebOrderStatusUpdateSchema', () => {
       WebOrderStatusUpdateSchema.safeParse({ status: 'cancelled', reason: 'Customer asked' })
         .success,
     ).toBe(true);
+  });
+
+  it('refuses courier details or a reason that the move would ignore (400, not a silent drop)', () => {
+    const typo = WebOrderStatusUpdateSchema.safeParse({
+      status: 'in_transit',
+      trackingNumber: 'DX123456',
+    });
+    expect(typo.success).toBe(false);
+    expect(typo.error?.issues[0]?.path).toEqual(['trackingNumber']);
+
+    const reason = WebOrderStatusUpdateSchema.safeParse({ status: 'delivered', reason: 'x' });
+    expect(reason.success).toBe(false);
+    expect(reason.error?.issues[0]?.path).toEqual(['reason']);
+  });
+});
+
+describe('WebOrderCourierUpdateSchema (correcting courier details)', () => {
+  it('accepts any one field, and null to remove the tracking link', () => {
+    expect(WebOrderCourierUpdateSchema.safeParse({ trackingNumber: 'DX9' }).success).toBe(true);
+    expect(WebOrderCourierUpdateSchema.safeParse({ courierTrackingUrl: null }).success).toBe(true);
+  });
+
+  it('refuses an empty change or an unknown field', () => {
+    expect(WebOrderCourierUpdateSchema.safeParse({}).success).toBe(false);
+    expect(WebOrderCourierUpdateSchema.safeParse({ status: 'delivered' }).success).toBe(false);
   });
 });
 
