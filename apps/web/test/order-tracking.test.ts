@@ -9,8 +9,8 @@ describe('trackerFor (W7 order tracker mapping)', () => {
     }
   });
 
-  it('shows the three exception states as a banner, on a real step', () => {
-    const keys = ORDER_STEPS.map((s) => s.key);
+  it('shows the three exception states as a banner (failed and returned stop at a real step)', () => {
+    const keys: string[] = ORDER_STEPS.map((s) => s.key);
     for (const status of ['cancelled', 'delivery_failed', 'returned'] as const) {
       const t = trackerFor(status);
       if (status !== 'cancelled') expect(keys).toContain(t.currentKey);
@@ -22,10 +22,11 @@ describe('trackerFor (W7 order tracker mapping)', () => {
   });
 
   it('covers every order status and every payment status in words', () => {
-    const keys = ORDER_STEPS.map((s) => s.key);
+    const keys: string[] = ORDER_STEPS.map((s) => s.key);
     for (const status of WEB_ORDER_STATUSES) {
-      if (status === 'cancelled') continue;
-      expect(keys).toContain(trackerFor(status).currentKey);
+      // Every status maps to a real step, or to '' (no step marked) for cancelled.
+      const { currentKey } = trackerFor(status);
+      expect(currentKey === '' || keys.includes(currentKey)).toBe(true);
     }
     for (const status of PAYMENT_STATUSES) expect(PAYMENT_LABELS[status]).toBeTruthy();
   });

@@ -80,3 +80,22 @@ describe('OrderTracker (C19)', () => {
     expect(screen.getByRole('status')).toHaveClass('border-alarm');
   });
 });
+
+describe('OrderTracker with no current step', () => {
+  it("marks nothing as current when currentKey is ''", () => {
+    render(
+      <OrderTracker
+        steps={[
+          { key: 'a', label: 'Placed' },
+          { key: 'b', label: 'Packed' },
+        ]}
+        currentKey=""
+        exception={{ title: 'Cancelled' }}
+      />,
+    );
+    const list = screen.getByRole('list', { name: 'Order progress' });
+    expect(list.querySelector('[aria-current]')).toBeNull();
+    expect(screen.queryByText(/^Current:/)).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Cancelled');
+  });
+});

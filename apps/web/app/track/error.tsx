@@ -18,7 +18,7 @@ export default function TrackError({ reset }: { error: Error; reset: () => void 
           This is a problem on our side, not with your link. Please try again in a moment. If it
           keeps happening, call or WhatsApp us with your order number.
         </p>
-        <Button className="mt-4" variant="secondary" onClick={reset}>
+        <Button className="mt-4" variant="secondary" size="web" onClick={reset}>
           Try again
         </Button>
       </section>
