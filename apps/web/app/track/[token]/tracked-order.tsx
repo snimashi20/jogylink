@@ -3,6 +3,7 @@
 import { ExternalLink } from 'lucide-react';
 import type { WebOrderTrackResponse } from '@jogylink/shared';
 import { OrderTracker } from '@jogylink/ui';
+import { BUSINESS_TIMEZONE } from '../../../lib/date-range';
 import { formatRs } from '../../../lib/format';
 import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../lib/order-tracking';
 
@@ -25,7 +26,7 @@ export function TrackedOrder({ order }: { order: WebOrderTrackResponse }) {
         {order.updatedAt.toLocaleString('en-GB', {
           dateStyle: 'medium',
           timeStyle: 'short',
-          timeZone: 'Asia/Colombo',
+          timeZone: BUSINESS_TIMEZONE,
         })}
       </p>
 

@@ -1,8 +1,11 @@
 import type { PaymentStatus, WebOrderStatus } from '@jogylink/shared';
 import type { OrderTrackerException, OrderTrackerStep } from '@jogylink/ui';
 
+/** A tracker step whose key must be a real order status, so a typo is a compile error. */
+type OrderStep = OrderTrackerStep & { key: WebOrderStatus };
+
 /** The normal path an order takes (V2 section 5), in the customer's words. */
-export const ORDER_STEPS: OrderTrackerStep[] = [
+export const ORDER_STEPS: OrderStep[] = [
   { key: 'new', label: 'Order placed' },
   { key: 'confirmed', label: 'Confirmed' },
   { key: 'packed', label: 'Packed' },
@@ -13,8 +16,10 @@ export const ORDER_STEPS: OrderTrackerStep[] = [
 
 /**
  * Maps an order status onto the C19 Order Tracker.
- * The three exception states are not steps: they show as a banner (shape icon + words),
- * with the stepper stopped where the order was.
+ * The three exception states are not steps: they show as a banner (shape icon + words).
+ * A failed or returned parcel was with the courier, so the stepper stops at "On the way".
+ * A cancelled order could have been stopped at any step and the tracking response carries no
+ * history, so no step is marked current at all (currentKey ''): the banner says what happened.
  */
 export function trackerFor(status: WebOrderStatus): {
   currentKey: string;
@@ -23,10 +28,10 @@ export function trackerFor(status: WebOrderStatus): {
   switch (status) {
     case 'cancelled':
       return {
-        currentKey: 'new',
+        currentKey: '',
         exception: {
           title: 'This order was cancelled',
-          message: 'Nothing will be delivered. If you paid by card, the refund is shown below.',
+          message: 'Nothing will be delivered. If you paid by card, we will refund you.',
         },
       };
     case 'delivery_failed':
