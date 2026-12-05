@@ -17,3 +17,5 @@ export * from './fefo';
 export * from './reorder';
 export * from './purchase-order';
 export * from './stock-alert';
+
+export * from './stock-movement';
