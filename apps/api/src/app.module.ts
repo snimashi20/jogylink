@@ -3,8 +3,10 @@ import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { CreditModule } from './credit/credit.module';
 import { DbModule } from './db/db.module';
+import { ExpiryModule } from './expiry/expiry.module';
 import { HealthController } from './health.controller';
 import { ProductsModule } from './products/products.module';
+import { ReturnsModule } from './returns/returns.module';
 import { RoutesModule } from './routes/routes.module';
 import { SalesModule } from './sales/sales.module';
 import { SettingsModule } from './settings/settings.module';
@@ -25,6 +27,8 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     SalesModule,
     CreditModule,
     WebOrdersModule,
+    ExpiryModule,
+    ReturnsModule,
   ],
   controllers: [HealthController],
 })
