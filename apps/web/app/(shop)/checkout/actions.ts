@@ -37,11 +37,24 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     const order = WebOrderCreatedResponseSchema.parse(res.body);
     return { ok: true, trackingToken: order.trackingToken };
   }
+  if (res.status === 429) {
+    const seconds = (res.body as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60;
+    return {
+      ok: false,
+      fieldErrors: {},
+      message:
+        seconds > 600
+          ? 'We are taking too many orders right now. Please call or WhatsApp us to place your order.'
+          : 'Too many orders at once. Please wait a minute and tap Place order again.',
+    };
+  }
   if (res.status === 400) {
     return {
       ok: false,
       fieldErrors: {},
-      message: 'Some items in your cart are no longer available. Go back to your cart to check it.',
+      message:
+        'We could not place this order. Check your details, and go back to your cart in case an ' +
+        'item is no longer available.',
     };
   }
   return { ok: false, fieldErrors: {}, message: 'Your order was not placed. Please try again.' };

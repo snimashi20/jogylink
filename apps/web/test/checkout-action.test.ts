@@ -65,7 +65,7 @@ describe('placeOrder (W5 server action)', () => {
     mockApi(400, { message: 'Product is not available' });
     const result = await placeOrder(valid);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.message).toMatch(/no longer available/);
+    if (!result.ok) expect(result.message).toMatch(/Check your details/);
   });
 
   it('explains a server that cannot be reached', async () => {
@@ -76,5 +76,16 @@ describe('placeOrder (W5 server action)', () => {
     const result = await placeOrder(valid);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/could not reach/);
+  });
+
+  it('explains a rate limit (429): short waits say wait, long ones say call us', async () => {
+    mockApi(429, { retryAfterSeconds: 30 });
+    const short = await placeOrder(valid);
+    expect(short.ok).toBe(false);
+    if (!short.ok) expect(short.message).toMatch(/wait a minute/);
+
+    mockApi(429, { retryAfterSeconds: 3600 });
+    const long = await placeOrder(valid);
+    if (!long.ok) expect(long.message).toMatch(/call or WhatsApp us/);
   });
 });

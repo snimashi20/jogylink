@@ -40,7 +40,7 @@ export default async function TrackPage({ params, searchParams }: Props) {
         </section>
       ) : (
         <>
-          {justPlaced && (
+          {justPlaced && result.data.status === 'new' && (
             <p
               role="status"
               className="mt-6 rounded-card border border-safe bg-safe/10 p-4 text-body text-charcoal"

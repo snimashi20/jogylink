@@ -3,14 +3,29 @@
 import { useState } from 'react';
 import type { WebProduct } from '@jogylink/shared';
 import { ProductCard } from '@jogylink/ui';
-import { addItem, readCart, writeCart } from '../../../lib/cart';
+import {
+  addItem,
+  countItems,
+  MAX_LINES,
+  MAX_QUANTITY,
+  readCart,
+  writeCart,
+} from '../../../lib/cart';
 
 export function CatalogueGrid({ products }: { products: WebProduct[] }) {
   const [message, setMessage] = useState('');
 
   function add(product: WebProduct) {
-    writeCart(addItem(readCart(), product.id));
-    setMessage(`Added ${product.name} to your cart.`);
+    const before = readCart();
+    const after = addItem(before, product.id);
+    writeCart(after);
+    setMessage(
+      countItems(after) > countItems(before)
+        ? `Added ${product.name} to your cart.`
+        : before.some((i) => i.productId === product.id)
+          ? `You already have the most of ${product.name} one order can take (${MAX_QUANTITY}).`
+          : `Your cart is full (${MAX_LINES} different products). Go to your cart to change it.`,
+    );
   }
 
   return (

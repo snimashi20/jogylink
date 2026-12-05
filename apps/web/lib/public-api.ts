@@ -19,7 +19,7 @@ export async function publicGet<T>(
 ): Promise<PublicResult<T>> {
   const res = await fetch(
     `${API_URL}${path}`,
-    options.revalidateSeconds
+    options.revalidateSeconds !== undefined
       ? { next: { revalidate: options.revalidateSeconds } }
       : { cache: 'no-store' },
   );

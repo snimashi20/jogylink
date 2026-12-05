@@ -7,7 +7,7 @@ import { WEB_DELIVERY_CHARGE, type WebProduct } from '@jogylink/shared';
 import { Button, FormField } from '@jogylink/ui';
 import { readCart, subtotalCents, writeCart, type CartItem } from '../../../lib/cart';
 import { formatRs } from '../../../lib/format';
-import { placeOrder } from './actions';
+import { placeOrder, type PlaceOrderResult } from './actions';
 
 export function CheckoutForm({ products }: { products: WebProduct[] }) {
   const router = useRouter();
@@ -42,16 +42,28 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
     setSubmitting(true);
     setMessage('');
-    const result = await placeOrder({
-      customerName: value('customerName'),
-      phone: value('phone'),
-      email: optional('email'),
-      addressLine: value('addressLine'),
-      city: value('city'),
-      note: optional('note'),
-      paymentMethod: 'cod',
-      items,
-    });
+    let result: PlaceOrderResult;
+    try {
+      result = await placeOrder({
+        customerName: value('customerName'),
+        phone: value('phone'),
+        email: optional('email'),
+        addressLine: value('addressLine'),
+        city: value('city'),
+        note: optional('note'),
+        paymentMethod: 'cod',
+        items,
+      });
+    } catch {
+      // The connection dropped mid-submit, or the answer was unreadable. The order MAY have been
+      // placed, so "try again" could create a second one: ask them to check first.
+      setMessage(
+        'We could not tell whether your order went through. Before trying again, please call or ' +
+          'WhatsApp us to check, so you are not charged twice.',
+      );
+      setSubmitting(false);
+      return;
+    }
 
     if (result.ok) {
       writeCart([]);
