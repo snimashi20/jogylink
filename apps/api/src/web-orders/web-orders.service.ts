@@ -38,6 +38,12 @@ const money = (cents: number): string => (cents / 100).toFixed(2);
 
 /** Advisory-lock key for order numbering (any fixed number, unique to this purpose). */
 const ORDER_NUMBER_LOCK = 802_001;
+
+/**
+ * The business's time zone: an order number carries the year as the shop sees it.
+ * Same value as BUSINESS_TIMEZONE in the web app (and M6's business-day.ts once it lands).
+ */
+const BUSINESS_TIMEZONE = 'Asia/Colombo';
 const cents = (value: string): number => toCents(Number(value));
 
 /** 32 random bytes -> 43 URL-safe characters. Unguessable, so the tracking link is the secret. */
@@ -186,11 +192,19 @@ export class WebOrdersService {
     const changes: Partial<typeof webOrders.$inferInsert> = {
       status: input.status,
       updatedAt: new Date(),
-      // A reason belongs to the status it explains: moving on clears it.
       statusReason: (REASON_STATUSES as readonly string[]).includes(input.status)
         ? input.reason
         : null,
     };
+    // statusReason is the reason for the status the order is in now:
+    // - set when cancelling or recording a failed delivery;
+    // - cleared when the order moves on normally (a delivered order never says "Nobody home");
+    // - KEPT when a failed delivery ends as returned, because then it is still the reason the
+    //   order ended where it did (refund, courier dispute). Full history is for a later
+    //   status-history table.
+    if (current.status === 'delivery_failed' && input.status === 'returned') {
+      delete changes.statusReason;
+    }
     if (input.status === 'handed_to_courier') {
       changes.courierName = input.courierName;
       changes.trackingNumber = input.trackingNumber;
@@ -248,13 +262,25 @@ export class WebOrdersService {
   /**
    * Next WO-<year>-<5 digits>, inside the checkout transaction.
    * A transaction-scoped advisory lock makes concurrent checkouts take numbers one at a time,
-   * so there is no read-then-insert race and no retry. The year comes from the database clock,
-   * the same clock that fills created_at.
+   * so there is no read-then-insert race and no retry. pg_advisory_XACT_lock (not the session
+   * lock) is released by COMMIT, so it stays correct behind Neon's transaction-mode pooler.
+   *
+   * REQUIRES READ COMMITTED (Postgres's default, and what this app uses): the MAX read below must
+   * take a fresh snapshot after the lock is granted, so it sees the number the previous holder
+   * committed. Under REPEATABLE READ / SERIALIZABLE the snapshot is fixed at the lock statement,
+   * two orders could get the same number, and the unique index would turn that into a 500.
+   * Do not raise the isolation level of this transaction without changing this allocation.
+   *
+   * The year comes from the database clock (the same clock as created_at), read in the business
+   * time zone, so it is pinned by the code rather than by the server's TimeZone setting and an
+   * order placed on 1 January in Colombo is numbered for the new year.
    */
   private async nextOrderNumber(tx: Pick<Db, 'execute' | 'select'>): Promise<string> {
     await tx.execute(sql`select pg_advisory_xact_lock(${ORDER_NUMBER_LOCK})`);
     const [clock] = await tx
-      .select({ year: sql<number>`extract(year from now())::int` })
+      .select({
+        year: sql<number>`extract(year from now() at time zone ${sql.raw(`'${BUSINESS_TIMEZONE}'`)})::int`,
+      })
       .from(sql`(select 1) as clock`);
     const prefix = `WO-${clock!.year}-`;
     const [last] = await tx

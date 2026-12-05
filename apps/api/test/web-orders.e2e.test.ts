@@ -215,6 +215,11 @@ describe('PATCH /api/web-orders/:id/status (status engine)', () => {
 });
 
 describe('review fixes: order numbers under concurrency', () => {
+  // NOTE: PGlite runs transactions one after another (an exclusive mutex around BEGIN … COMMIT),
+  // so these eight checkouts do not truly overlap here, and the old retry-loop code would pass
+  // too. This test pins the CONTRACT ("eight checkouts, eight numbers, zero 409s"); it is not
+  // proof that the advisory lock works. That rests on pg_advisory_xact_lock under READ
+  // COMMITTED on real Postgres (see nextOrderNumber).
   it('gives every simultaneous checkout its own number, with no "please try again"', async () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, () => checkout(cart([{ productId: kalu.id, quantity: 1 }]))),
@@ -224,13 +229,18 @@ describe('review fixes: order numbers under concurrency', () => {
     expect(new Set(numbers).size).toBe(8);
   });
 
-  it('takes the order-number year from the database clock, like created_at', async () => {
+  it('takes the order-number year from the database clock, in the business time zone', async () => {
     const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
     const list = await t.http.get('/api/web-orders').set(bearer(owner));
     const row = (list.body.items as { orderNumber: string; createdAt: string }[]).find(
       (o) => o.orderNumber === res.body.orderNumber,
     )!;
-    expect(row.orderNumber.slice(3, 7)).toBe(String(new Date(row.createdAt).getUTCFullYear()));
+    // The order number carries the business (Colombo) year of created_at.
+    const colomboYear = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Colombo',
+      year: 'numeric',
+    }).format(new Date(row.createdAt));
+    expect(row.orderNumber.slice(3, 7)).toBe(colomboYear);
   });
 });
 
@@ -276,5 +286,14 @@ describe('review fixes: courier corrections and status reasons', () => {
     await move(id, { status: 'in_transit' });
     const delivered = await move(id, { status: 'delivered' });
     expect(delivered.body.statusReason).toBeNull();
+  });
+
+  it('keeps the failed-delivery reason when the parcel then comes back', async () => {
+    const { id } = await dispatched();
+    await move(id, { status: 'in_transit' });
+    await move(id, { status: 'delivery_failed', reason: 'Nobody home' });
+    const returned = await move(id, { status: 'returned' });
+    expect(returned.status).toBe(200);
+    expect(returned.body.statusReason).toBe('Nobody home');
   });
 });
