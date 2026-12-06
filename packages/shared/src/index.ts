@@ -13,6 +13,7 @@ export * from './sale';
 export * from './credit';
 export * from './web-order';
 export * from './sync';
+export * from './payhere';
 export * from './return';
 // M3 — expiry, FEFO, reordering
 export * from './expiry';

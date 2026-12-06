@@ -1,4 +1,16 @@
 import type { ReactNode } from 'react';
+import { WidgetIcon, type WidgetIconName } from './widget-icon';
+
+type Tone = 'brand' | 'safe' | 'watch' | 'act' | 'alarm' | 'info';
+
+const TONES: Record<Tone, { wrap: string; icon: string }> = {
+  brand: { wrap: 'bg-brand/10', icon: 'text-brand' },
+  safe: { wrap: 'bg-safe/10', icon: 'text-safe' },
+  watch: { wrap: 'bg-watch/20', icon: 'text-charcoal' },
+  act: { wrap: 'bg-act/10', icon: 'text-act' },
+  alarm: { wrap: 'bg-alarm/10', icon: 'text-alarm' },
+  info: { wrap: 'bg-info/10', icon: 'text-info' },
+};
 
 type Props = {
   title: string;
@@ -6,6 +18,11 @@ type Props = {
   owner?: string;
   /** Wide cards take two grid columns. */
   wide?: boolean;
+  /** Optional icon, shown in a tinted square like OneShop's StatCard. A NAME, not a
+   *  component — see components/widget-icon.tsx for why. */
+  icon?: WidgetIconName;
+  /** Optional fixed-meaning tint for that square. Defaults to brand. */
+  tone?: Tone;
 } & (
   | { state?: 'ready'; children: ReactNode }
   | { state: 'empty'; children: ReactNode } // say what is missing and how to fix it
@@ -19,19 +36,35 @@ type Props = {
  *   empty      nothing in this date range, with a sentence saying so
  *   error      the data could not load: this card says so, the rest of the page still works
  *   not-built  the owning module has not been built yet
+ *
+ * Styling follows OneShop POS's dashboard card (tinted icon square, soft shadow, hover lift).
+ * The props are unchanged apart from the two optional ones above, so every module's existing
+ * <WidgetCard> call keeps working untouched.
  */
 export function WidgetCard(props: Props) {
-  const { title, owner, wide } = props;
+  const { title, owner, wide, icon, tone = 'brand' } = props;
   const state = props.state ?? 'ready';
+  const palette = TONES[tone];
+
   return (
     <section
       aria-label={title}
-      className={`rounded-card border border-sand bg-white p-5 break-inside-avoid ${wide ? 'md:col-span-2 lg:col-span-3' : ''}`}
+      className={`flex break-inside-avoid flex-col rounded-card border border-border bg-card p-5 shadow-level-1 transition-shadow hover:shadow-level-2 ${
+        wide ? 'md:col-span-2 lg:col-span-3' : ''
+      }`}
     >
-      <h2 className="text-h3 font-bold text-charcoal">{title}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-h3 font-bold text-foreground">{title}</h2>
+        {icon ? (
+          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-md ${palette.wrap}`}>
+            <WidgetIcon name={icon} className={`h-5 w-5 ${palette.icon}`} />
+          </span>
+        ) : null}
+      </div>
+
       <div className="mt-3">
         {state === 'not-built' ? (
-          <p className="text-body text-stone">
+          <p className="text-body text-muted-foreground">
             Not built yet{owner ? ` (${owner} adds this)` : ''}.
           </p>
         ) : state === 'error' ? (
@@ -39,7 +72,7 @@ export function WidgetCard(props: Props) {
             {props.children}
           </p>
         ) : state === 'empty' ? (
-          <p className="text-body text-stone">{props.children}</p>
+          <p className="text-body text-muted-foreground">{props.children}</p>
         ) : (
           props.children
         )}
@@ -52,8 +85,8 @@ export function WidgetCard(props: Props) {
 export function BigNumber({ value, caption }: { value: string; caption?: string }) {
   return (
     <div>
-      <p className="text-display font-bold text-charcoal">{value}</p>
-      {caption ? <p className="text-caption text-stone">{caption}</p> : null}
+      <p className="text-[28px] leading-9 font-bold text-foreground">{value}</p>
+      {caption ? <p className="text-caption text-muted-foreground">{caption}</p> : null}
     </div>
   );
 }

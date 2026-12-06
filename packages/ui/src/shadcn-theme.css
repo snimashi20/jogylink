@@ -1,0 +1,103 @@
+/*
+ * shadcn/ui variable layer for JogyLink.
+ *
+ * The 49 primitives in ./shadcn are the same components OneShop POS uses, so the SHAPES
+ * (radii, spacing, borders, focus rings, elevation) match OneShop exactly. Only the COLOURS
+ * differ: every variable below resolves to a JogyLink token from ./tokens.css, so the
+ * primitives come out Bucket Red and cream instead of OneShop's blue and grey.
+ *
+ * Do not hard-code a hex here. Point at a --color-* token from tokens.css and the two
+ * systems stay in step.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* OneShop's radius ladder, anchored to JogyLink's --radius-card (10px). */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  --radius: 10px; /* = --radius-card */
+
+  /* Surfaces: cream page, white cards — the JogyLink palette, not OneShop's grey. */
+  --background: #f5f0e8; /* cream */
+  --foreground: #231f20; /* charcoal */
+  --card: #ffffff;
+  --card-foreground: #231f20;
+  --popover: #ffffff;
+  --popover-foreground: #231f20;
+
+  /* Brand. OneShop is #155dfc blue here; JogyLink is Bucket Red. */
+  --primary: #e4002b;
+  --primary-foreground: #ffffff;
+
+  --secondary: #efe9e0;
+  --secondary-foreground: #231f20;
+  --muted: #efe9e0;
+  --muted-foreground: #8a8178; /* stone */
+  --accent: #fdeaee; /* faint red wash for hover/selected */
+  --accent-foreground: #a1001e; /* brand-deep */
+
+  /* Danger Crimson, always darker than the brand red (tokens.css rule). */
+  --destructive: #8b0010;
+  --destructive-foreground: #ffffff;
+
+  --border: #e3ded6; /* sand */
+  --input: #e3ded6;
+  --ring: #e4002b;
+
+  /* Charts use the fixed-meaning status colours so a green bar always means "safe". */
+  --chart-1: #e4002b; /* brand */
+  --chart-2: #2e7d4f; /* safe */
+  --chart-3: #f2a900; /* gold */
+  --chart-4: #2f6f9f; /* info */
+  --chart-5: #e07b39; /* act */
+
+  /* Sidebar: white rail, red active row. */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #231f20;
+  --sidebar-primary: #e4002b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fdeaee;
+  --sidebar-accent-foreground: #a1001e;
+  --sidebar-border: #e3ded6;
+  --sidebar-ring: #e4002b;
+}

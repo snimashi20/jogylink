@@ -8,6 +8,7 @@ export * from './route';
 export * from './shop';
 // M6
 export * from './credit-entry';
+export * from './payhere-notification';
 // M8
 export * from './web-order';
 // M3
