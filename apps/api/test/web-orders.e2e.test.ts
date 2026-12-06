@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { products, webOrders } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
@@ -8,6 +8,7 @@ import {
   WebOrderResponseSchema,
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
+import { ProductsService } from '../src/products/products.service';
 import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
 import { MAX_WEB_ORDERS_A_DAY } from '../src/web-orders/web-orders.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
@@ -330,7 +331,20 @@ describe('rate limits on the public routes', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('counts a malformed checkout against the per-caller limit, before parsing it', async () => {
+  it('never marks a failed catalogue read as cacheable', async () => {
+    limiter().clear();
+    const products = t.moduleRef.get(ProductsService);
+    const spy = vi.spyOn(products, 'listForWeb').mockRejectedValueOnce(new Error('db blip'));
+    try {
+      const res = await t.http.get('/api/shop/products');
+      expect(res.status).toBe(500);
+      expect(res.headers['cache-control'] ?? '').not.toMatch(/max-age/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('counts a malformed checkout against the per-caller limit, before validating it', async () => {
     for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++)
       limiter().hit('checkout', '::ffff:127.0.0.1');
     for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++) limiter().hit('checkout', '127.0.0.1');
@@ -373,6 +387,9 @@ describe('rate limits on the public routes', () => {
       const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
       expect(res.status).toBe(429);
       expect(res.body.message).toMatch(/call or WhatsApp us/);
+      // Thrown by the service, not the guard: the filter still adds both headers.
+      expect(Number(res.headers['retry-after'])).toBe(res.body.retryAfterSeconds);
+      expect(res.headers['cache-control']).toBe('no-store');
     } finally {
       await t.db.delete(webOrders).where(eq(webOrders.customerName, 'Filler'));
     }

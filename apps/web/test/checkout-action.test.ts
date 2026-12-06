@@ -1,5 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../app/(shop)/checkout/actions';
+import { CHECKOUT_LIMIT, clearCheckoutLimit } from '../lib/checkout-limit';
+
+const requestHeaders = new Map<string, string>();
+vi.mock('next/headers', () => ({
+  headers: async () => ({ get: (name: string) => requestHeaders.get(name) ?? null }),
+}));
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 const valid = {
@@ -36,6 +42,10 @@ function mockApi(status: number, body: unknown) {
   return fetchMock;
 }
 
+beforeEach(() => {
+  requestHeaders.clear();
+  clearCheckoutLimit();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('placeOrder (W5 server action)', () => {
@@ -94,5 +104,35 @@ describe('placeOrder (W5 server action)', () => {
     const result = await placeOrder(valid);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/wait a minute/);
+  });
+
+  it("shows the API's own 429 wording when it sends one", async () => {
+    mockApi(429, { retryAfterSeconds: 599, message: 'Please try again in about 10 minutes.' });
+    const result = await placeOrder(valid);
+    if (!result.ok) expect(result.message).toBe('Please try again in about 10 minutes.');
+  });
+
+  it('limits one visitor to 5 orders in 10 minutes, without touching other visitors', async () => {
+    const fetchMock = mockApi(201, created);
+    requestHeaders.set('x-forwarded-for', '203.0.113.9');
+    for (let i = 0; i < CHECKOUT_LIMIT.limit; i++) expect((await placeOrder(valid)).ok).toBe(true);
+
+    const sixth = await placeOrder(valid);
+    expect(sixth.ok).toBe(false);
+    if (!sixth.ok) expect(sixth.message).toMatch(/wait about 10 minutes/);
+    expect(fetchMock).toHaveBeenCalledTimes(CHECKOUT_LIMIT.limit); // the API was never asked
+
+    requestHeaders.set('x-forwarded-for', '198.51.100.4');
+    expect((await placeOrder(valid)).ok).toBe(true);
+  });
+
+  it('keys on the address the proxy added, not one the visitor typed in front of it', async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-forwarded-for', `10.0.0.${i}, 203.0.113.9`);
+      await placeOrder(valid);
+    }
+    const last = await placeOrder(valid);
+    expect(last.ok).toBe(false);
   });
 });
