@@ -1,6 +1,8 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { WebOrderCreatedResponseSchema, WebOrderCreateSchema } from '@jogylink/shared';
+import { checkoutHit, visitorAddress } from '../../../lib/checkout-limit';
 import { publicPost } from '../../../lib/public-api';
 
 export type PlaceOrderResult =
@@ -23,6 +25,19 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     return { ok: false, fieldErrors };
   }
 
+  // Per customer, before the API is called (see lib/checkout-limit.ts).
+  const h = await headers();
+  const visitor = visitorAddress((name) => h.get(name));
+  if (visitor && checkoutHit(visitor) !== null) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      message:
+        'You have placed several orders in the last few minutes. Please wait about 10 minutes, ' +
+        'or call or WhatsApp us.',
+    };
+  }
+
   let res;
   try {
     res = await publicPost('/web-orders', parsed.data);
@@ -38,15 +53,17 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     return { ok: true, trackingToken: order.trackingToken };
   }
   if (res.status === 429) {
-    const body = (res.body ?? {}) as { retryAfterSeconds?: number };
+    const body = (res.body ?? {}) as { retryAfterSeconds?: number; message?: string };
     const seconds = body.retryAfterSeconds ?? 60;
     return {
       ok: false,
       fieldErrors: {},
+      // The API already words the wait correctly for every case; ours is only the fallback.
       message:
-        seconds > 600
+        body.message ??
+        (seconds >= 600
           ? 'We are taking too many orders right now. Please call or WhatsApp us to place your order.'
-          : 'Too many orders at once. Please wait a minute and tap Place order again.',
+          : 'Too many orders at once. Please wait a minute and tap Place order again.'),
     };
   }
   if (res.status === 400) {

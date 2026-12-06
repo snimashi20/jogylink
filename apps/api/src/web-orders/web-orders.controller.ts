@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -29,7 +30,7 @@ import {
 } from '@jogylink/shared';
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { PublicRateLimitGuard, RateLimit } from './public-rate-limiter';
+import { PublicRateLimitGuard, RateLimit, TooManyRequestsFilter } from './public-rate-limiter';
 import { WebOrdersService } from './web-orders.service';
 
 /**
@@ -42,6 +43,7 @@ import { WebOrdersService } from './web-orders.service';
  *   PATCH /api/web-orders/:id/courier   owner    correct courier details after handover (A8)
  */
 @Controller('web-orders')
+@UseFilters(TooManyRequestsFilter)
 export class WebOrdersController {
   constructor(@Inject(WebOrdersService) private readonly orders: WebOrdersService) {}
 
