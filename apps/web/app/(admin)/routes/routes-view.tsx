@@ -21,6 +21,10 @@ interface RoutesViewProps {
 type RouteStatus = 'all' | 'active' | 'inactive';
 const PAGE_SIZE = 25;
 
+function isRouteStatus(value: string): value is RouteStatus {
+  return value === 'all' || value === 'active' || value === 'inactive';
+}
+
 export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
   const [data, setData] = useState(initialRoutes);
   const [search, setSearch] = useState('');
@@ -100,7 +104,7 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
         <div>
           <span className="block font-semibold">{route.name}</span>
           {route.description ? (
-            <span className="block text-caption text-stone">{route.description}</span>
+            <span className="block text-caption text-muted-foreground">{route.description}</span>
           ) : null}
         </div>
       ),
@@ -114,7 +118,7 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
             <CircleCheck aria-hidden className="size-4" /> Active
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-stone">
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
             <CircleSlash aria-hidden className="size-4" /> Switched off
           </span>
         ),
@@ -177,7 +181,7 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
             <h1 id="routes-heading" className="text-h1 font-bold">
               Routes
             </h1>
-            <p className="mt-1 text-body text-stone">
+            <p className="mt-1 text-body text-muted-foreground">
               Create regular delivery routes and arrange the shops in visit order.
             </p>
           </div>
@@ -198,15 +202,20 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
             placeholder="Name or route code"
             className="min-w-64"
           />
-          <label className="flex flex-col gap-1 text-body font-semibold">
+          <label
+            htmlFor="route-status"
+            className="flex min-w-48 flex-col gap-1 text-body font-semibold"
+          >
             Route status
             <select
+              id="route-status"
               value={status}
               onChange={(event) => {
-                setStatus(event.target.value as RouteStatus);
+                if (!isRouteStatus(event.target.value)) return;
+                setStatus(event.target.value);
                 setPage(1);
               }}
-              className="h-11 rounded-control border border-sand bg-white px-3 text-body text-charcoal"
+              className="h-11 rounded-control border border-border bg-card px-3 text-body text-foreground"
             >
               <option value="active">Active routes</option>
               <option value="inactive">Switched-off routes</option>
@@ -216,15 +225,15 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
         </div>
 
         {notice ? (
-          <p role="alert" className="mt-4 rounded-control bg-white px-3 py-2 text-body text-alarm">
+          <p role="alert" className="mt-4 rounded-control bg-card px-3 py-2 text-body text-alarm">
             {notice}
           </p>
         ) : null}
 
         {data.total === 0 && !loading ? (
-          <div className="mt-8 rounded-card border border-sand bg-white p-10 text-center">
+          <div className="mt-8 rounded-card border border-border bg-card p-10 text-center">
             <p className="text-h2 font-semibold">No routes found</p>
-            <p className="mt-1 mb-4 text-body text-stone">
+            <p className="mt-1 mb-4 text-body text-muted-foreground">
               {search.trim()
                 ? 'Try another search or status filter.'
                 : 'Add a route to organize shops into a delivery order.'}

@@ -19,6 +19,10 @@ type ShopStatus = 'all' | 'active' | 'inactive';
 
 const PAGE_SIZE = 25;
 
+function isShopStatus(value: string): value is ShopStatus {
+  return value === 'all' || value === 'active' || value === 'inactive';
+}
+
 export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
   const [data, setData] = useState(initialShops);
   const [search, setSearch] = useState('');
@@ -107,7 +111,7 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
         <div>
           <span>{shop.phone || '—'}</span>
           {shop.locality ? (
-            <span className="block text-caption text-stone">{shop.locality}</span>
+            <span className="block text-caption text-muted-foreground">{shop.locality}</span>
           ) : null}
         </div>
       ),
@@ -127,7 +131,7 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
             <CircleCheck aria-hidden className="size-4" /> Active
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-stone">
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
             <CircleSlash aria-hidden className="size-4" /> Switched off
           </span>
         ),
@@ -183,7 +187,7 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
             <h1 id="shops-heading" className="text-h1 font-bold">
               Shops
             </h1>
-            <p className="mt-1 text-body text-stone">
+            <p className="mt-1 text-body text-muted-foreground">
               Manage shop details and credit limits. Credit balances are recorded in the ledger.
             </p>
           </div>
@@ -204,15 +208,20 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
             placeholder="Name or shop code"
             className="min-w-64"
           />
-          <label className="flex flex-col gap-1 text-body font-semibold">
+          <label
+            htmlFor="shop-status"
+            className="flex min-w-48 flex-col gap-1 text-body font-semibold"
+          >
             Shop status
             <select
+              id="shop-status"
               value={status}
               onChange={(event) => {
-                setStatus(event.target.value as ShopStatus);
+                if (!isShopStatus(event.target.value)) return;
+                setStatus(event.target.value);
                 setPage(1);
               }}
-              className="h-11 rounded-control border border-sand bg-white px-3 text-body text-charcoal"
+              className="h-11 rounded-control border border-border bg-card px-3 text-body text-foreground"
             >
               <option value="active">Active shops</option>
               <option value="inactive">Switched-off shops</option>
@@ -222,15 +231,15 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
         </div>
 
         {notice ? (
-          <p role="alert" className="mt-4 rounded-control bg-white px-3 py-2 text-body text-alarm">
+          <p role="alert" className="mt-4 rounded-control bg-card px-3 py-2 text-body text-alarm">
             {notice}
           </p>
         ) : null}
 
         {data.total === 0 && !loading ? (
-          <div className="mt-8 rounded-card border border-sand bg-white p-10 text-center">
+          <div className="mt-8 rounded-card border border-border bg-card p-10 text-center">
             <p className="text-h2 font-semibold">No shops found</p>
-            <p className="mt-1 mb-4 text-body text-stone">
+            <p className="mt-1 mb-4 text-body text-muted-foreground">
               {search.trim()
                 ? 'Try another search or status filter.'
                 : status === 'active'

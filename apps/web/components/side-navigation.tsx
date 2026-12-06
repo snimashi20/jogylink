@@ -27,9 +27,11 @@ export function SideNavigation({ items, label, heading }: SideNavigationProps): 
   const pathname = usePathname();
 
   return (
-    <aside className="w-full shrink-0 rounded-card bg-charcoal p-3 text-white md:w-16 md:p-2 lg:w-56 lg:p-3">
+    <aside className="w-full shrink-0 rounded-card bg-sidebar p-3 text-sidebar-foreground md:w-16 md:p-2 lg:w-56 lg:p-3">
       {heading ? (
-        <h2 className="mb-2 hidden px-3 text-body font-semibold text-white lg:block">{heading}</h2>
+        <h2 className="mb-2 hidden px-3 text-body font-semibold text-sidebar-foreground lg:block">
+          {heading}
+        </h2>
       ) : null}
       <nav aria-label={label}>
         <ul className="flex flex-row gap-1 md:flex-col">
@@ -44,11 +46,11 @@ export function SideNavigation({ items, label, heading }: SideNavigationProps): 
                   title={itemLabel}
                   className={[
                     'flex min-h-11 items-center gap-3 rounded-control border-l-[3px] px-2 text-body font-semibold',
-                    'outline-offset-2 focus-visible:outline-2 focus-visible:outline-white',
+                    'outline-offset-2 focus-visible:outline-2 focus-visible:outline-sidebar-ring',
                     'justify-center md:justify-center lg:justify-start lg:px-3',
                     current
-                      ? 'border-brand bg-brand/15 text-white'
-                      : 'border-transparent text-white hover:bg-white/10',
+                      ? 'border-sidebar-primary bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                   ].join(' ')}
                 >
                   <span className="shrink-0" aria-hidden="true">
