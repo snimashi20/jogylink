@@ -23,6 +23,7 @@ export * from './fefo';
 export * from './reorder';
 export * from './reorder-api';
 export * from './purchase-order';
+export * from './stock';
 export * from './stock-alert';
 export * from './stock-alert-api';
 // M4 — stock movements and lorry loading

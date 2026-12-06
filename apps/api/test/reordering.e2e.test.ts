@@ -28,12 +28,17 @@ import {
   type PurchaseOrderResponse,
   type ReorderListResponse,
 } from '@jogylink/shared';
-import { StubBatchStockSource, type BatchStockRow } from '../src/expiry/batch-stock.source';
+import {
+  BATCH_STOCK_SOURCE,
+  StubBatchStockSource,
+  type BatchStockRow,
+} from '../src/expiry/batch-stock.source';
 import { ExpiryClock } from '../src/expiry/expiry-policy.service';
 import { StubSupplierSource } from '../src/reordering/supplier.source';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
+let batchStockSource: StubBatchStockSource;
 let owner: string;
 let worker: string;
 let clock: MockInstance<() => Date>;
@@ -145,7 +150,10 @@ async function webOrder(at: Date, productId: string, quantity: number, cancelled
 }
 
 beforeAll(async () => {
-  t = await createTestApp();
+  batchStockSource = new StubBatchStockSource();
+  t = await createTestApp({
+    providerOverrides: [{ provide: BATCH_STOCK_SOURCE, useValue: batchStockSource }],
+  });
   owner = await t.ownerToken();
   worker = await t.workerToken();
   const rows = await t.db
@@ -189,7 +197,7 @@ beforeEach(async () => {
   await t.db.execute(
     sql`truncate purchase_order_receipt, purchase_order_line, purchase_order, stock_alert cascade`,
   );
-  t.moduleRef.get(StubBatchStockSource).rows = [
+  batchStockSource.rows = [
     batch(1, kd, 120, 40, { available: 35 }), // 5 reserved for the website
     batch(2, kd, 100, 10, { location: 'LORRY' }),
     batch(3, kd, -2, 100), // expired — not eligible

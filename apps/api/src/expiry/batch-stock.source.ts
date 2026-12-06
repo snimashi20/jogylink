@@ -29,21 +29,13 @@ export interface BatchStockFilter {
   locations?: readonly StockLocation[];
 }
 
-/** Where M3 reads batch + stock from. Swapped for the real tables without touching M3's logic. */
+/** Where M3 reads batch + stock from. M4's StockService implements this port. */
 export interface BatchStockSource {
   list(filter?: BatchStockFilter): Promise<BatchStockRow[]>;
 }
 
 export const BATCH_STOCK_SOURCE = 'BATCH_STOCK_SOURCE';
 
-/**
- * TODO(M2|M4): contract needed — replace with a Drizzle reader once M2's `batch` and M4's
- * `stock` / `stock_reservation` tables exist (batch.expiry_date, batch.hold, batch cost,
- * stock.qty_on_hand per location, active reservations → `available`).
- *
- * Until then there is no batch data in the database, so this returns whatever `rows` holds:
- * nothing in production, fixtures in tests.
- */
 @Injectable()
 export class StubBatchStockSource implements BatchStockSource {
   rows: BatchStockRow[] = [];
@@ -52,8 +44,8 @@ export class StubBatchStockSource implements BatchStockSource {
     const products = filter.productIds ? new Set(filter.productIds) : null;
     const locations = filter.locations ? new Set(filter.locations) : null;
     return this.rows
-      .filter((r) => (products ? products.has(r.productId) : true))
-      .filter((r) => (locations ? locations.has(r.location) : true))
-      .map((r) => ({ ...r }));
+      .filter((row) => (products ? products.has(row.productId) : true))
+      .filter((row) => (locations ? locations.has(row.location) : true))
+      .map((row) => ({ ...row }));
   }
 }

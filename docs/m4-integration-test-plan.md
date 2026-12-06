@@ -2,7 +2,7 @@
 
 **Owner:** M4
 **Purpose:** Verify that shop, route, stock, lorry-loading and reconciliation workflows work together and preserve an accurate stock record.
-**Status:** In progress. M4-01 through M4-04 passed in the API integration suite on 2026-12-02. Stock, loading, reconciliation and reporting scenarios remain pending until their features and dependencies exist.
+**Status:** In progress. M4-01 through M4-05 and M4-07 pass in the API integration suite. Quarantine/loading, reconciliation and reporting scenarios remain pending until their features and dependencies exist.
 
 ## Scope and boundaries
 
@@ -26,9 +26,9 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 | M4-02 | Validate shop data and permissions | Try blank/duplicate codes, invalid credit limits, unauthenticated writes, and worker writes. | Invalid input is rejected; duplicate code conflicts; unauthenticated requests return 401; worker cannot perform owner-only writes. | Pass on 2026-12-02; covered by shop e2e tests. |
 | M4-03 | Assign shops to a route in visit order | Create route and shops; assign shop IDs in a chosen order; fetch route detail. | Route detail returns exactly those shops in the requested order, with matching route IDs and visit-order values. | Pass on 2026-12-02; covered by route e2e tests. |
 | M4-04 | Reject invalid route assignment atomically | Submit duplicate, missing, inactive shop IDs and assign to an inactive/missing route. | Request is rejected and pre-existing assignments remain unchanged; no partial reassignment is committed. | Pass on 2026-12-02; covered by route e2e tests. |
-| M4-05 | Move stock between sellable locations | Receive/seed quantity in `STORE`, transfer part to `LORRY`, then transfer part back. | Each accepted movement decreases the source and increases the destination by the same quantity; total on-hand is conserved; negative balances are impossible. | Blocked until M4 stock schema/service/API exists. |
+| M4-05 | Move stock between sellable locations | Receive/seed quantity in `STORE`, transfer part to `LORRY`, then transfer part back. | Each accepted movement decreases the source and increases the destination by the same quantity; total on-hand is conserved; negative balances are impossible. | Pass; covered by `apps/api/test/stock.e2e.test.ts`. |
 | M4-06 | Quarantine and disposal are excluded from sale/loading | Put returned goods in `LORRY-QUARANTINE`, move to `QUARANTINE`, then record disposal to `DISPOSED`; query sellable stock and loading candidates at each point. | Quarantined/disposed quantities remain recorded but never appear as sellable or loadable. No movement silently restores them to `STORE` or `LORRY`. | Blocked until stock workflow exists; coordinate return handoff with M7. |
-| M4-07 | Reject invalid stock movements | Attempt zero/negative quantities, insufficient source quantity, invalid location, and movement of quarantined stock into sellable inventory without an explicit approved release flow. | Invalid requests fail without changing any balances or movement history. | Blocked until movement contract exists. |
+| M4-07 | Reject invalid stock movements | Attempt zero/negative or oversized quantities, insufficient source quantity, and movement of quarantined stock into sellable inventory without an explicit approved release flow. | Invalid requests fail without changing any balances or movement history. | Pass for invalid quantities, insufficient stock, and forbidden transitions; covered by `apps/api/test/stock.e2e.test.ts`. Invalid location is rejected by request validation. |
 | M4-08 | Prepare and load a lorry from a route suggestion | Request loading suggestion for a route using agreed historical demand and available stock; accept a subset/adjusted quantities and confirm loading. | Suggestion is traceable to its inputs; confirmed quantities move from `STORE` to `LORRY`; unavailable or non-sellable stock cannot be loaded. | Loading engine depends on purchase/sales history; load action also depends on stock movement. |
 | M4-09 | Complete route and reconcile remaining lorry stock | Start with known lorry quantities; record sales/returns through owning interfaces; count remaining items and submit end-of-route reconciliation. | Expected remaining quantity is calculated from loaded quantities and recorded movements; physical count and variance are stored; discrepancies are visible and do not get silently overwritten. | POS storage via M6; sale events via M5; returns via M7; reconciliation feature pending. |
 | M4-10 | Offline route workflow | Load/cache assigned route and shops, disconnect network, view shops and capture the M4 route workflow through M6's local repository interface; reconnect and sync. | Worker can use cached route data offline; M4 does not access the local database directly; server state converges after sync without duplicate movements. | Depends on M6 repository and sync implementation. |
@@ -38,7 +38,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 ## Execution order
 
 1. Run M4-01 through M4-04 against the current shop and route API.
-2. When stock movements land, run M4-05 through M4-07 and verify balances plus movement history after both successful and rejected operations.
+2. M4-05 and M4-07 pass; finish M4-06 after quarantine/loading workflows are integrated, then verify balances plus movement history.
 3. Once history inputs and loading are available, run M4-08, followed by M4-09 and M4-10 with M5/M6/M7 owners.
 4. Run M4-11 and M4-12 after the stock and route reporting inputs are integrated.
 5. Record test date, branch/commit, scenario ID, result, evidence, and defects. Re-run affected scenarios after fixes.
@@ -49,6 +49,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 |---|---|---|---|---|
 | 2026-12-02 | `feature/m4-ui-guide-compliance` @ `3637510` | API test suite | Pass: 8 files, 83 tests | Includes the Shop and Route e2e files; no failures. |
 | 2026-12-02 | `feature/m4-ui-guide-compliance` @ `3637510` | Shared UI test suite | Pass: 6 files, 59 tests | Existing suite passed; it does not directly cover the M4 C6/C20/C22 refinements. |
+| 2026-12-07 | `feature/m4-stock-ledger` | `corepack pnpm --filter @jogylink/api exec vitest run` | Pass: 20 files, 303 tests | Covers stock receipt, transfer conservation, movement history, idempotency, invalid transfers, M3 stock reads, and M7 quarantine integration. |
 
 ## Exit criteria
 
@@ -61,8 +62,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 
 ## Open contracts to agree before dependent implementation
 
-- Stock movement fields and whether stock is tracked by product, batch, location, and unit.
-- Whether stock movements are append-only ledger entries, balance updates, or both; how corrections are audited.
+- Stock movement fields and tracking by product, batch, location, and unit are agreed; this slice implements an append-only receipt/transfer journal with derived balance updates. Sale discrepancies and correction workflows remain to be implemented with M5.
 - The source and time window for purchase-history-based lorry suggestions, and whether a worker may edit suggested quantities.
 - Which module records route execution, shop visits, sales, and returns for reconciliation/reporting.
 - M6 repository methods for loading stock, route shops, recording counts, and syncing M4 events; M4 must not assume direct SQLite access.

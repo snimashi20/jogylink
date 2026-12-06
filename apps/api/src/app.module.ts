@@ -18,6 +18,7 @@ import { SettingsModule } from './settings/settings.module';
 import { StockAlertsModule } from './stock-alerts/stock-alerts.module';
 import { ShopsModule } from './shops/shops.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
+import { StockModule } from './stock/stock.module';
 import { SyncModule } from './sync/sync.module';
 import { UsersModule } from './users/users.module';
 import { WebOrdersModule } from './web-orders/web-orders.module';
@@ -36,6 +37,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     ProductSuppliersModule,
     UsersModule,
     ShopsModule,
+    StockModule,
     RoutesModule,
     SalesModule,
     CreditModule,
