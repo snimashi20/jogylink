@@ -9,7 +9,7 @@ const LINKS = [
   { href: '/reports', label: 'Reports' },
   { href: '/users', label: 'Users' },
   { href: '/settings', label: 'Settings' },
-  { href: '/reports', label: 'Reports' }
+  { href: '/reports', label: 'Reports' },
 ] as const;
 
 export function AdminNav() {
