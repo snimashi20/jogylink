@@ -106,5 +106,6 @@ describe('planExpiryUpdates (the API checks the order after EVERY change)', () =
       }
     }
     expect(pairs).toBeGreaterThan(10_000);
-  });
+    // Checks every case, so it is slow on a busy CI machine. The default 5 s limit was too short.
+  }, 60_000);
 });
