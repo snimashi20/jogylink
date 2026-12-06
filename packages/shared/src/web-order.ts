@@ -112,40 +112,52 @@ export const WebOrderItemInputSchema = z.object({
 });
 export type WebOrderItemInput = z.infer<typeof WebOrderItemInputSchema>;
 
-export const WebOrderCreateSchema = z.object({
-  customerName: z
-    .string()
-    .trim()
-    .min(1, 'Enter your name, so the courier knows who to hand the parcel to')
-    .max(120, 'Use at most 120 characters for your name'),
-  phone: SriLankaMobileSchema,
-  email: z
-    .string()
-    .trim()
-    .email('Enter an email like name@example.com, or leave it empty')
-    .max(200, 'Use at most 200 characters for your email')
-    .nullable()
-    .optional(),
-  addressLine: z
-    .string()
-    .trim()
-    .min(1, 'Enter your delivery address: house number, street and area')
-    .max(300, 'Use at most 300 characters for your address'),
-  city: z
-    .string()
-    .trim()
-    .min(1, 'Enter your city or town, for example Horana')
-    .max(80, 'Use at most 80 characters for your city'),
-  note: z.string().trim().max(500, 'Use at most 500 characters for the note').nullable().optional(),
-  paymentMethod: PaymentMethodSchema,
-  items: z
-    .array(WebOrderItemInputSchema)
-    .min(1, 'The cart is empty')
-    .max(30)
-    .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, {
-      message: 'Each product can appear only once; change its quantity instead',
-    }),
-});
+export const WebOrderCreateSchema = z
+  .object({
+    customerName: z
+      .string()
+      .trim()
+      .min(1, 'Enter your name, so the courier knows who to hand the parcel to')
+      .max(120, 'Use at most 120 characters for your name'),
+    phone: SriLankaMobileSchema,
+    email: z
+      .string()
+      .trim()
+      .email('Enter an email like name@example.com, or leave it empty')
+      .max(200, 'Use at most 200 characters for your email')
+      .nullable()
+      .optional(),
+    addressLine: z
+      .string()
+      .trim()
+      .min(1, 'Enter your delivery address: house number, street and area')
+      .max(300, 'Use at most 300 characters for your address'),
+    city: z
+      .string()
+      .trim()
+      .min(1, 'Enter your city or town, for example Horana')
+      .max(80, 'Use at most 80 characters for your city'),
+    note: z
+      .string()
+      .trim()
+      .max(500, 'Use at most 500 characters for the note')
+      .nullable()
+      .optional(),
+    paymentMethod: PaymentMethodSchema,
+    items: z
+      .array(WebOrderItemInputSchema)
+      .min(1, 'The cart is empty')
+      .max(30)
+      .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, {
+        message: 'Each product can appear only once; change its quantity instead',
+      }),
+  })
+  // PayHere sends the card receipt by email and refuses a payment without one (raised in #59),
+  // so a card order with no email could never be paid.
+  .refine((order) => order.paymentMethod !== 'card' || Boolean(order.email), {
+    path: ['email'],
+    message: 'Enter your email to pay by card: the card receipt is sent there',
+  });
 export type WebOrderCreate = z.infer<typeof WebOrderCreateSchema>;
 
 /**
