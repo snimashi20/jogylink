@@ -40,3 +40,46 @@ describe('loadEnv', () => {
     );
   });
 });
+
+describe('PayHere configuration', () => {
+  const PAYHERE = {
+    PAYHERE_MERCHANT_ID: '1221149',
+    PAYHERE_MERCHANT_SECRET: 'a-merchant-secret',
+    PAYHERE_NOTIFY_URL: 'https://api.jogyfoods.lk/api/payments/payhere/notify',
+    PAYHERE_RETURN_URL: 'https://jogyfoods.lk/order/thank-you',
+    PAYHERE_CANCEL_URL: 'https://jogyfoods.lk/order/cancelled',
+  };
+
+  it('is optional, so development and tests start without a gateway', () => {
+    const env = loadEnv(GOOD);
+    expect(env.PAYHERE_MERCHANT_ID).toBeUndefined();
+    expect(env.PAYHERE_MODE).toBe('sandbox');
+  });
+
+  it('accepts all five together', () => {
+    const env = loadEnv({ ...GOOD, ...PAYHERE });
+    expect(env.PAYHERE_MERCHANT_ID).toBe('1221149');
+    expect(env.PAYHERE_NOTIFY_URL).toBe(PAYHERE.PAYHERE_NOTIFY_URL);
+  });
+
+  /*
+   * The point of validating them as a group. A half-configured gateway starts happily and then
+   * fails on a real customer's payment, with "Unauthorized payment request" from PayHere and
+   * nothing useful in our own logs. Failing at start-up turns that into a deployment error.
+   */
+  it('refuses a half-configured gateway at start-up, naming what is missing', () => {
+    const { PAYHERE_MERCHANT_SECRET: _omitted, ...partial } = PAYHERE;
+    expect(() => loadEnv({ ...GOOD, ...partial })).toThrow(/PAYHERE_MERCHANT_SECRET/);
+    expect(() => loadEnv({ ...GOOD, ...partial })).toThrow(/partly configured/);
+  });
+
+  it('refuses a notify url that is not a url', () => {
+    expect(() => loadEnv({ ...GOOD, ...PAYHERE, PAYHERE_NOTIFY_URL: 'localhost:3001' })).toThrow(
+      /PAYHERE_NOTIFY_URL/,
+    );
+  });
+
+  it('refuses a mode that is neither sandbox nor live', () => {
+    expect(() => loadEnv({ ...GOOD, PAYHERE_MODE: 'staging' })).toThrow(/PAYHERE_MODE/);
+  });
+});
