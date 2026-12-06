@@ -93,6 +93,7 @@ describe('POST /api/web-orders (checkout, public)', () => {
       cart([{ productId: kalu.id, quantity: 1 }], { paymentMethod: 'card', email: null }),
     );
     expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/to pay by card/);
   });
 
   it('starts a card payment as pending', async () => {
