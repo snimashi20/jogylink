@@ -14,6 +14,11 @@ interface Props {
   /** What the shop owes before this payment, so the form can offer "settle in full". */
   balance: number;
   onRecorded: (balance: number) => void;
+  /**
+   * This form's key is already in the ledger against a DIFFERENT payment, so the statement on
+   * screen is out of date and the owner is about to be sent to read it. Re-read the ledger.
+   */
+  onConflict: () => void;
 }
 
 /**
@@ -34,6 +39,7 @@ export function PaymentForm({
   shopName,
   balance,
   onRecorded,
+  onConflict,
 }: Props): ReactElement {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -41,15 +47,23 @@ export function PaymentForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const sourceUuid = useRef<string>('');
+  const wasOpen = useRef(false);
 
+  /*
+   * Only an OPENING starts a new payment. Reacting to `balance` as well would hand a retry a
+   * fresh key whenever the statement behind the form is re-read — which is exactly what happens
+   * after a timed-out attempt — and the same money could then reach the ledger twice.
+   */
   useEffect(() => {
-    if (!open) return;
-    setAmount(balance > 0 ? balance.toFixed(2) : '');
-    setNote('');
-    setError(null);
-    setFormError(null);
-    setPending(false);
-    sourceUuid.current = crypto.randomUUID();
+    if (open && !wasOpen.current) {
+      setAmount(balance > 0 ? balance.toFixed(2) : '');
+      setNote('');
+      setError(null);
+      setFormError(null);
+      setPending(false);
+      sourceUuid.current = crypto.randomUUID();
+    }
+    wasOpen.current = open;
   }, [open, balance]);
 
   async function submit(event: FormEvent) {
@@ -82,6 +96,18 @@ export function PaymentForm({
         setFormError('Only the owner can record a payment. Sign in as the owner and try again.');
       } else if (status === 404) {
         setFormError('This shop no longer exists. Go back to the ledger and open it again.');
+      } else if (status === 409) {
+        /*
+         * The key is in the ledger already, against a different amount: an earlier attempt from
+         * this form DID reach the server, even if its answer did not come back. Nothing was
+         * posted now. Recording again under a fresh key would credit the shop twice, so send the
+         * owner to the statement instead of inviting a retry.
+         */
+        setFormError(
+          'A payment from this form was already recorded, for a different amount. Nothing was ' +
+            'recorded just now. Close this and check the statement before recording another.',
+        );
+        onConflict();
       } else if (status === 0) {
         /*
          * The request never left the browser, so nothing was posted. Saying "try again" is safe

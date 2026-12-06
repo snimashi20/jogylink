@@ -187,6 +187,12 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
           // balance column and the ageing buckets stay the API's figures, not a guess.
           router.refresh();
         }}
+        onConflict={() => {
+          // The payment the form is arguing about is already in the ledger, so the statement the
+          // owner is being sent to read has to be the fresh one. The form stays open with its
+          // own message; refreshing no longer disturbs it or its key.
+          router.refresh();
+        }}
       />
     </main>
   );
