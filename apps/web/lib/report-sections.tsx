@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
+import { CreditAgeingSection } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { SellersAndProfitSection } from '../components/m5-report-section';
 import { UnrecoveredClaimsSection } from '../components/returns-widgets';
@@ -29,7 +30,12 @@ export const REPORT_SECTIONS: ReportSection[] = [
     owner: 'M5',
     render: (range) => <SellersAndProfitSection range={range} />,
   },
-  comingSoon('credit-ageing', 'Credit ageing', 'M6'),
+  {
+    id: 'credit-ageing',
+    title: 'Credit ageing',
+    owner: 'M6',
+    render: () => <CreditAgeingSection />,
+  },
   {
     id: 'unrecovered-claims',
     title: 'Loss from unrecovered claims',
