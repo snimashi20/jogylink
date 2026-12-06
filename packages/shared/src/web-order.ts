@@ -123,7 +123,7 @@ export const WebOrderCreateSchema = z
     email: z
       .string()
       .trim()
-    .email('Enter an email like name@example.com')
+      .email('Enter an email like name@example.com')
       .max(200, 'Use at most 200 characters for your email')
       .nullable()
       .optional(),
