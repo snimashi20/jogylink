@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { products } from '@jogylink/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { products, webOrders } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
   WebOrderCreatedResponseSchema,
@@ -8,6 +8,8 @@ import {
   WebOrderResponseSchema,
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
+import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
+import { MAX_WEB_ORDERS_A_DAY } from '../src/web-orders/web-orders.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -295,5 +297,84 @@ describe('review fixes: courier corrections and status reasons', () => {
     const returned = await move(id, { status: 'returned' });
     expect(returned.status).toBe(200);
     expect(returned.body.statusReason).toBe('Nobody home');
+  });
+});
+
+describe('rate limits on the public routes', () => {
+  const limiter = () => t.moduleRef.get(PublicRateLimiter);
+  beforeEach(() => limiter().clear());
+  afterAll(() => limiter().clear());
+
+  it('answers 429 with Retry-After and no-store once a caller looks up too many links', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.track.limit; i++) {
+      expect((await track('x'.repeat(43))).status).toBe(404);
+    }
+    const res = await track('x'.repeat(43));
+    expect(res.status).toBe(429);
+    expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+    expect(res.headers['retry-after']).toBe(String(res.body.retryAfterSeconds));
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('caches the catalogue for a minute, but never a 429 from it', async () => {
+    const ok = await t.http.get('/api/shop/products');
+    expect(ok.status).toBe(200);
+    expect(ok.headers['cache-control']).toBe('public, max-age=60');
+
+    // Fill the window with real requests until it trips.
+    let res = ok;
+    for (let i = 0; res.status === 200 && i < PUBLIC_LIMITS.catalogue.limit; i++) {
+      res = await t.http.get('/api/shop/products');
+    }
+    expect(res.status).toBe(429);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('counts a malformed checkout against the per-caller limit, before parsing it', async () => {
+    for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++)
+      limiter().hit('checkout', '::ffff:127.0.0.1');
+    for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++) limiter().hit('checkout', '127.0.0.1');
+    const res = await checkout({ nonsense: true });
+    expect(res.status).toBe(429);
+  });
+
+  it("does not spend the day's order budget on malformed checkouts", async () => {
+    for (let i = 0; i < 300; i++) {
+      if (i % 50 === 0) limiter().clear(); // stay under the per-caller window
+      expect((await checkout({ nonsense: true })).status).toBe(400);
+    }
+    // A real order still goes through: junk never counted.
+    limiter().clear();
+    expect((await checkout(cart([{ productId: kalu.id, quantity: 1 }]))).status).toBe(201);
+  });
+
+  it('refuses checkouts once the day has MAX_WEB_ORDERS_A_DAY real orders, and survives a restart', async () => {
+    // Count what already exists today, then add rows directly up to the ceiling.
+    const before = await t.db.select().from(webOrders);
+    const missing = MAX_WEB_ORDERS_A_DAY - before.length;
+    const year = new Date().getUTCFullYear();
+    const filler = Array.from({ length: Math.max(0, missing) }, (_, i) => ({
+      orderNumber: `WO-${year + 50}-${String(i + 1).padStart(5, '0')}`,
+      trackingToken: `filler-${i}`.padEnd(43, 'x'),
+      customerName: 'Filler',
+      phone: '0771234567',
+      addressLine: 'x',
+      city: 'x',
+      paymentMethod: 'cod' as const,
+      paymentStatus: 'awaiting_collection' as const,
+      subtotal: '0.00',
+      deliveryCharge: '0.00',
+      total: '0.00',
+    }));
+    if (filler.length) await t.db.insert(webOrders).values(filler);
+    try {
+      // The in-memory limiter is empty, as after a redeploy: the ceiling still holds.
+      limiter().clear();
+      const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
+      expect(res.status).toBe(429);
+      expect(res.body.message).toMatch(/call or WhatsApp us/);
+    } finally {
+      await t.db.delete(webOrders).where(eq(webOrders.customerName, 'Filler'));
+    }
   });
 });
