@@ -58,4 +58,16 @@ describe('cart (W4)', () => {
     );
     expect(readCart()).toEqual([]);
   });
+
+  it('keeps one line per product when the stored cart was edited by hand', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    window.localStorage.setItem(
+      CART_KEY,
+      JSON.stringify([
+        { productId: id, quantity: 2 },
+        { productId: id, quantity: 5 },
+      ]),
+    );
+    expect(readCart()).toEqual([{ productId: id, quantity: 2 }]);
+  });
 });

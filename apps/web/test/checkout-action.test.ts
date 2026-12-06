@@ -88,4 +88,11 @@ describe('placeOrder (W5 server action)', () => {
     const long = await placeOrder(valid);
     if (!long.ok) expect(long.message).toMatch(/call or WhatsApp us/);
   });
+
+  it('treats a 429 with a null body as a short wait, not a failure', async () => {
+    mockApi(429, null);
+    const result = await placeOrder(valid);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(/wait a minute/);
+  });
 });

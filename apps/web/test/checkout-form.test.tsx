@@ -37,4 +37,14 @@ describe('W5 checkout form', () => {
     // The button is usable again, not stuck on "Placing your order…".
     expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled();
   });
+
+  it('shows the error itself when it is not on a field the form shows', async () => {
+    placeOrder.mockResolvedValue({
+      ok: false,
+      fieldErrors: { items: 'Each product can appear only once in an order' },
+    });
+    render(<CheckoutForm products={[product]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Place order' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/only once/);
+  });
 });

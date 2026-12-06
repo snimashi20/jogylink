@@ -24,7 +24,13 @@ function isItem(value: unknown): value is CartItem {
 export function readCart(): CartItem[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(CART_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter(isItem).slice(0, MAX_LINES) : [];
+    if (!Array.isArray(parsed)) return [];
+    // One line per product: a hand-edited cart with a product twice would fail the order schema.
+    const seen = new Set<string>();
+    return parsed
+      .filter(isItem)
+      .filter((i) => !seen.has(i.productId) && seen.add(i.productId))
+      .slice(0, MAX_LINES);
   } catch {
     return [];
   }

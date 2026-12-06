@@ -38,7 +38,9 @@ export function CatalogueGrid({ products }: { products: WebProduct[] }) {
           <li key={p.id}>
             <ProductCard
               name={p.name}
-              weight={p.unitType === 'weight' ? 'Sold by weight' : 'Per pack'}
+              // Always a pack: weight products are filtered out by sellableOnline until they
+              // have a unit and pack size to show.
+              weight="Per pack"
               price={p.retailPrice}
               imageUrl="/product-placeholder.svg"
               imageAlt={`${p.name}: photo coming soon`}

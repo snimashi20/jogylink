@@ -38,7 +38,8 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     return { ok: true, trackingToken: order.trackingToken };
   }
   if (res.status === 429) {
-    const seconds = (res.body as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60;
+    const body = (res.body ?? {}) as { retryAfterSeconds?: number };
+    const seconds = body.retryAfterSeconds ?? 60;
     return {
       ok: false,
       fieldErrors: {},

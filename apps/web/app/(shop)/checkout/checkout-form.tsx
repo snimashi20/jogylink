@@ -9,6 +9,9 @@ import { readCart, subtotalCents, writeCart, type CartItem } from '../../../lib/
 import { formatRs } from '../../../lib/format';
 import { placeOrder, type PlaceOrderResult } from './actions';
 
+/** The fields this form renders, so an error elsewhere is not lost (see submit). */
+const FORM_FIELDS = new Set(['customerName', 'phone', 'email', 'addressLine', 'city', 'note']);
+
 export function CheckoutForm({ products }: { products: WebProduct[] }) {
   const router = useRouter();
   const [items, setItems] = useState<CartItem[] | null>(null);
@@ -71,7 +74,16 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
       return;
     }
     setErrors(result.fieldErrors);
-    setMessage(result.message ?? 'Please check the highlighted fields.');
+    // An error on something the form does not show (items, paymentMethod) would leave
+    // "check the highlighted fields" with nothing highlighted: show that error's own text.
+    const keys = Object.keys(result.fieldErrors);
+    const nothingHighlighted = keys.length > 0 && keys.every((k) => !FORM_FIELDS.has(k));
+    setMessage(
+      result.message ??
+        (nothingHighlighted
+          ? result.fieldErrors[keys[0]!]!
+          : 'Please check the highlighted fields.'),
+    );
     setSubmitting(false);
   }
 

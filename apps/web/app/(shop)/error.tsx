@@ -9,7 +9,7 @@ import { Button } from '@jogylink/ui';
 export default function ShopError({ reset }: { error: Error; reset: () => void }) {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Jogy Products</h1>
+      <h1 className="text-h1 font-bold text-charcoal">Something went wrong</h1>
       <section className="mt-6 rounded-card border border-sand bg-white p-6">
         <h2 className="text-h3 font-semibold text-charcoal">
           We could not load this page just now
