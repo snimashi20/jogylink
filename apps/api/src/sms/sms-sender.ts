@@ -21,10 +21,20 @@ export class LogSmsSender implements SmsSender {
   private readonly logger = new Logger('SMS');
   readonly sent: { to: string; message: string }[] = [];
 
+  /**
+   * @param showMessage write the phone number and text to the log (development). Off in
+   * production: the text holds the tracking link, the order's only secret, and logs are kept.
+   */
+  constructor(private readonly showMessage = true) {}
+
   async send(to: string, message: string): Promise<SmsResult> {
     this.sent.push({ to, message });
     if (this.sent.length > 50) this.sent.shift();
-    this.logger.log(`(not sent, no SMS_API_KEY) to ${to}: ${message}`);
+    this.logger.log(
+      this.showMessage
+        ? `(not sent, no SMS_API_KEY) to ${to}: ${message}`
+        : `(not sent, no SMS_API_KEY) to ...${to.slice(-3)}`,
+    );
     return { ok: true };
   }
 }

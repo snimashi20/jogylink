@@ -8,16 +8,30 @@ type OrderRow = typeof webOrders.$inferSelect;
 const rs = (amount: string) =>
   `Rs ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** The SMS texts. Short, no promotion, and only what the customer needs (V2 section 5.1). */
+/** One SMS segment (GSM-7). Every order text is kept within it: a second segment doubles the cost. */
+export const SMS_MAX_LENGTH = 160;
+
+/** The first candidate that fits in one SMS; the last one is always short enough. */
+function firstThatFits(...candidates: string[]): string {
+  return candidates.find((t) => t.length <= SMS_MAX_LENGTH) ?? candidates.at(-1)!;
+}
+
+/**
+ * The SMS texts. Short, no promotion, and only what the customer needs (V2 section 5.1). The
+ * total and other details are one tap away on the tracking page, so they are left out to keep
+ * the placed-order text, sent to every customer, in a single SMS.
+ */
 export function orderSmsText(order: OrderRow, trackUrl: string): string | null {
   const n = order.orderNumber;
+  const pay = order.paymentMethod === 'cod' ? ', pay on delivery' : '';
   switch (order.status) {
     case 'new':
-      return `Jogy Products: we received order ${n}. Total ${rs(order.total)}${
-        order.paymentMethod === 'cod' ? ', pay on delivery' : ''
-      }. Track: ${trackUrl}`;
+      return firstThatFits(
+        `Jogy Products: order ${n} received${pay}. Track: ${trackUrl}`,
+        `Jogy Products: order ${n} received. Track: ${trackUrl}`,
+      );
     case 'handed_to_courier':
-      return `Jogy Products: order ${n} is on its way with ${order.courierName} (${order.trackingNumber}). Track: ${trackUrl}`;
+      return courierText(order, trackUrl, 'is on its way with', 'sent, tracking');
     case 'delivery_failed':
       return `Jogy Products: ${order.courierName ?? 'the courier'} could not deliver order ${n}. We will contact you to arrange delivery.`;
     case 'cancelled':
@@ -27,6 +41,25 @@ export function orderSmsText(order: OrderRow, trackUrl: string): string | null {
       // to keep SMS costs down.
       return null;
   }
+}
+
+/**
+ * Sent when the owner corrects the courier details after handover (a mistyped tracking number,
+ * or the parcel moved to another courier). The first SMS had the old details, and that is the
+ * one the customer would use, so the correction is worth a second message.
+ */
+export function courierChangedSmsText(order: OrderRow, trackUrl: string): string {
+  return courierText(order, trackUrl, 'courier details changed:', 'new tracking');
+}
+
+/** Courier name and number when they fit in one SMS; otherwise the number, then just the link. */
+function courierText(order: OrderRow, trackUrl: string, verb: string, short: string): string {
+  const n = order.orderNumber;
+  return firstThatFits(
+    `Jogy Products: order ${n} ${verb} ${order.courierName} (${order.trackingNumber}). Track: ${trackUrl}`,
+    `Jogy Products: order ${n} ${short} ${order.trackingNumber}. Track: ${trackUrl}`,
+    `Jogy Products: order ${n} is with the courier. Track: ${trackUrl}`,
+  );
 }
 
 /**
@@ -46,10 +79,24 @@ export class OrderSms {
     return `${this.config.WEB_PUBLIC_URL.replace(/\/$/, '')}/track/${order.trackingToken}`;
   }
 
+  /** The SMS for the order's current status, if that status has one. */
   async notify(order: OrderRow): Promise<void> {
-    const text = orderSmsText(order, this.trackUrl(order));
-    if (!text) return;
+    await this.send(order, () => orderSmsText(order, this.trackUrl(order)));
+  }
+
+  /** The SMS for a courier correction (see courierChangedSmsText). */
+  async notifyCourierChanged(order: OrderRow): Promise<void> {
+    await this.send(order, () => courierChangedSmsText(order, this.trackUrl(order)));
+  }
+
+  /**
+   * Building the text is inside the try too: callers do not await this, so anything thrown here
+   * would be an unhandled rejection, which ends the Node process.
+   */
+  private async send(order: OrderRow, build: () => string | null): Promise<void> {
     try {
+      const text = build();
+      if (!text) return;
       const result = await this.sender.send(order.phone, text);
       if (!result.ok) this.logger.warn(`SMS for ${order.orderNumber} failed: ${result.error}`);
     } catch (err) {

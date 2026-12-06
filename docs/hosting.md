@@ -84,6 +84,9 @@ again against Neon **before** deploying the API that needs it.
    | `JWT_SECRET` | the secret from step 0 |
    | `CORS_ORIGIN` | the Vercel website address (step 3); for now `https://example.com`, fix it after |
    | `RETAIL_MARKUP` | `1.10` (or the owner's number) |
+   | `SMS_API_KEY` | the Text.lk API key (M8). Without it no customer gets an SMS, only a log line |
+   | `SMS_SENDER_ID` | `JogyProducts` (the approved Text.lk sender name) |
+   | `WEB_PUBLIC_URL` | the Vercel website address (step 3), used for the tracking link in every order SMS; for now `https://example.com`, fix it after |
 
    Railway sets `PORT` itself. Do not set it.
 4. **Settings → Networking → Generate domain.** Test it in a browser:
@@ -103,7 +106,9 @@ website's server does). It can stay narrow.
    - **Output directory:** leave as the Next.js default.
 3. **Environment Variables:** `API_URL` = `https://<your-api-domain>/api` (note the `/api`).
 4. Deploy. Open the website address, sign in as the owner.
-5. Go back to Railway and set `CORS_ORIGIN` to this website address, then redeploy the API.
+5. Go back to Railway and set `CORS_ORIGIN` **and `WEB_PUBLIC_URL`** to this website address, then
+   redeploy the API. (The API logs a warning at start-up while `WEB_PUBLIC_URL` is still localhost
+   or `SMS_API_KEY` is missing.)
 
 ## 4. Point the POS app at the API
 

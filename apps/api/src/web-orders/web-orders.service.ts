@@ -268,6 +268,9 @@ export class WebOrdersService {
       .where(and(eq(webOrders.id, id), inArray(webOrders.status, [...DISPATCHED_STATUSES])))
       .returning();
     if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+    // The customer was texted the old details; send the corrected ones (deliberate, see
+    // courierChangedSmsText).
+    void this.sms.notifyCourierChanged(row);
 
     const lines = await this.linesFor([id]);
     return this.toResponse(row, lines.get(id) ?? []);

@@ -413,5 +413,17 @@ describe('order SMS (sent after the change is saved)', () => {
     await vi.waitFor(() =>
       expect(sms().sent.some((m) => m.message.includes('with Pronto (PR9)'))).toBe(true),
     );
+
+    // A correction re-sends the details, because the first SMS had the wrong ones.
+    await t.http
+      .patch(`/api/web-orders/${id}/courier`)
+      .set(bearer(owner))
+      .send({ trackingNumber: 'PR90' })
+      .expect(200);
+    await vi.waitFor(() =>
+      expect(
+        sms().sent.some((m) => m.message.includes('courier details changed: Pronto (PR90)')),
+      ).toBe(true),
+    );
   });
 });
