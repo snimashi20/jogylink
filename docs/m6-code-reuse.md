@@ -66,8 +66,49 @@ Two further differences worth noting, both learned from reading the reference ra
   so `netinfo.ts` uses `isInternetReachable` and the engine treats a failed upload as the stronger
   signal.
 
+## PayHere (phase 5)
+
+**Nothing was reusable, because there is nothing there.** Recorded so the next person does not
+spend an afternoon looking for it.
+
+The M6 brief listed OneShopPOS's transaction and order code as a PayHere reference. Searching the
+repository for `payhere` returns ten files, and every hit is the *string* `'payhere'` used as a
+payment-method label:
+
+```ts
+// OneShopPOS/backend/src/controllers/orderController.ts
+if (payMethod === 'payhere' && paymentStatus !== 'paid' && paymentStatus !== 'success') {
+  paymentStatus = 'failed';
+  orderStatus   = 'cancelled';
+}
+```
+
+There is no `hash` generation, no `notify_url` handler, no `md5sig` verification and no gateway
+call anywhere in the project. The reference models an order that *claims* to have been paid by
+PayHere; it never talks to PayHere. So the integration in `apps/api/src/payments/` is written from
+PayHere's own documentation, and `docs/payhere.md` cites the page and the date it was read.
+
+One genuine, if indirect, confirmation did come out of reading it. `frontend/app/pos/dashboard/
+components/WeightModal.tsx` handles a weighed sale exactly as JogyLink's device does — the operator
+types kilograms, the code stores `Math.round(currentKg * 1000)` grams, and the price is shown per
+kilogram. Two independent POS projects reaching the same shape is reasonable evidence that the
+model is right, which places the fix for `/sync`'s deferred weight lines on the **server** (a unit
+and a unit price on `sale_line`, already raised with M5) rather than on the device.
+
+## Credit ledger (phase 4)
+
+Not reusable: OneShopPOS has no credit ledger. `"credit limit"` matches nothing in its code, and
+its `Customer` model carries no balance. Shop credit is the centre of M6 (root cause RC2, no
+financial record) and had to be built from the problem, not from a reference.
+
+## Licence
+
+OneShopPOS has **no licence file**, which means all rights reserved: public visibility on GitHub
+grants the right to view and fork there, not to copy code into another project. That is the reason
+this file records ideas and anti-patterns rather than adapted code, and it would be the reason even
+where something had been worth adapting.
+
 ## Still to review
 
-The transaction, customer, dashboard, report and UI references listed in the M6 brief have not
-been read yet; they belong to the credit ledger, PayHere and frontend phases. This file is
-extended as each phase is built.
+The customer, dashboard, report and UI references listed in the M6 brief, which belong to the
+remaining frontend phases. This file is extended as each phase is built.
