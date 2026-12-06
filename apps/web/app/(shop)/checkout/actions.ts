@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import { WebOrderCreatedResponseSchema, WebOrderCreateSchema } from '@jogylink/shared';
-import { checkoutHit, visitorAddress } from '../../../lib/checkout-limit';
+import { checkoutHit, visitorAddress, waitInWords } from '../../../lib/checkout-limit';
 import { publicPost } from '../../../lib/public-api';
 
 export type PlaceOrderResult =
@@ -28,12 +28,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   // Per customer, before the API is called (see lib/checkout-limit.ts).
   const h = await headers();
   const visitor = visitorAddress((name) => h.get(name));
-  if (visitor && checkoutHit(visitor) !== null) {
+  // Counts attempts that passed validation (a typo in a field never uses one up). Worded as
+  // attempts, because some of them may not have become orders.
+  const wait = visitor ? checkoutHit(visitor) : null;
+  if (wait !== null) {
     return {
       ok: false,
       fieldErrors: {},
       message:
-        'You have placed several orders in the last few minutes. Please wait about 10 minutes, ' +
+        `Too many checkout attempts in the last few minutes. Please try again in ${waitInWords(wait)}, ` +
         'or call or WhatsApp us.',
     };
   }

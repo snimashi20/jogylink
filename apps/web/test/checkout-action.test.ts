@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../app/(shop)/checkout/actions';
-import { CHECKOUT_LIMIT, clearCheckoutLimit } from '../lib/checkout-limit';
+import { CHECKOUT_LIMIT, clearCheckoutLimit, waitInWords } from '../lib/checkout-limit';
 
 const requestHeaders = new Map<string, string>();
 vi.mock('next/headers', () => ({
@@ -119,7 +119,7 @@ describe('placeOrder (W5 server action)', () => {
 
     const sixth = await placeOrder(valid);
     expect(sixth.ok).toBe(false);
-    if (!sixth.ok) expect(sixth.message).toMatch(/wait about 10 minutes/);
+    if (!sixth.ok) expect(sixth.message).toMatch(/Too many checkout attempts.*about 10 minutes/);
     expect(fetchMock).toHaveBeenCalledTimes(CHECKOUT_LIMIT.limit); // the API was never asked
 
     requestHeaders.set('x-forwarded-for', '198.51.100.4');
@@ -134,5 +134,34 @@ describe('placeOrder (W5 server action)', () => {
     }
     const last = await placeOrder(valid);
     expect(last.ok).toBe(false);
+  });
+
+  it('ignores an x-real-ip the visitor changes on every request', async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-real-ip', `198.51.100.${i}`);
+      requestHeaders.set('x-forwarded-for', '203.0.113.9');
+      await placeOrder(valid);
+    }
+    const next = await placeOrder(valid);
+    expect(next.ok).toBe(false);
+  });
+
+  it("prefers Vercel's own header, which a visitor cannot set", async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-vercel-forwarded-for', '203.0.113.9');
+      requestHeaders.set('x-forwarded-for', `10.0.0.${i}`);
+      await placeOrder(valid);
+    }
+    expect((await placeOrder(valid)).ok).toBe(false);
+  });
+});
+
+describe('waitInWords', () => {
+  it('says the real wait', () => {
+    expect(waitInWords(30)).toBe('a minute');
+    expect(waitInWords(90)).toBe('about 2 minutes');
+    expect(waitInWords(600)).toBe('about 10 minutes');
   });
 });

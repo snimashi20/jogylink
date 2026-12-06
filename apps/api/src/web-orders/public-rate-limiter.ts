@@ -120,9 +120,12 @@ export class PublicRateLimitGuard implements CanActivate {
 }
 
 /**
- * Every 429 from these routes, wherever it was thrown (the guard's window or the service's daily
- * ceiling), goes out with `Retry-After` and `Cache-Control: no-store`. One place, so no path can
- * forget them.
+ * Adds `Retry-After` and `Cache-Control: no-store` to a TooManyRequests 429, wherever on the
+ * route it was thrown (the guard's window or the service's daily ceiling).
+ *
+ * It is bound with @UseFilters on the two public web-order controllers, so it covers exactly
+ * those routes; a new public controller must add the decorator too. The login lockout's 429
+ * (auth/login-attempt-limiter.ts, M1) is a different class and is not covered.
  */
 @Catch(TooManyRequests)
 export class TooManyRequestsFilter implements ExceptionFilter {
