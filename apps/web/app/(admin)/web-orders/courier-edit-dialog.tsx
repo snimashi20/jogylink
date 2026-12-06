@@ -18,6 +18,8 @@ export function CourierEditDialog({ order, onClose, onDone }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enter in a field submits the form without a click: never send a second PATCH.
+    if (saving) return;
     const data = new FormData(event.currentTarget);
     const text = (k: string) => String(data.get(k) ?? '').trim();
     const name = text('courierName');
@@ -34,12 +36,14 @@ export function CourierEditDialog({ order, onClose, onDone }: Props) {
     const parsed = WebOrderCourierUpdateSchema.safeParse(body);
     if (!parsed.success) {
       const next: Record<string, string> = {};
+      let formMessage = '';
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? '');
         if (key) next[key] ??= issue.message;
-        else setMessage('Nothing has changed. Edit a detail, or go back.');
+        else formMessage = 'Nothing has changed. Edit a detail, or go back.';
       }
       setErrors(next);
+      setMessage(formMessage);
       return;
     }
 

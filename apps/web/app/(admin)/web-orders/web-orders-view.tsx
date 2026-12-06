@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   isDispatched,
   WEB_ORDER_STATUSES,
@@ -11,6 +11,7 @@ import {
   type WebOrderStatus,
 } from '@jogylink/shared';
 import { Button, DataTable, OrderTracker, type DataTableColumn } from '@jogylink/ui';
+import { BUSINESS_TIMEZONE } from '../../../lib/date-range';
 import { formatRs } from '../../../lib/format';
 import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../lib/order-tracking';
 import { ACTION_LABELS, isNegative, STATUS_LABELS } from '../../../lib/web-order-labels';
@@ -20,7 +21,11 @@ import { StatusChangeDialog } from './status-change-dialog';
 type Props = { orders: WebOrderResponse[]; total: number; status?: WebOrderStatus };
 
 const dateTime = (d: Date) =>
-  d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Colombo' });
+  d.toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: BUSINESS_TIMEZONE,
+  });
 
 /** Screen A8. The list on top; the chosen order with its next steps below. */
 export function WebOrdersView({ orders, total, status }: Props) {
@@ -28,7 +33,13 @@ export function WebOrdersView({ orders, total, status }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(orders[0]?.id ?? null);
   const [moving, setMoving] = useState<WebOrderStatus | null>(null);
   const [editingCourier, setEditingCourier] = useState(false);
+  const [notice, setNotice] = useState('');
   const selected = orders.find((o) => o.id === selectedId) ?? null;
+
+  // A list that arrives (or refreshes) with rows while nothing is chosen: choose the newest.
+  useEffect(() => {
+    if (selectedId === null && orders[0]) setSelectedId(orders[0].id);
+  }, [orders, selectedId]);
 
   const columns: DataTableColumn<WebOrderResponse>[] = [
     {
@@ -70,6 +81,10 @@ export function WebOrdersView({ orders, total, status }: Props) {
         {total} {total === 1 ? 'order' : 'orders'}
         {status ? ` that are ${STATUS_LABELS[status].toLowerCase()}` : ''}. Choose an order to move
         it on.
+        {total > orders.length && ` Showing the newest ${orders.length}.`}
+      </p>
+      <p role="status" className="mt-2 text-body font-semibold text-charcoal">
+        {notice}
       </p>
 
       <nav aria-label="Filter by status" className="mt-4 flex flex-wrap gap-2">
@@ -205,6 +220,7 @@ export function WebOrdersView({ orders, total, status }: Props) {
               order={selected}
               onClose={() => setEditingCourier(false)}
               onDone={() => {
+                setNotice(`Courier details saved for ${selected.orderNumber}.`);
                 setEditingCourier(false);
                 router.refresh();
               }}
@@ -217,6 +233,7 @@ export function WebOrdersView({ orders, total, status }: Props) {
               to={moving}
               onClose={() => setMoving(null)}
               onDone={() => {
+                setNotice(`${selected.orderNumber} is now ${STATUS_LABELS[moving].toLowerCase()}.`);
                 setMoving(null);
                 router.refresh();
               }}

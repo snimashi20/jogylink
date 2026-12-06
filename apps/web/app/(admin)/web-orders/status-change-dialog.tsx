@@ -34,6 +34,8 @@ export function StatusChangeDialog({ order, to, onClose, onDone }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enter in a field submits the form without a click: never send a second PATCH.
+    if (saving) return;
     const data = new FormData(event.currentTarget);
     const text = (k: string) => String(data.get(k) ?? '').trim() || undefined;
     const body = {
@@ -46,14 +48,22 @@ export function StatusChangeDialog({ order, to, onClose, onDone }: Props) {
 
     const parsed = WebOrderStatusUpdateSchema.safeParse(body);
     if (!parsed.success) {
+      const shown = needsCourier(to)
+        ? ['courierName', 'trackingNumber', 'courierTrackingUrl']
+        : needsReason(to)
+          ? ['reason']
+          : [];
       const next: Record<string, string> = {};
+      let formMessage = '';
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? '');
-        // Cross-field rules have no path: put them on the field the owner must fill in.
-        const field = key || (needsCourier(to) ? 'courierName' : 'reason');
-        next[field] ??= issue.message;
+        // An issue with no field (or on a field this dialog does not show) goes in the dialog's
+        // own message, so it can never fail silently.
+        if (shown.includes(key)) next[key] ??= issue.message;
+        else formMessage ||= issue.message;
       }
       setErrors(next);
+      setMessage(formMessage);
       return;
     }
 

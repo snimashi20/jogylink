@@ -141,4 +141,39 @@ describe('A8 Website orders', () => {
     render(<WebOrdersView orders={[order()]} total={1} />);
     expect(screen.queryByRole('button', { name: 'Edit courier details' })).toBeNull();
   });
+
+  it('sends one PATCH even when Enter is pressed again while saving', async () => {
+    let finish: (r: Response) => void = () => {};
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (finish = r)));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<WebOrdersView orders={[order()]} total={1} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    const reason = within(dialog).getByLabelText(/^Reason/);
+    await userEvent.type(reason, 'Customer asked{Enter}');
+    await userEvent.type(reason, '{Enter}');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finish(new Response('{}', { status: 200 }));
+    expect(await screen.findByText('WO-2026-00001 is now cancelled.')).toBeInTheDocument();
+  });
+
+  it('tells the owner how to fix a courier link, never raw schema text', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    render(<WebOrdersView orders={[order()]} total={1} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hand to courier' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getAllByLabelText(/^Courier/)[0]!, 'Domex');
+    await userEvent.type(within(dialog).getByLabelText(/^Tracking number/), 'DX1');
+    await userEvent.type(within(dialog).getByLabelText(/^Courier tracking link/), 'domex.lk/DX1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hand to courier' }));
+    expect(within(dialog).getByText(/starting with https:\/\//)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Invalid url/i)).toBeNull();
+  });
+
+  it('says when only the newest orders are shown', () => {
+    render(<WebOrdersView orders={[order()]} total={137} />);
+    expect(screen.getByText(/Showing the newest 1\./)).toBeInTheDocument();
+  });
 });

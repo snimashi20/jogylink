@@ -225,9 +225,22 @@ export const DISPATCHED_STATUSES = [
 export const isDispatched = (status: WebOrderStatus): boolean =>
   (DISPATCHED_STATUSES as readonly WebOrderStatus[]).includes(status);
 
-const CourierNameSchema = z.string().trim().min(1).max(80);
-const TrackingNumberSchema = z.string().trim().min(1).max(80);
-const CourierTrackingUrlSchema = z.string().trim().url().max(500);
+// Messages say how to fix the field: the owner sees them in the A8 dialogs as they are.
+const CourierNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter the courier, for example Domex or Pronto')
+  .max(80, 'Use at most 80 characters for the courier');
+const TrackingNumberSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter the courier's tracking number")
+  .max(80, 'Use at most 80 characters for the tracking number');
+const CourierTrackingUrlSchema = z
+  .string()
+  .trim()
+  .url('Enter the full link, starting with https://')
+  .max(500, 'Use at most 500 characters for the link');
 
 /**
  * Owner moves an order on.
