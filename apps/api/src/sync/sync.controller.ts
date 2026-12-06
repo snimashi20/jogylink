@@ -15,6 +15,9 @@ import { SyncService } from './sync.service';
  * which stays owner-only. Two paths, one append-only ledger, and every write keyed by the
  * event's uuid so the two can never double a figure between them.
  *
+ * The role is passed through to the service, not just the id, because what a worker is allowed to
+ * upload is narrower than what the owner is: a worker's sales must be their own. See `ingestSale`.
+ *
  * ## The status code is deliberate
  *
  * A successful reply is **200, never 201**, because this request is not "create a thing". It is
@@ -41,6 +44,6 @@ export class SyncController {
     @Body(new ZodValidationPipe(SyncRequestSchema)) body: SyncRequest,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.sync.ingest(body, user.id);
+    return this.sync.ingest(body, { id: user.id, role: user.role });
   }
 }

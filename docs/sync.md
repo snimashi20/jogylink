@@ -145,14 +145,34 @@ reach the same ledger through `/credit`, which stays owner-only.
 | Outcome | Meaning | When |
 |---|---|---|
 | `accepted` | The server holds it | Ingested now, or already present |
-| `rejected` | Retrying is pointless | The data will never be valid: a payload that does not parse, a bill that does not add up, a uuid that disagrees with its envelope, a shop or product the server does not have |
+| `rejected` | Retrying is pointless | The data will never be valid: a payload that does not parse, a bill that does not add up, a uuid that disagrees with its envelope, a shop or product the server does not have, an id already recorded against other money |
 | neither | Ask again later | Anything that is the server's own fault or limitation |
 
 A rejection takes an event out of the queue and puts it in front of a person, so it is used only
 for data that cannot come right. **A server fault is never rejected** — that would turn a bug on
 this side into a lost sale on the van. Events are ingested one at a time, so one bad event never
-blocks the rest of a batch; a 4xx from the service an event is handed to is read as a statement
-about the data, and anything else is read as our own fault.
+blocks the rest of a batch.
+
+**Which failures reject is a named list, not a status range.** "Any 4xx means bad data" is wrong
+on a status this path provokes: `SalesService.create` answers 409 when it cannot allocate a unique
+receipt number within its retries, which is two vans syncing in the same second, and rejecting it
+would drop a real sale over a lost race. So only **400**, **404**, and the ledger's
+`LedgerKeyConflict` 409 — a uuid already recorded against other money — reject. Every other
+status, including every other 409 and anything that is not an HTTP error at all, defers.
+
+**A half-ingested sale always defers.** A sale is two writes: M5's `sale` row, then the ledger
+entry, and they do not share a transaction. If the second one fails the sale is stored and the
+shop has not been charged, so that event is deferred whatever the status says — the retry is what
+finishes it, since both writes are no-ops for an event already present. The one exception is the
+key conflict above, which no retry can clear and which is rejected saying the sale is stored.
+
+### A worker uploads only their own sales
+
+`sale.userId` arrives in the payload, so by itself it is a claim by the device. A **worker**'s
+upload is rejected if it names anyone else: their token is the only evidence of who was in the
+van, and a sale filed under the wrong name is someone else's commission and someone else's day's
+takings. The **owner** may upload for anyone, which is the recovery path when a worker's device
+has to be read out by somebody else.
 
 ### What is deferred today, and why that is not a rejection
 
@@ -174,8 +194,9 @@ prevent.
 
 It is confined, not fixed. The credit ledger, which a balance is derived from, is posted from the
 device's own total, so **the shop owes what its receipt says**; only M5's snapshot columns
-disagree. `apps/api/test/sync.e2e.test.ts` pins both halves of that down. Raised with M5:
-`SaleLineInputSchema` needs `unitPriceCents` so an offline bill can be stored as it was printed.
+disagree. `apps/api/test/sync.e2e.test.ts` pins both halves of that down. Raised with M5 as
+**#57**: `SaleLineInputSchema` needs `unitPriceCents` so an offline bill can be stored as it was
+printed. Nothing on the device changes when it lands.
 
 ## Testing
 
@@ -191,7 +212,11 @@ make the protocol idempotent are genuinely exercised rather than mocked:
 5. a return and a sale by weight are left out of **both** lists, and the sale behind them still
    goes in;
 6. a payment of 1,351 cents moves the balance by 1,351 cents — no rupee hop on this path;
-7. the shop is charged the printed total even where M5's recomputed snapshot row disagrees.
+7. the shop is charged the printed total even where M5's recomputed snapshot row disagrees;
+8. a lost receipt-number race is **deferred, not rejected**, so the sale survives it;
+9. a sale whose ledger write fails is deferred with the row already stored, and the next upload
+   finishes the job and charges the shop exactly once;
+10. a worker uploading a sale in another worker's name is rejected, and the owner may upload it.
 
 Still to prove: a sale created offline against a conflicting admin edit online.
 

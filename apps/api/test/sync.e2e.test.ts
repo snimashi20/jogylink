@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { ConflictException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { products, saleLines, sales, users } from '@jogylink/db';
 import { SyncResponseSchema } from '@jogylink/shared';
 import { CreditService } from '../src/credit/credit.service';
+import { SalesService } from '../src/sales/sales.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 /**
@@ -18,6 +20,7 @@ let credit: CreditService;
 let ownerToken: string;
 let workerToken: string;
 let workerId: string;
+let ownerId: string;
 let productId: string;
 
 let shopCount = 0;
@@ -122,6 +125,8 @@ beforeAll(async () => {
 
   const [worker] = await t.db.select().from(users).where(eq(users.username, 'worker')).limit(1);
   workerId = worker!.id;
+  const [owner] = await t.db.select().from(users).where(eq(users.username, 'owner')).limit(1);
+  ownerId = owner!.id;
   const [product] = await t.db.select().from(products).where(eq(products.sku, 'KD-250')).limit(1);
   productId = product!.id;
 });
@@ -346,9 +351,145 @@ describe('POST /sync', () => {
  * balance is derived from — is posted from the device's own total, so the shop owes what its
  * receipt says. The divergence is confined to M5's snapshot columns.
  *
- * When M5 adds `unitPriceCents` to the line contract, the second assertion here should change to
- * 42_000 and this comment should go.
+ * Tracked as #57. When M5 adds `unitPriceCents` to the line contract, the second assertion here
+ * should change to 42_000 and this comment should go.
  */
+/**
+ * The three ways a VALID sale could still be lost, each of which is a rejection the server had no
+ * business making. A rejection is the device's instruction to stop asking, so getting one of
+ * these wrong does not cost a round trip — it costs the sale.
+ *
+ * These reach past the HTTP boundary and make the collaborating service fail on purpose. A
+ * receipt-number race needs two vans in the same millisecond and a ledger write cannot be made to
+ * fail from outside at all, so the alternative to a spy is not a better test, it is no test.
+ */
+describe('POST /sync — a valid sale is never rejected over a server fault', () => {
+  it('defers a lost receipt-number race instead of rejecting a real sale', async () => {
+    const shopId = await newShop();
+    const event = saleEvent(shopId);
+
+    /*
+     * Exactly what SalesService.create throws when its retries run out. It is a 409, and the old
+     * rule here -- every 4xx is bad data -- rejected it, so two vans syncing in the same second
+     * could lose a sale to a collision on a number the server generates itself.
+     */
+    const create = vi
+      .spyOn(t.moduleRef.get(SalesService), 'create')
+      .mockRejectedValueOnce(
+        new ConflictException(
+          'Could not allocate a unique receipt number after 5 attempts (last tried "WO-2026-00042")',
+        ),
+      );
+
+    const res = await sync([event]);
+
+    // Neither list: the device holds it and asks again.
+    expect(res.body.accepted).toEqual([]);
+    expect(res.body.rejected).toEqual([]);
+
+    create.mockRestore();
+
+    // And the next upload goes in, which is the whole reason deferring is the right answer.
+    const again = await sync([event]);
+    expect(again.body.accepted).toEqual([event.uuid]);
+    expect(await credit.balanceCents(shopId)).toBe(45_000);
+  });
+
+  it('defers when the sale is stored but the ledger write fails, and the retry finishes it', async () => {
+    const shopId = await newShop();
+    const event = saleEvent(shopId);
+
+    /*
+     * The sale row commits before the ledger entry and they share no transaction, so this is the
+     * one window where the server can be left holding half an event.
+     *
+     * The failure is a 409 on purpose -- the ledger's own "refused the entry", which is what a
+     * check constraint produces. Under the old rule that every 4xx is bad data this REJECTED,
+     * leaving a sale stored that no one would ever be billed for and a device told to stop
+     * asking. A 5xx was always deferred, so only the 4xx case proves anything here.
+     */
+    const record = vi
+      .spyOn(credit, 'recordSale')
+      .mockRejectedValueOnce(
+        new ConflictException(`The ledger refused the entry for ${event.uuid}.`),
+      );
+
+    const res = await sync([event]);
+
+    expect(res.body.accepted).toEqual([]);
+    expect(res.body.rejected).toEqual([]);
+
+    // Half-ingested exactly as described: the row is there, the shop is not charged.
+    const [row] = await t.db.select().from(sales).where(eq(sales.id, event.uuid)).limit(1);
+    expect(row).toBeDefined();
+    expect(await credit.balanceCents(shopId)).toBe(0);
+
+    record.mockRestore();
+
+    // The retry completes the missing half and does not repeat the half that landed.
+    const again = await sync([event]);
+    expect(again.body.accepted).toEqual([event.uuid]);
+    expect(await credit.balanceCents(shopId)).toBe(45_000);
+    const rows = await t.db.select().from(sales).where(eq(sales.shopId, shopId));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('rejects, saying the sale is stored, when the id is held against other money', async () => {
+    const shopId = await newShop();
+    const event = saleEvent(shopId);
+
+    // The device's sale uuid is already in the ledger as a PAYMENT. No retry can clear that, so
+    // this is the one ledger failure that must reject rather than defer -- deferring would hide a
+    // sale nobody is charged for in the log for ever.
+    await credit.recordPayment({
+      shopId,
+      amountCents: 1_000,
+      sourceUuid: event.uuid,
+      occurredAt: new Date('2026-11-19T04:30:00.000Z'),
+      recordedBy: workerId,
+      note: 'a copy-pasted id',
+    });
+
+    const res = await sync([event]);
+
+    expect(res.body.accepted).toEqual([]);
+    expect(res.body.rejected[0].uuid).toBe(event.uuid);
+    // The reason has to say the row exists, because that is what a person needs to fix it.
+    expect(res.body.rejected[0].reason).toMatch(/stored.*NOT been charged/s);
+  });
+});
+
+/**
+ * Who a sale is recorded against arrives in the payload, so on its own it is a claim by the
+ * device rather than a fact. A worker's token is the only evidence the server has of who was in
+ * the van.
+ */
+describe('POST /sync — worker attribution', () => {
+  it("refuses a worker's upload of a sale recorded in someone else's name", async () => {
+    const shopId = await newShop();
+    const event = saleEvent(shopId, { userId: ownerId });
+
+    const res = await sync([event], workerToken);
+
+    expect(res.body.accepted).toEqual([]);
+    expect(res.body.rejected[0].reason).toMatch(/only upload their own sales/);
+    // Nothing was written on the way to finding out.
+    const rows = await t.db.select().from(sales).where(eq(sales.id, event.uuid));
+    expect(rows).toHaveLength(0);
+    expect(await credit.balanceCents(shopId)).toBe(0);
+  });
+
+  it("lets the owner upload a worker's sale, which is how a stranded device is read out", async () => {
+    const shopId = await newShop();
+    const event = saleEvent(shopId, { userId: workerId });
+
+    const res = await sync([event], ownerToken);
+
+    expect(res.body.accepted).toEqual([event.uuid]);
+    expect(await credit.balanceCents(shopId)).toBe(45_000);
+  });
+});
+
 describe('POST /sync — the price M5 stores', () => {
   it('charges the shop the printed total, even though the sale row is recomputed', async () => {
     const shopId = await newShop();

@@ -1,6 +1,7 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { shops, users } from '@jogylink/db';
+import type { Role } from '@jogylink/shared';
 import {
   SyncPaymentPayloadSchema,
   SyncSalePayloadSchema,
@@ -10,7 +11,7 @@ import {
   type SyncResponse,
   type SyncSalePayload,
 } from '@jogylink/shared';
-import { CreditService } from '../credit/credit.service';
+import { CreditService, LedgerKeyConflict } from '../credit/credit.service';
 import { DB, type Db } from '../db/db.module';
 import { SalesService } from '../sales/sales.service';
 
@@ -33,12 +34,14 @@ import { SalesService } from '../sales/sales.service';
  * | Outcome | Meaning | When |
  * |---|---|---|
  * | accepted | The server holds it | Ingested, or already present |
- * | rejected | Retrying is pointless | The data itself is unprocessable: a payload that does not parse, a bill that does not add up, a shop or product that does not exist |
- * | neither | Try again later | Anything that is the server's own fault or limitation — a database error, or an event this build cannot ingest yet |
+ * | rejected | Retrying is pointless | The data itself is unprocessable: a payload that does not parse, a bill that does not add up, a shop or product that does not exist, an id already spoken for |
+ * | neither | Try again later | Anything that is the server's own fault or limitation — a database error, a lost race, or an event this build cannot ingest yet |
  *
  * A rejection is a strong statement: it takes the event out of the queue and puts it in front of
  * a person. It is therefore used **only** for data that will never become valid. A server fault
  * must never be rejected, because that would turn a bug on this side into a lost sale on the van.
+ * Which failures are which is decided in one place, by `rejectable` at the foot of this file, as
+ * a named list rather than a status range — see the note there for why the range was wrong.
  *
  * ## Nothing is ever deleted, and one bad event cannot block the rest
  *
@@ -56,12 +59,12 @@ export class SyncService {
     @Inject(CreditService) private readonly credit: CreditService,
   ) {}
 
-  async ingest(request: SyncRequest, uploaderId: string): Promise<SyncResponse> {
+  async ingest(request: SyncRequest, uploader: Uploader): Promise<SyncResponse> {
     const accepted: string[] = [];
     const rejected: SyncRejection[] = [];
 
     for (const event of request.events) {
-      const outcome = await this.ingestOne(event, uploaderId);
+      const outcome = await this.ingestOne(event, uploader);
 
       if (outcome.kind === 'accepted') {
         accepted.push(event.uuid);
@@ -78,30 +81,18 @@ export class SyncService {
     return { accepted, rejected };
   }
 
-  private async ingestOne(event: SyncEvent, uploaderId: string): Promise<Outcome> {
+  private async ingestOne(event: SyncEvent, uploader: Uploader): Promise<Outcome> {
     try {
       switch (event.type) {
         case 'sale':
-          return await this.ingestSale(event);
+          return await this.ingestSale(event, uploader);
         case 'payment':
-          return await this.ingestPayment(event, uploaderId);
+          return await this.ingestPayment(event, uploader.id);
         case 'return':
           return this.ingestReturn(event);
       }
     } catch (error) {
-      /*
-       * A 4xx from the service it was handed to is a statement about the DATA: M5 answers 404
-       * for a product that does not exist and 400 for a bill that does not add up. Those will
-       * not come right on their own, so they are rejected with the reason a person needs.
-       *
-       * Anything else -- a database that was not there, a bug on this side -- is the server's
-       * fault, so the event is deferred. The device still holds it and nothing is lost.
-       */
-      if (error instanceof HttpException) {
-        const status = error.getStatus();
-        if (status >= 400 && status < 500) return reject(describe(error));
-      }
-      return defer(describe(error));
+      return rejectable(error) ? reject(describe(error)) : defer(describe(error));
     }
   }
 
@@ -114,13 +105,26 @@ export class SyncService {
    * `CreditService.recordSale` is a no-op for a `sourceUuid` already posted, so this method is
    * safe to run on the same event any number of times.
    */
-  private async ingestSale(event: SyncEvent): Promise<Outcome> {
+  private async ingestSale(event: SyncEvent, uploader: Uploader): Promise<Outcome> {
     const parsed = SyncSalePayloadSchema.safeParse(event.payload);
     if (!parsed.success) return reject(explain(parsed.error.issues));
 
     const sale = parsed.data;
     if (sale.uuid !== event.uuid) {
       return reject('The sale payload carries a different uuid from the event.');
+    }
+
+    /*
+     * Who the sale is recorded against comes from the payload, so on its own it is a claim by
+     * the device and not a fact. A worker may only upload their OWN sales: their token is the
+     * only evidence the server has of who was in the van, and a sale filed under another
+     * worker's name is a commission figure and a day's takings attributed to the wrong person.
+     *
+     * The owner is allowed to upload for anyone, because that is the recovery path when a
+     * worker's device has to be read out by someone else.
+     */
+    if (uploader.role === 'worker' && sale.userId !== uploader.id) {
+      return reject('A worker can only upload their own sales, and this one names someone else.');
     }
 
     /*
@@ -155,8 +159,8 @@ export class SyncService {
      *
      * It is not worked around here, because inserting into `sale` and `sale_line` directly would
      * duplicate M5's receipt numbering and totals and put two writers on one table. Raised with
-     * M5: `SaleLineInputSchema` needs `unitPriceCents` so an offline bill can be stored as it
-     * was printed. Nothing on the device changes when it lands.
+     * M5 as #57: `SaleLineInputSchema` needs `unitPriceCents` so an offline bill can be stored
+     * as it was printed. Nothing on the device changes when it lands.
      */
     const created = await this.sales.create(
       {
@@ -199,15 +203,41 @@ export class SyncService {
       sale.userId,
     );
 
-    await this.credit.recordSale({
-      shopId: sale.shopId,
-      amountCents: sale.totalCents,
-      sourceUuid: sale.uuid,
-      saleUuid: sale.uuid,
-      occurredAt: sale.soldAt,
-      recordedBy: sale.userId,
-      note: sale.note ?? null,
-    });
+    /*
+     * The sale row is committed from here on, and the shop has NOT been charged for it yet:
+     * `sales.create` commits on its own and the ledger is a separate write. So a failure in
+     * this step is the one place in the module where the server is left holding half an event.
+     *
+     * It is therefore DEFERRED, whatever the status says — including a 4xx. The retry is what
+     * finishes the job: `sales.create` returns the sale it already holds and `recordSale` is a
+     * no-op for a sourceUuid already posted, so running the pair again posts the missing half
+     * and repeats nothing. Rejecting instead would leave a sale stored that no one is ever
+     * billed for, with the device told to stop asking.
+     *
+     * The single exception is an id the ledger holds against OTHER money. Retrying cannot clear
+     * that, so deferring would hide a sale nobody is charged for in the log forever. It is
+     * rejected, and the reason says the sale is stored, because that is what a person has to
+     * know to fix it.
+     */
+    try {
+      await this.credit.recordSale({
+        shopId: sale.shopId,
+        amountCents: sale.totalCents,
+        sourceUuid: sale.uuid,
+        saleUuid: sale.uuid,
+        occurredAt: sale.soldAt,
+        recordedBy: sale.userId,
+        note: sale.note ?? null,
+      });
+    } catch (error) {
+      if (error instanceof LedgerKeyConflict) {
+        return reject(
+          `This sale is stored as receipt ${created.receiptNo}, but the shop has NOT been ` +
+            `charged for it: ${describe(error)}`,
+        );
+      }
+      return defer(`the sale is stored but the ledger has not taken it yet: ${describe(error)}`);
+    }
 
     this.log.log(`Ingested sale ${sale.uuid} as receipt ${created.receiptNo}`);
     return ACCEPTED;
@@ -255,8 +285,10 @@ export class SyncService {
    * as pending until the table exists. Rejecting it would take a real return out of the queue
    * and hand the worker a problem that is not theirs.
    *
-   * The payload is still validated, so a device sending the wrong shape is told now rather than
-   * on the day the table lands.
+   * It is not validated either, and deliberately so. The device writes a `v: 1` return while
+   * M7's published `SyncReturnPayloadSchema` is at `v: 2`, so validating today would fail every
+   * real return on the van — and the only thing this method may do with a failure is defer,
+   * which is already what it does. Validation belongs with the insert, and arrives with it.
    */
   private ingestReturn(_event: SyncEvent): Outcome {
     return defer(
@@ -297,10 +329,43 @@ export class SyncService {
 /** What the van writes when it sold a line with no batch recorded against it. */
 export const UNBATCHED = 'UNBATCHED';
 
+/**
+ * Who sent the batch, as the token proves rather than as the payload claims. The role is here
+ * because a worker may only upload their own sales — see `ingestSale`.
+ */
+type Uploader = { id: string; role: Role };
+
 type Outcome =
   | { kind: 'accepted' }
   | { kind: 'rejected'; reason: string }
   | { kind: 'deferred'; reason: string };
+
+/**
+ * Whether a failure is a statement about the DATA, so that asking again is pointless.
+ *
+ * This is a named list and not a status range, and that is the whole point of it. "Every 4xx is
+ * bad data" reads well and is wrong on a status this module actually provokes:
+ * `SalesService.create` answers **409** when it cannot allocate a unique receipt number within
+ * its retries, which is two vans syncing in the same second. Rejecting that drops a real sale
+ * off a device and hands the worker a problem that is not theirs and that they cannot fix. The
+ * same goes for a 429 from any limiter, and a 408 or 503 from anything we call.
+ *
+ * So only the statuses that can mean nothing except "this payload is wrong" reject:
+ *
+ * - **400** — M5 for a bill that does not add up, and our own parse failures.
+ * - **404** — a shop, product or worker the server does not have.
+ * - **409, and only `LedgerKeyConflict`** — the uuid is already recorded against other money, so
+ *   no retry will ever clear it and a person has to look.
+ *
+ * Everything else defers, including every 5xx, every other 409, and anything that is not an
+ * `HttpException` at all. Deferring costs one more round trip; rejecting costs a sale.
+ */
+function rejectable(error: unknown): boolean {
+  if (error instanceof LedgerKeyConflict) return true;
+  if (!(error instanceof HttpException)) return false;
+  const status = error.getStatus();
+  return status === 400 || status === 404;
+}
 
 const ACCEPTED: Outcome = { kind: 'accepted' };
 const reject = (reason: string): Outcome => ({ kind: 'rejected', reason });
