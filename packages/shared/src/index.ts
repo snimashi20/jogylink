@@ -19,6 +19,7 @@ export * from './expiry';
 export * from './expiry-api';
 export * from './fefo';
 export * from './reorder';
+export * from './reorder-api';
 export * from './purchase-order';
 export * from './stock-alert';
 

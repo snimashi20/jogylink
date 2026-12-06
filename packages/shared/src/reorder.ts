@@ -174,10 +174,13 @@ export function calculateReorder(input: ReorderInput): ReorderLine | null {
   const inventoryPosition = input.eligibleOnHand + input.confirmedInbound - input.commitments;
   if (inventoryPosition > reorderPoint) return null;
 
-  // Order enough to cover the lead time plus the cover period, on top of safety stock. Without
-  // history, aim to lift the position back to the reorder point.
+  // Order enough to cover the lead time plus the cover period, on top of safety stock — and never
+  // less than what lifts the position back to the reorder point in use. The demand figure alone
+  // can fall below an owner's manual level (a slow seller the owner wants well stocked), and an
+  // order that leaves the product under its own reorder level would be raised again at once.
+  // Without history there is no demand figure, so the target is the reorder point itself.
   const target = hasHistory
-    ? demandOver(leadTimeDays + input.coverDays) + input.safetyStock
+    ? Math.max(demandOver(leadTimeDays + input.coverDays) + input.safetyStock, reorderPoint)
     : reorderPoint;
   const suggestedQty = Math.max(target - inventoryPosition, supplier?.moq ?? 0, 1);
 

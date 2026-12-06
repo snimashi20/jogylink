@@ -187,6 +187,32 @@ describe('suggested quantity', () => {
     expect(line?.suggestedQty).toBe(500);
   });
 
+  it('lifts the position to a manual level above what the demand alone would order', () => {
+    // A slow seller: 1/day → demand over 5 + 14 days = 19, + 20 safety = 39. The owner's level
+    // is 100 and only 10 are held, so ordering 29 would leave it under its own level.
+    const line = calculateReorder(
+      input({
+        eligibleOnHand: 10,
+        manualReorderLevel: 100,
+        sales: { posUnits: 28, webUnits: 0, windowDays: 28, daysOfHistory: 28 },
+      }),
+    );
+    expect(line).toMatchObject({ reorderPoint: 100, reorderPointSource: 'manual' });
+    expect(line?.suggestedQty).toBe(90);
+  });
+
+  it('a manual level with no sales at all still orders up to that level', () => {
+    const line = calculateReorder(
+      input({
+        eligibleOnHand: 0,
+        manualReorderLevel: 30,
+        suppliers: [],
+        sales: { posUnits: 0, webUnits: 0, windowDays: 28, daysOfHistory: 28 },
+      }),
+    );
+    expect(line?.suggestedQty).toBe(30);
+  });
+
   it('is always at least one', () => {
     const line = calculateReorder(
       input({
