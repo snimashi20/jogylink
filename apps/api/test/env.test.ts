@@ -9,7 +9,7 @@ const GOOD = {
 describe('loadEnv', () => {
   it('accepts a minimal valid environment and applies defaults', () => {
     const env = loadEnv(GOOD);
-    expect(env.PORT).toBe(3001);
+    expect(env.PORT).toBe(8003);
     expect(env.NODE_ENV).toBe('development');
     expect(env.JWT_EXPIRES_IN_SECONDS).toBe(12 * 60 * 60);
     expect(env.LOGIN_MAX_ATTEMPTS).toBe(5);

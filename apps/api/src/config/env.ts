@@ -18,7 +18,7 @@ const HttpUrlSchema = z
 
 const BaseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(0).max(65535).default(3001),
+  PORT: z.coerce.number().int().min(0).max(65535).default(8003),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z
     .string()
@@ -35,7 +35,7 @@ const BaseEnvSchema = z.object({
   /** bcrypt cost for new passwords. Tests lower it for speed. */
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(10),
   /** Comma-separated list of allowed web origins. */
-  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  CORS_ORIGIN: z.string().default('http://localhost:3027'),
   /** After this many wrong passwords in a row (per IP + username) login is locked for a while. */
   LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
   LOGIN_LOCKOUT_SECONDS: z.coerce

@@ -25,7 +25,7 @@ pnpm --filter @jogylink/db db:seed
 pnpm --filter @jogylink/api dev
 ```
 
-The API listens on `http://localhost:3001/api`.
+The API listens on `http://localhost:8003/api`.
 
 ## Authentication (M1) — what every other member needs to know
 
