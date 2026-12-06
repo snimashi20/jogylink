@@ -15,6 +15,8 @@ export * from './web-order';
 export * from './product-stock-policy';
 export * from './reordering';
 // M2: supplier, batch
+export * from './supplier';
+export * from './batch';
 // M4: stock
 // M5: sale, sale_line
 export * from './sale';

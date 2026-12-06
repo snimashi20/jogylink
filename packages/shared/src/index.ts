@@ -4,6 +4,9 @@ export * from './pricing';
 export * from './user';
 export * from './product';
 export * from './setting';
+// M2 — suppliers and goods-received batches
+export * from './supplier';
+export * from './batch';
 export * from './shop';
 export * from './route';
 export * from './sale';
@@ -17,5 +20,10 @@ export * from './expiry';
 export * from './expiry-api';
 export * from './fefo';
 export * from './reorder';
+export * from './reorder-api';
 export * from './purchase-order';
 export * from './stock-alert';
+
+export * from './stock-movement';
+
+export * from './lorry-loading';
