@@ -13,11 +13,13 @@ import {
   fromCents,
   PAYHERE_CHECKOUT_URLS,
   PAYHERE_OUTCOMES_NEEDING_ATTENTION,
+  PAYHERE_PAYABLE_FROM,
   PAYHERE_STATUS,
   PAYHERE_STATUS_MEANINGS,
   payHereAmount,
   payHerePaymentStatus,
   payHereStatusCode,
+  paymentStatusRecordsMoney,
   splitCustomerName,
   toCents,
   type PayHereCheckoutForm,
@@ -42,14 +44,16 @@ const cents = (value: string): number => toCents(Number(value));
 const ORDER_CURRENCY = 'LKR';
 
 /**
- * The payment statuses a gateway notification is allowed to move an order OUT of.
+ * The payment statuses a gateway notification is allowed to move an order OUT of, which is also
+ * the set the checkout form will build a payment from — PAYHERE_PAYABLE_FROM, widened to the
+ * column's own union so it can be tested against a row.
  *
- * A card order starts `pending` and PayHere's message is what moves it. Everything after that
- * belongs to somebody else: `settled` is the bank, `refunded` is the owner. So a late or repeated
- * notification can never walk an order backwards out of one of those, and a second success cannot
- * re-apply itself. Anything not in this set is recorded as `stale` and changes nothing.
+ * One constant for both halves on purpose. When these two disagree, the shape of the bug is always
+ * the same: a status the form refuses to start a payment from, but a notification is still allowed
+ * to act on, or the reverse — a customer who can reach the gateway and whose success we then
+ * cannot record.
  */
-const MOVEABLE_FROM: readonly PaymentStatus[] = ['pending'];
+const PAYABLE_FROM: readonly PaymentStatus[] = PAYHERE_PAYABLE_FROM;
 
 /** What `handleNotification` decided, for the controller and for the record. */
 type Decision = {
@@ -110,7 +114,20 @@ export class PayHereService {
     if (order.paymentMethod !== 'card') {
       throw new BadRequestException('This order is Cash on Delivery, so there is nothing to pay');
     }
-    if (order.paymentStatus !== 'pending') {
+    /*
+     * A cancelled order is not payable. Money taken for something nobody is going to ship has to
+     * be refunded by hand, so the better place to stop it is before the customer is sent to the
+     * gateway at all.
+     */
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('This order has been cancelled, so it cannot be paid');
+    }
+    /*
+     * `failed` is payable: see PAYHERE_PAYABLE_FROM. A customer who pressed Cancel or had a card
+     * declined is the ordinary case for trying again, and refusing them here would mean an order
+     * that can never be paid.
+     */
+    if (!PAYABLE_FROM.includes(order.paymentStatus)) {
       throw new BadRequestException(
         `This order's payment is already ${order.paymentStatus}, so it cannot be paid again`,
       );
@@ -262,19 +279,31 @@ export class PayHereService {
         const moved = await tx
           .update(webOrders)
           .set({ paymentStatus: decision.nextStatus, updatedAt: new Date() })
-          .where(and(eq(webOrders.id, order.id), inArray(webOrders.paymentStatus, MOVEABLE_FROM)))
+          .where(and(eq(webOrders.id, order.id), inArray(webOrders.paymentStatus, PAYABLE_FROM)))
           .returning({ id: webOrders.id });
 
         if (moved.length === 0) {
+          /*
+           * Another notification moved the order between our read and this update. Re-read it
+           * inside the transaction to find out where it landed: if it now records the money, this
+           * is a harmless late duplicate, and if it does not, a success has gone unrecorded and
+           * has to reach the attention list rather than be filed as `stale`.
+           */
+          const [current] = await tx
+            .select({ paymentStatus: webOrders.paymentStatus })
+            .from(webOrders)
+            .where(eq(webOrders.id, order.id))
+            .limit(1);
+          const outcome = this.unapplied(statusCode, current?.paymentStatus ?? order.paymentStatus);
           await tx
             .update(payHereNotifications)
             .set({
-              outcome: 'stale',
-              outcomeDetail: `PayHere reported ${PAYHERE_STATUS_MEANINGS[statusCode] ?? statusCode}, but another notification had already moved order ${order.orderNumber} on`,
+              outcome,
+              outcomeDetail: `PayHere reported ${PAYHERE_STATUS_MEANINGS[statusCode] ?? statusCode}, but another notification had already moved order ${order.orderNumber} on to "${current?.paymentStatus ?? 'unknown'}"`,
               appliedPaymentStatus: null,
             })
             .where(eq(payHereNotifications.id, written.id));
-          return { outcome: 'stale' as const };
+          return { outcome };
         }
       }
 
@@ -344,9 +373,26 @@ export class PayHereService {
       };
     }
 
-    if (!MOVEABLE_FROM.includes(order.paymentStatus)) {
+    /*
+     * Money for an order nobody is going to ship.
+     *
+     * Checked before the status rules below, because the order's PAYMENT status is very likely to
+     * be `pending` here and so would otherwise read as a perfectly ordinary success and be marked
+     * `applied` — which is exactly the silent case: a payment that has to be refunded, recorded as
+     * if nothing were wrong. Only a success is flagged; a cancel or a decline on a cancelled order
+     * is two parties agreeing, and needs nobody.
+     */
+    if (statusCode === PAYHERE_STATUS.success && order.status === 'cancelled') {
       return {
-        outcome: 'stale',
+        outcome: 'order_cancelled',
+        detail: `PayHere took ${notification.payhere_currency} ${notification.payhere_amount} for order ${order.orderNumber}, which is CANCELLED. The payment status is left at "${order.paymentStatus}" — this money needs refunding`,
+        nextStatus: null,
+      };
+    }
+
+    if (!PAYABLE_FROM.includes(order.paymentStatus)) {
+      return {
+        outcome: this.unapplied(statusCode, order.paymentStatus),
         detail: `PayHere reported ${meaning}, but order ${order.orderNumber} is already ${order.paymentStatus}, which only the bank or the owner can change`,
         nextStatus: null,
       };
@@ -360,6 +406,19 @@ export class PayHereService {
     }
 
     return { outcome: 'applied', detail: null, nextStatus };
+  }
+
+  /**
+   * The outcome for a notification we could not apply: `stale` normally, but never for money.
+   *
+   * A success we did not act on is only safe to file away quietly if the order already says the
+   * money arrived. If it does not — above all `refunded` and `refund_pending` — then PayHere has
+   * told us about a payment that our records do not account for, and calling that `stale` is how
+   * it stops being anybody's problem. It is `unapplied_success`, and that is on the attention list.
+   */
+  private unapplied(statusCode: number, paymentStatus: PaymentStatus): PayHereOutcome {
+    if (statusCode !== PAYHERE_STATUS.success) return 'stale';
+    return paymentStatusRecordsMoney(paymentStatus) ? 'stale' : 'unapplied_success';
   }
 
   /** The owner's reconciliation list (A-screen, M6). Defaults to the rows that need a person. */

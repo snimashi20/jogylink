@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { payHereNotifications, products, webOrders } from '@jogylink/db';
 import { PayHereCheckoutFormSchema, PayHereReconciliationResponseSchema } from '@jogylink/shared';
+import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 /**
@@ -463,5 +464,188 @@ describe('a signed notification that still makes no sense', () => {
     const res = await notify(successNotification(order.orderNumber, 'six hundred'));
     expect(res.status).toBe(400);
     expect((await orderRow(order.orderNumber)).paymentStatus).toBe('pending');
+  });
+});
+
+/**
+ * A failed attempt is not a closed one.
+ *
+ * Pressing Cancel on the gateway, or having a card declined, both land on `failed` — and both are
+ * things a customer does once and then gets right. These pin down that such a customer can still
+ * pay, and that if their money arrives anyway it is never lost quietly.
+ */
+describe('a customer who cancels or is declined can still pay', () => {
+  it('cancel, then pay: the second attempt goes through and the order is authorised', async () => {
+    const order = await placeCardOrder();
+
+    // The customer reaches PayHere and presses Cancel.
+    const cancelled = successNotification(order.orderNumber, '680.00', {
+      payment_id: '320027000001',
+      status_code: '-1',
+    });
+    expect((await notify(cancelled)).status).toBe(200);
+    expect((await orderRow(order.orderNumber)).paymentStatus).toBe('failed');
+
+    // They go back to the order and start again: the form must still build.
+    const retry = await t.http.post('/api/payments/payhere/checkout').send({ token: order.token });
+    expect(retry.status).toBe(200);
+    PayHereCheckoutFormSchema.parse(retry.body);
+
+    // This time the card works, and the money is recorded against the order.
+    const paid = successNotification(order.orderNumber, '680.00', { payment_id: '320027000002' });
+    expect((await notify(paid)).status).toBe(200);
+    expect((await orderRow(order.orderNumber)).paymentStatus).toBe('authorised');
+    const record = await lastNotification();
+    expect(record!.outcome).toBe('applied');
+    expect(record!.appliedPaymentStatus).toBe('authorised');
+  });
+
+  it('a declined card does not close the order either', async () => {
+    const order = await placeCardOrder();
+    const declined = successNotification(order.orderNumber, '680.00', {
+      payment_id: '320027000003',
+      status_code: '-2',
+    });
+    expect((await notify(declined)).status).toBe(200);
+    expect((await orderRow(order.orderNumber)).paymentStatus).toBe('failed');
+
+    expect(
+      (await t.http.post('/api/payments/payhere/checkout').send({ token: order.token })).status,
+    ).toBe(200);
+  });
+
+  it('a success that cannot be applied needs a person, and is not filed as stale', async () => {
+    const order = await placeCardOrder();
+    // The owner has already refunded this order, so nothing may move it back.
+    await t.db
+      .update(webOrders)
+      .set({ paymentStatus: 'refunded' })
+      .where(eq(webOrders.orderNumber, order.orderNumber));
+
+    const paid = successNotification(order.orderNumber, '680.00', { payment_id: '320027000004' });
+    expect((await notify(paid)).status).toBe(200);
+
+    // The money is NOT applied — but it is money we were told about and did not take up.
+    expect((await orderRow(order.orderNumber)).paymentStatus).toBe('refunded');
+    const record = await lastNotification();
+    expect(record!.outcome).toBe('unapplied_success');
+    expect(record!.appliedPaymentStatus).toBeNull();
+
+    // So it reaches the owner's attention list, which is the whole point.
+    const res = await t.http.get('/api/payments/payhere/reconciliation').set(bearer(owner));
+    const body = PayHereReconciliationResponseSchema.parse(res.body);
+    expect(body.items.find((i) => i.orderNumber === order.orderNumber)?.outcome).toBe(
+      'unapplied_success',
+    );
+  });
+
+  it('a late failure on an authorised order is still just stale', async () => {
+    const order = await placeCardOrder();
+    await notify(successNotification(order.orderNumber, '680.00', { payment_id: '320027000005' }));
+    const late = successNotification(order.orderNumber, '680.00', {
+      payment_id: '320027000006',
+      status_code: '-2',
+    });
+    expect((await notify(late)).status).toBe(200);
+    // No money in this message, so nobody needs to look at it.
+    expect((await lastNotification())!.outcome).toBe('stale');
+  });
+});
+
+describe('a payment for an order nobody is going to ship', () => {
+  it('flags money taken for a cancelled order instead of marking it paid', async () => {
+    const order = await placeCardOrder();
+    await t.db
+      .update(webOrders)
+      .set({ status: 'cancelled', statusReason: 'Customer changed their mind' })
+      .where(eq(webOrders.orderNumber, order.orderNumber));
+
+    const paid = successNotification(order.orderNumber, '680.00', { payment_id: '320027000007' });
+    expect((await notify(paid)).status).toBe(200);
+
+    const row = await orderRow(order.orderNumber);
+    expect(row.status).toBe('cancelled');
+    // Not authorised: an order that will not ship must not read as paid for.
+    expect(row.paymentStatus).toBe('pending');
+
+    const record = await lastNotification();
+    expect(record!.outcome).toBe('order_cancelled');
+    expect(record!.appliedPaymentStatus).toBeNull();
+    expect(record!.outcomeDetail).toMatch(/needs refunding/i);
+
+    const res = await t.http.get('/api/payments/payhere/reconciliation').set(bearer(owner));
+    const body = PayHereReconciliationResponseSchema.parse(res.body);
+    expect(body.items.find((i) => i.orderNumber === order.orderNumber)?.outcome).toBe(
+      'order_cancelled',
+    );
+  });
+
+  it('will not build a checkout form for a cancelled order', async () => {
+    const order = await placeCardOrder();
+    await t.db
+      .update(webOrders)
+      .set({ status: 'cancelled', statusReason: 'Customer changed their mind' })
+      .where(eq(webOrders.orderNumber, order.orderNumber));
+
+    const res = await t.http.post('/api/payments/payhere/checkout').send({ token: order.token });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/cancelled/i);
+  });
+
+  it('does not flag a cancelled payment on a cancelled order: nothing happened', async () => {
+    const order = await placeCardOrder();
+    await t.db
+      .update(webOrders)
+      .set({ status: 'cancelled', statusReason: 'Customer changed their mind' })
+      .where(eq(webOrders.orderNumber, order.orderNumber));
+
+    const gaveUp = successNotification(order.orderNumber, '680.00', {
+      payment_id: '320027000008',
+      status_code: '-1',
+    });
+    expect((await notify(gaveUp)).status).toBe(200);
+    // No money moved, so this is not on anybody's list.
+    expect((await lastNotification())!.outcome).toBe('applied');
+    expect((await orderRow(order.orderNumber)).paymentStatus).toBe('failed');
+  });
+});
+
+/**
+ * The checkout route is public and reached with a tracking token, so it gets the same budget as
+ * M8's order-tracking route. `notify` is deliberately not limited — see the controller.
+ *
+ * One limiter instance serves both modules, so this spends the same `track` budget as M8's
+ * tracking route — which is the intent, not an accident.
+ */
+describe('rate limits on the public checkout route', () => {
+  const limiter = () => t.moduleRef.get(PublicRateLimiter);
+  beforeEach(() => limiter().clear());
+  afterAll(() => limiter().clear());
+
+  it('answers 429 with Retry-After and no-store once a caller asks too many times', async () => {
+    const order = await placeCardOrder();
+    const start = () => t.http.post('/api/payments/payhere/checkout').send({ token: order.token });
+
+    for (let i = 0; i < PUBLIC_LIMITS.track.limit; i++) {
+      expect((await start()).status).toBe(200);
+    }
+    const res = await start();
+    expect(res.status).toBe(429);
+    expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+    expect(res.headers['retry-after']).toBe(String(res.body.retryAfterSeconds));
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('does not rate limit the gateway callback, which would throw away a real payment', async () => {
+    const order = await placeCardOrder();
+    limiter().clear();
+    for (let i = 0; i < PUBLIC_LIMITS.track.limit + 5; i++) {
+      // Same event every time, so the ledger is untouched after the first — what is being
+      // checked is only that PayHere is never answered 429.
+      const res = await notify(
+        successNotification(order.orderNumber, '680.00', { payment_id: '320027999999' }),
+      );
+      expect(res.status).toBe(200);
+    }
   });
 });

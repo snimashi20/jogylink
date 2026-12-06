@@ -10,6 +10,8 @@ import { WebOrdersService } from './web-orders.service';
   imports: [SettingsModule, ProductsModule],
   controllers: [WebOrdersController, ShopCatalogueController],
   providers: [WebOrdersService, PublicRateLimiter, PublicRateLimitGuard],
-  exports: [WebOrdersService],
+  // The limiter is exported so other modules' public routes can be counted on the same windows
+  // rather than each standing up its own counters: M6's PayHere checkout uses the `track` budget.
+  exports: [WebOrdersService, PublicRateLimiter, PublicRateLimitGuard],
 })
 export class WebOrdersModule {}

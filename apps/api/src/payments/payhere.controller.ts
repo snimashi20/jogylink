@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, UseGuards } from '@nestjs/common';
 import {
   PayHereCheckoutRequestSchema,
   PayHereNotificationSchema,
@@ -11,6 +11,7 @@ import {
 } from '@jogylink/shared';
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PublicRateLimitGuard, RateLimit } from '../web-orders/public-rate-limiter';
 import { PayHereService } from './payhere.service';
 
 /**
@@ -32,7 +33,20 @@ import { PayHereService } from './payhere.service';
 export class PayHereController {
   constructor(@Inject(PayHereService) private readonly payhere: PayHereService) {}
 
+  /**
+   * Rate limited on the `track` window, the same one M8's order-tracking route uses.
+   *
+   * Both are public, both are reached with a tracking token, and both are a cheap read an attacker
+   * could use to guess tokens — so they share one budget on purpose, rather than this route
+   * getting a second allowance of its own. The limit is per caller IP, and the shop reaches the API
+   * from the web server, so this stops a script and not a customer.
+   *
+   * `notify` below is deliberately NOT limited: PayHere's servers call it, it is the only report
+   * that money moved, and a 429 there would throw away a real payment notification.
+   */
   @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('track')
   @Post('checkout')
   @HttpCode(200)
   checkout(

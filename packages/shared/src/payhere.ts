@@ -194,6 +194,47 @@ export function payHerePaymentStatus(statusCode: number): PaymentStatus | null {
 }
 
 /**
+ * The payment statuses a card order may still be paid from.
+ *
+ * `pending` is a fresh order. **`failed` is here because a failed attempt is not a closed one:**
+ * `-1` (the customer pressed Cancel) and `-2` (the card was declined) both land on `failed`, and
+ * both are things a customer routinely does once and then gets right on the second try. If this
+ * were `pending` alone, that customer could never pay at all — the checkout form would refuse to
+ * build, and a success that arrived anyway could not be applied.
+ *
+ * Everything after is somebody else's: `authorised` is already paid, `settled` is the bank's, and
+ * `refunded` / `refund_pending` are the owner's. A gateway message can never walk an order out of
+ * one of those.
+ *
+ * Shared so the two halves cannot drift: the checkout form offers payment from exactly the
+ * statuses a notification is allowed to move an order out of.
+ */
+export const PAYHERE_PAYABLE_FROM = [
+  'pending',
+  'failed',
+] as const satisfies readonly PaymentStatus[];
+
+/**
+ * The payment statuses that already say the customer's money reached us.
+ *
+ * Used to tell a harmless late message from a real problem. A success notification that cannot be
+ * applied is **only** harmless if the order already records the money: if it says `authorised` or
+ * `settled`, PayHere is repeating itself and nothing is lost. If it says anything else — most of
+ * all `refunded` or `refund_pending` — then money has arrived that our records do not account for,
+ * and that has to reach a person rather than settle quietly into the log as "stale".
+ */
+export const PAYMENT_STATUSES_MONEY_RECEIVED = [
+  'authorised',
+  'settled',
+  'collected',
+  'remitted',
+] as const satisfies readonly PaymentStatus[];
+
+export function paymentStatusRecordsMoney(status: PaymentStatus): boolean {
+  return (PAYMENT_STATUSES_MONEY_RECEIVED as readonly PaymentStatus[]).includes(status);
+}
+
+/**
  * PayHere requires both names and we store one.
  *
  * The last word is taken as the surname, which is right for "Nimal Perera" and for the
@@ -219,6 +260,10 @@ export function splitCustomerName(fullName: string): { firstName: string; lastNa
  * `no_payment_status` is a chargeback, which we currently cannot represent; `stale` is a late
  * message about a payment that has already moved on, which is normal and needs nothing; and
  * `duplicate` is PayHere repeating itself, which is also normal.
+ *
+ * Two of them record money we were told about and did not take up, which is the worst thing this
+ * table can hold: `unapplied_success` is a success we could not apply to the order, and
+ * `order_cancelled` is a payment for an order nobody is going to ship. Both need a person.
  */
 export const PAYHERE_OUTCOMES = [
   'applied',
@@ -227,15 +272,26 @@ export const PAYHERE_OUTCOMES = [
   'unmatched_order',
   'amount_mismatch',
   'no_payment_status',
+  'unapplied_success',
+  'order_cancelled',
 ] as const;
 export const PayHereOutcomeSchema = z.enum(PAYHERE_OUTCOMES);
 export type PayHereOutcome = z.infer<typeof PayHereOutcomeSchema>;
 
-/** The outcomes a person needs to look at. The reconciliation screen defaults to these. */
+/**
+ * The outcomes a person needs to look at. The reconciliation screen defaults to these.
+ *
+ * `stale` is deliberately NOT here — a late message about a payment that has already moved on is
+ * routine. But a *success* that could not be applied is not routine, and it used to be recorded as
+ * `stale` and so never shown to anybody: money taken, order untouched, nothing on the list. That
+ * case is `unapplied_success` now, and it is on this list.
+ */
 export const PAYHERE_OUTCOMES_NEEDING_ATTENTION = [
   'unmatched_order',
   'amount_mismatch',
   'no_payment_status',
+  'unapplied_success',
+  'order_cancelled',
 ] as const satisfies readonly PayHereOutcome[];
 
 /** One verified notification, as the owner's reconciliation view shows it. */
