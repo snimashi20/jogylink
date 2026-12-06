@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
+import { BatchesModule } from './batches/batches.module';
 import { ConfigModule } from './config/config.module';
 import { CreditModule } from './credit/credit.module';
 import { DbModule } from './db/db.module';
@@ -11,6 +12,7 @@ import { RoutesModule } from './routes/routes.module';
 import { SalesModule } from './sales/sales.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
+import { SuppliersModule } from './suppliers/suppliers.module';
 import { UsersModule } from './users/users.module';
 import { WebOrdersModule } from './web-orders/web-orders.module';
 
@@ -21,6 +23,8 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     AuthModule,
     SettingsModule,
     ProductsModule,
+    SuppliersModule,
+    BatchesModule,
     UsersModule,
     ShopsModule,
     RoutesModule,
