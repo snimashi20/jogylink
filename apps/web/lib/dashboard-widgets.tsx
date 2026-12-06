@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
+import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
+import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
  * THE DASHBOARD (A1) AND REPORTS (A12) SHARE THIS PATTERN. To add your widget:
@@ -42,8 +44,28 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
   comingSoon('below-reorder', 'Below reorder level', 'M3'),
   comingSoon('stock-value', 'Stock value on hand', 'M2'),
   comingSoon('stock-split', 'Stock: store and van', 'M4'),
-  comingSoon('outstanding-credit', 'Outstanding credit', 'M6'),
-  comingSoon('overdue-accounts', 'Overdue accounts', 'M6'),
-  comingSoon('returns-awaiting-claim', 'Returns awaiting claim', 'M7'),
-  comingSoon('quarantine-value', 'Value in quarantine', 'M7'),
+  {
+    id: 'outstanding-credit',
+    title: 'Outstanding credit',
+    owner: 'M6',
+    render: () => <OutstandingCreditWidget />,
+  },
+  {
+    id: 'overdue-accounts',
+    title: 'Overdue accounts',
+    owner: 'M6',
+    render: () => <OverdueAccountsWidget />,
+  },
+  {
+    id: 'returns-awaiting-claim',
+    title: 'Returns awaiting claim',
+    owner: 'M7',
+    render: () => <ReturnsAwaitingClaimWidget />,
+  },
+  {
+    id: 'quarantine-value',
+    title: 'Value in quarantine',
+    owner: 'M7',
+    render: () => <QuarantineValueWidget />,
+  },
 ];

@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   WebOrderCourierUpdateSchema,
@@ -28,6 +29,7 @@ import {
 } from '@jogylink/shared';
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PublicRateLimitGuard, RateLimit } from './public-rate-limiter';
 import { WebOrdersService } from './web-orders.service';
 
 /**
@@ -44,6 +46,8 @@ export class WebOrdersController {
   constructor(@Inject(WebOrdersService) private readonly orders: WebOrdersService) {}
 
   @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('checkout')
   @Post()
   @HttpCode(201)
   create(
@@ -54,6 +58,8 @@ export class WebOrdersController {
 
   // Declared before ':id' so "track" is never read as an order id.
   @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('track')
   @Get('track')
   track(
     @Query(new ZodValidationPipe(WebOrderTrackQuerySchema)) query: WebOrderTrackQuery,
