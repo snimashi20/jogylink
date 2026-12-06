@@ -1,14 +1,14 @@
 # M4 integration test plan
 
 **Owner:** M4
-**Purpose:** Verify that shop, route, stock, van-loading and reconciliation workflows work together and preserve an accurate stock record.
+**Purpose:** Verify that shop, route, stock, lorry-loading and reconciliation workflows work together and preserve an accurate stock record.
 **Status:** In progress. M4-01 through M4-04 passed in the API integration suite on 2026-12-02. Stock, loading, reconciliation and reporting scenarios remain pending until their features and dependencies exist.
 
 ## Scope and boundaries
 
 This plan covers M4-owned behavior and the points where it connects to other modules. It does not assign M4 responsibility for POS persistence or offline sync; POS workflows use the repository interface supplied by M6. Sales events and purchase history come from the modules that own those records.
 
-Stock must use the five locations defined in [architecture.md](architecture.md#five-stock-locations): `STORE`, `VAN`, `VAN-QUARANTINE`, `QUARANTINE`, and `DISPOSED`. The last three are not sellable. Returned stock must not become sellable merely because it was moved between locations.
+Stock must use the five locations defined in [architecture.md](architecture.md#five-stock-locations): `STORE`, `LORRY`, `LORRY-QUARANTINE`, `QUARANTINE`, and `DISPOSED`. The last three are not sellable. Returned stock must not become sellable merely because it was moved between locations.
 
 ## Test environment and data
 
@@ -26,13 +26,13 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 | M4-02 | Validate shop data and permissions | Try blank/duplicate codes, invalid credit limits, unauthenticated writes, and worker writes. | Invalid input is rejected; duplicate code conflicts; unauthenticated requests return 401; worker cannot perform owner-only writes. | Pass on 2026-12-02; covered by shop e2e tests. |
 | M4-03 | Assign shops to a route in visit order | Create route and shops; assign shop IDs in a chosen order; fetch route detail. | Route detail returns exactly those shops in the requested order, with matching route IDs and visit-order values. | Pass on 2026-12-02; covered by route e2e tests. |
 | M4-04 | Reject invalid route assignment atomically | Submit duplicate, missing, inactive shop IDs and assign to an inactive/missing route. | Request is rejected and pre-existing assignments remain unchanged; no partial reassignment is committed. | Pass on 2026-12-02; covered by route e2e tests. |
-| M4-05 | Move stock between sellable locations | Receive/seed quantity in `STORE`, transfer part to `VAN`, then transfer part back. | Each accepted movement decreases the source and increases the destination by the same quantity; total on-hand is conserved; negative balances are impossible. | Blocked until M4 stock schema/service/API exists. |
-| M4-06 | Quarantine and disposal are excluded from sale/loading | Put returned goods in `VAN-QUARANTINE`, move to `QUARANTINE`, then record disposal to `DISPOSED`; query sellable stock and loading candidates at each point. | Quarantined/disposed quantities remain recorded but never appear as sellable or loadable. No movement silently restores them to `STORE` or `VAN`. | Blocked until stock workflow exists; coordinate return handoff with M7. |
+| M4-05 | Move stock between sellable locations | Receive/seed quantity in `STORE`, transfer part to `LORRY`, then transfer part back. | Each accepted movement decreases the source and increases the destination by the same quantity; total on-hand is conserved; negative balances are impossible. | Blocked until M4 stock schema/service/API exists. |
+| M4-06 | Quarantine and disposal are excluded from sale/loading | Put returned goods in `LORRY-QUARANTINE`, move to `QUARANTINE`, then record disposal to `DISPOSED`; query sellable stock and loading candidates at each point. | Quarantined/disposed quantities remain recorded but never appear as sellable or loadable. No movement silently restores them to `STORE` or `LORRY`. | Blocked until stock workflow exists; coordinate return handoff with M7. |
 | M4-07 | Reject invalid stock movements | Attempt zero/negative quantities, insufficient source quantity, invalid location, and movement of quarantined stock into sellable inventory without an explicit approved release flow. | Invalid requests fail without changing any balances or movement history. | Blocked until movement contract exists. |
-| M4-08 | Prepare and load a van from a route suggestion | Request loading suggestion for a route using agreed historical demand and available stock; accept a subset/adjusted quantities and confirm loading. | Suggestion is traceable to its inputs; confirmed quantities move from `STORE` to `VAN`; unavailable or non-sellable stock cannot be loaded. | Loading engine depends on purchase/sales history; load action also depends on stock movement. |
-| M4-09 | Complete route and reconcile remaining van stock | Start with known van quantities; record sales/returns through owning interfaces; count remaining items and submit end-of-route reconciliation. | Expected remaining quantity is calculated from loaded quantities and recorded movements; physical count and variance are stored; discrepancies are visible and do not get silently overwritten. | POS storage via M6; sale events via M5; returns via M7; reconciliation feature pending. |
+| M4-08 | Prepare and load a lorry from a route suggestion | Request loading suggestion for a route using agreed historical demand and available stock; accept a subset/adjusted quantities and confirm loading. | Suggestion is traceable to its inputs; confirmed quantities move from `STORE` to `LORRY`; unavailable or non-sellable stock cannot be loaded. | Loading engine depends on purchase/sales history; load action also depends on stock movement. |
+| M4-09 | Complete route and reconcile remaining lorry stock | Start with known lorry quantities; record sales/returns through owning interfaces; count remaining items and submit end-of-route reconciliation. | Expected remaining quantity is calculated from loaded quantities and recorded movements; physical count and variance are stored; discrepancies are visible and do not get silently overwritten. | POS storage via M6; sale events via M5; returns via M7; reconciliation feature pending. |
 | M4-10 | Offline route workflow | Load/cache assigned route and shops, disconnect network, view shops and capture the M4 route workflow through M6's local repository interface; reconnect and sync. | Worker can use cached route data offline; M4 does not access the local database directly; server state converges after sync without duplicate movements. | Depends on M6 repository and sync implementation. |
-| M4-11 | Dashboard stock split | Query dashboard totals with known quantities in `STORE` and `VAN`, plus quarantine/disposed quantities. | Widget reports store vs van sellable stock separately; excluded locations are not counted as sellable stock; totals reconcile to the stock ledger. | Blocked until stock data and M1 dashboard frame integration. |
+| M4-11 | Dashboard stock split | Query dashboard totals with known quantities in `STORE` and `LORRY`, plus quarantine/disposed quantities. | Widget reports store vs lorry sellable stock separately; excluded locations are not counted as sellable stock; totals reconcile to the stock ledger. | Blocked until stock data and M1 dashboard frame integration. |
 | M4-12 | Route performance report | Use a completed route with planned shops, recorded visits, sale quantities and reconciliation results. | Report distinguishes planned and visited shops, summarizes sales/quantities using M5-owned records, and exposes stock variance; empty routes return zero/empty results safely. | Depends on route execution/visit data and M5 sales contract. |
 
 ## Execution order
@@ -55,7 +55,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 - Every in-scope scenario has a recorded pass/fail or an explicit dependency/blocker with an owner.
 - Stock balance conservation and non-sellable location rules pass, including rejected movement cases.
 - Route assignment and shop data preserve ordering, credit limits, and access rules.
-- Van reconciliation retains discrepancies as auditable data.
+- Lorry reconciliation retains discrepancies as auditable data.
 - Offline POS interactions stay behind M6's repository boundary and do not lose or duplicate synced events.
 - Dashboard and report totals match the underlying M4/M5 records for the prepared fixtures.
 
@@ -63,7 +63,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 
 - Stock movement fields and whether stock is tracked by product, batch, location, and unit.
 - Whether stock movements are append-only ledger entries, balance updates, or both; how corrections are audited.
-- The source and time window for purchase-history-based van suggestions, and whether a worker may edit suggested quantities.
+- The source and time window for purchase-history-based lorry suggestions, and whether a worker may edit suggested quantities.
 - Which module records route execution, shop visits, sales, and returns for reconciliation/reporting.
 - M6 repository methods for loading stock, route shops, recording counts, and syncing M4 events; M4 must not assume direct SQLite access.
 - How discrepancies are reviewed and resolved by the owner after a route.
