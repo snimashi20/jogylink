@@ -4,6 +4,9 @@ export * from './pricing';
 export * from './user';
 export * from './product';
 export * from './setting';
+// M2 — suppliers and goods-received batches
+export * from './supplier';
+export * from './batch';
 export * from './shop';
 export * from './route';
 export * from './sale';
