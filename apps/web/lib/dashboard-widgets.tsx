@@ -3,6 +3,7 @@ import { WidgetCard } from '../components/widget-card';
 import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
+import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
  * THE DASHBOARD (A1) AND REPORTS (A12) SHARE THIS PATTERN. To add your widget:
@@ -55,6 +56,16 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     owner: 'M6',
     render: () => <OverdueAccountsWidget />,
   },
-  comingSoon('returns-awaiting-claim', 'Returns awaiting claim', 'M7'),
-  comingSoon('quarantine-value', 'Value in quarantine', 'M7'),
+  {
+    id: 'returns-awaiting-claim',
+    title: 'Returns awaiting claim',
+    owner: 'M7',
+    render: () => <ReturnsAwaitingClaimWidget />,
+  },
+  {
+    id: 'quarantine-value',
+    title: 'Value in quarantine',
+    owner: 'M7',
+    render: () => <QuarantineValueWidget />,
+  },
 ];
