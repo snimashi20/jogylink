@@ -4,6 +4,7 @@ import { ConfigModule } from './config/config.module';
 import { CreditModule } from './credit/credit.module';
 import { DbModule } from './db/db.module';
 import { ExpiryModule } from './expiry/expiry.module';
+import { ReorderingModule } from './reordering/reordering.module';
 import { HealthController } from './health.controller';
 import { ProductsModule } from './products/products.module';
 import { ReturnsModule } from './returns/returns.module';
@@ -28,6 +29,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     CreditModule,
     WebOrdersModule,
     ExpiryModule,
+    ReorderingModule,
     ReturnsModule,
   ],
   controllers: [HealthController],
