@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { z } from 'zod';
 import { WebProductSchema } from '@jogylink/shared';
 import { publicGet } from '../../../lib/public-api';
+import { withPhotos } from '../../../lib/shop-images';
 import { sellableOnline } from '../../../lib/shop-products';
 import { CatalogueGrid } from './catalogue-grid';
 
@@ -21,7 +22,7 @@ export default async function CataloguePage() {
   const result = await publicGet('/shop/products', z.array(WebProductSchema).parse, {
     revalidateSeconds: 60,
   }).then(sellableOnline);
-  const products = result.kind === 'ok' ? result.data : [];
+  const products = result.kind === 'ok' ? withPhotos(result.data) : [];
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">

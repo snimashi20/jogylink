@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ShoppingCart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CART_EVENT, countItems, readCart } from '../../lib/cart';
 
 export function ShopHeader() {
+  const pathname = usePathname();
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -21,12 +23,23 @@ export function ShopHeader() {
 
   return (
     <header className="bg-brand">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
         <Link href="/catalogue" className="text-h2 font-bold tracking-tight text-white uppercase">
           Jogy Products
         </Link>
-        <nav aria-label="Shop" className="flex items-center gap-6">
-          <Link href="/catalogue" className="text-body font-semibold text-white hover:underline">
+        <nav aria-label="Shop" className="flex items-center gap-4 sm:gap-6">
+          <Link
+            href="/shop"
+            aria-current={pathname === '/shop' ? 'page' : undefined}
+            className="text-body font-semibold text-white hover:underline"
+          >
+            Home
+          </Link>
+          <Link
+            href="/catalogue"
+            aria-current={pathname === '/catalogue' ? 'page' : undefined}
+            className="text-body font-semibold text-white hover:underline"
+          >
             Products
           </Link>
           <Link
