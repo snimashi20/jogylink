@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const LINKS = [
-  { href: '/', label: 'Home' },
+  { href: '/', label: 'Dashboard' },
   { href: '/products', label: 'Products' },
+  { href: '/reports', label: 'Reports' },
   { href: '/users', label: 'Users' },
+  { href: '/settings', label: 'Settings' },
 ] as const;
 
 export function AdminNav() {

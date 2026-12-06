@@ -6,10 +6,16 @@ export * from './setting';
 // M4
 export * from './route';
 export * from './shop';
+// M6
+export * from './credit-entry';
+// M8
+export * from './web-order';
+// M3
+export * from './product-stock-policy';
+export * from './reordering';
 // M2: supplier, batch
-// M3: purchase_order
-// M4: stock, shop, route
+// M4: stock
 // M5: sale, sale_line
-// M6: credit_entry
+export * from './sale';
 // M7: return
-// M8: web_order
+export * from './return';

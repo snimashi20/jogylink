@@ -1,0 +1,42 @@
+import type { Metadata } from 'next';
+import { TrackingTokenSchema, WebOrderTrackResponseSchema } from '@jogylink/shared';
+import { publicGet } from '../../../lib/public-api';
+import { TrackedOrder } from './tracked-order';
+
+// The link is private to the customer: keep it out of search engines.
+export const metadata: Metadata = {
+  title: 'Track your order · Jogy Products',
+  robots: { index: false, follow: false },
+};
+
+type Props = { params: Promise<{ token: string }> };
+
+/** W7 — Track My Order, opened from the link in the order SMS. No login, no customer details. */
+export default async function TrackPage({ params }: Props) {
+  const { token } = await params;
+  const valid = TrackingTokenSchema.safeParse(token);
+  const result = valid.success
+    ? await publicGet(
+        `/web-orders/track?token=${encodeURIComponent(valid.data)}`,
+        WebOrderTrackResponseSchema.parse,
+      )
+    : ({ kind: 'not-found' } as const);
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 py-8">
+      <h1 className="text-h1 font-bold text-charcoal">Track your order</h1>
+
+      {result.kind === 'not-found' ? (
+        <section className="mt-6 rounded-card border border-sand bg-white p-6">
+          <h2 className="text-h3 font-semibold text-charcoal">We could not find this order</h2>
+          <p className="mt-2 text-body text-stone">
+            Check that you opened the full link from your order SMS. If it still does not work, call
+            or WhatsApp us with your order number.
+          </p>
+        </section>
+      ) : (
+        <TrackedOrder order={result.data} />
+      )}
+    </main>
+  );
+}
