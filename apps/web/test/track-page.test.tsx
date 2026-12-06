@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import TrackPage from '../app/track/[token]/page';
+import TrackPage from '../app/(shop)/track/[token]/page';
 
 const TOKEN = 'a'.repeat(43);
 
@@ -70,10 +70,10 @@ describe('W7 Track My Order page', () => {
 
 describe('W7 error screen', () => {
   it('shows a calm message and a retry button', async () => {
-    const { default: TrackError } = await import('../app/track/error');
+    const { default: TrackError } = await import('../app/(shop)/error');
     const reset = vi.fn();
     render(<TrackError error={new Error('boom')} reset={reset} />);
-    expect(screen.getByText('We could not load your order just now')).toBeInTheDocument();
+    expect(screen.getByText('We could not load this page just now')).toBeInTheDocument();
     screen.getByRole('button', { name: 'Try again' }).click();
     expect(reset).toHaveBeenCalled();
   });

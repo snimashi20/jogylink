@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { TrackingTokenSchema, WebOrderTrackResponseSchema } from '@jogylink/shared';
-import { publicGet } from '../../../lib/public-api';
+import { publicGet } from '../../../../lib/public-api';
 import { TrackedOrder } from './tracked-order';
 
 // The link is private to the customer: keep it out of search engines.
@@ -9,11 +9,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type Props = { params: Promise<{ token: string }> };
+type Props = {
+  params: Promise<{ token: string }>;
+  searchParams?: Promise<{ placed?: string }>;
+};
 
 /** W7 — Track My Order, opened from the link in the order SMS. No login, no customer details. */
-export default async function TrackPage({ params }: Props) {
+export default async function TrackPage({ params, searchParams }: Props) {
   const { token } = await params;
+  const justPlaced = (await searchParams)?.placed === '1';
   const valid = TrackingTokenSchema.safeParse(token);
   const result = valid.success
     ? await publicGet(
@@ -35,7 +39,18 @@ export default async function TrackPage({ params }: Props) {
           </p>
         </section>
       ) : (
-        <TrackedOrder order={result.data} />
+        <>
+          {justPlaced && result.data.status === 'new' && (
+            <p
+              role="status"
+              className="mt-6 rounded-card border border-safe bg-safe/10 p-4 text-body text-charcoal"
+            >
+              <strong>Thank you, your order is placed.</strong> Bookmark this page or keep its link
+              to follow your order.
+            </p>
+          )}
+          <TrackedOrder order={result.data} />
+        </>
       )}
     </main>
   );

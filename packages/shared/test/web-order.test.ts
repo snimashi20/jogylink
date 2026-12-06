@@ -181,3 +181,26 @@ describe('WebOrderTrackQuerySchema (Track My Order)', () => {
     expect(WebOrderTrackQuerySchema.safeParse({ token: 'short' }).success).toBe(false);
   });
 });
+
+describe('checkout messages say how to fix the field (C9)', () => {
+  it('never shows raw schema wording for an empty form', () => {
+    const r = WebOrderCreateSchema.safeParse({
+      customerName: '',
+      phone: '0771234567',
+      email: 'not-an-email',
+      addressLine: '',
+      city: '',
+      paymentMethod: 'cod',
+      items: [{ productId: '11111111-1111-4111-8111-111111111111', quantity: 1 }],
+    });
+    expect(r.success).toBe(false);
+    const byField = Object.fromEntries(
+      (r.error?.issues ?? []).map((i) => [String(i.path[0]), i.message]),
+    );
+    expect(byField.customerName).toMatch(/^Enter your name/);
+    expect(byField.addressLine).toMatch(/^Enter your delivery address/);
+    expect(byField.city).toMatch(/^Enter your city/);
+    expect(byField.email).toMatch(/name@example.com/);
+    for (const m of Object.values(byField)) expect(m).not.toMatch(/Too small|Invalid/);
+  });
+});

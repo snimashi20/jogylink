@@ -3,9 +3,9 @@
 import { ExternalLink } from 'lucide-react';
 import type { WebOrderTrackResponse } from '@jogylink/shared';
 import { OrderTracker } from '@jogylink/ui';
-import { BUSINESS_TIMEZONE } from '../../../lib/date-range';
-import { formatRs } from '../../../lib/format';
-import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../lib/order-tracking';
+import { BUSINESS_TIMEZONE } from '../../../../lib/date-range';
+import { formatRs } from '../../../../lib/format';
+import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../../lib/order-tracking';
 
 /**
  * The order card on W7. A client component only because the shared UI package is client-side;
