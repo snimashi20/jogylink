@@ -6,6 +6,9 @@ import {
   LayoutDashboard,
   Package,
   RotateCcw,
+  Boxes,
+  BellRing,
+  ClipboardList,
   ShoppingBag,
   Store,
   Route as RouteIcon,
@@ -36,6 +39,9 @@ const NAV_ITEMS: NavItem[] = [
 
   { label: 'Products', icon: Package, href: '/products', section: 'Inventory' },
   { label: 'Returns', icon: RotateCcw, href: '/returns' },
+  { label: 'Stock', icon: Boxes, href: '/inventory' },
+  { label: 'Expiry alerts', icon: BellRing, href: '/alerts/expiry' },
+  { label: 'Purchase orders', icon: ClipboardList, href: '/purchase-orders' },
 
   { label: 'Shops', icon: Store, href: '/shops', section: 'Field' },
   { label: 'Routes', icon: RouteIcon, href: '/routes' },
