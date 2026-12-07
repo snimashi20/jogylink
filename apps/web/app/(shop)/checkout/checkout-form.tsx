@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { WEB_DELIVERY_CHARGE, type WebProduct } from '@jogylink/shared';
+import { WEB_DELIVERY_CHARGE, type PaymentMethod, type WebProduct } from '@jogylink/shared';
 import { Button, FormField } from '@jogylink/ui';
 import { readCart, subtotalCents, writeCart, type CartItem } from '../../../lib/cart';
 import { formatRs } from '../../../lib/format';
+import { rememberOrderToken } from '../../../lib/order-token';
 import { placeOrder, type PlaceOrderResult } from './actions';
 
 /** The fields this form renders, so an error elsewhere is not lost (see submit). */
@@ -18,6 +19,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   useEffect(() => setItems(readCart().filter((i) => byId.has(i.productId))), [byId]);
@@ -43,6 +45,17 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
     const value = (k: string) => String(data.get(k) ?? '').trim();
     const optional = (k: string) => value(k) || null;
 
+    /*
+     * PayHere sends the card receipt by email and the API refuses a card order without one, so
+     * this is caught here rather than after the order exists — an order that can never be paid
+     * is worse than a form error.
+     */
+    if (paymentMethod === 'card' && optional('email') === null) {
+      setErrors({ email: 'Enter your email address. The card receipt is sent to it.' });
+      setMessage('Please check the highlighted fields.');
+      return;
+    }
+
     setSubmitting(true);
     setMessage('');
     let result: PlaceOrderResult;
@@ -54,7 +67,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         addressLine: value('addressLine'),
         city: value('city'),
         note: optional('note'),
-        paymentMethod: 'cod',
+        paymentMethod,
         items,
       });
     } catch {
@@ -70,6 +83,13 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
     if (result.ok) {
       writeCart([]);
+      if (paymentMethod === 'card') {
+        // Kept for this browser tab only, so the page PayHere returns to can show this order
+        // without the token sitting in an address bar or a history entry.
+        rememberOrderToken(result.trackingToken);
+        router.push(`/checkout/pay/${result.trackingToken}`);
+        return;
+      }
       router.push(`/track/${result.trackingToken}?placed=1`);
       return;
     }
@@ -114,7 +134,9 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
           <span className="tabular-nums">{formatRs(WEB_DELIVERY_CHARGE)}</span>
         </p>
         <p className="mt-2 flex justify-between border-t border-sand pt-2 text-body font-semibold">
-          <span>Total to pay on delivery</span>
+          <span>
+            {paymentMethod === 'card' ? 'Total to pay by card' : 'Total to pay on delivery'}
+          </span>
           <span className="tabular-nums">{formatRs(subtotal + WEB_DELIVERY_CHARGE)}</span>
         </p>
       </section>
@@ -170,10 +192,31 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         <h2 id="payment-heading" className="text-h3 font-semibold text-charcoal">
           Payment
         </h2>
-        <p className="mt-1 text-body text-charcoal">
-          <strong>Cash on delivery.</strong> Pay the courier when your parcel arrives.
-        </p>
-        <p className="mt-1 text-caption text-stone">Card payment is coming soon.</p>
+        <fieldset className="mt-2">
+          <legend className="sr-only">How would you like to pay?</legend>
+          <div className="flex flex-col gap-2">
+            <PaymentChoice
+              id="pay-cod"
+              checked={paymentMethod === 'cod'}
+              onChange={() => setPaymentMethod('cod')}
+              title="Cash on delivery"
+              detail="Pay the courier when your parcel arrives."
+            />
+            <PaymentChoice
+              id="pay-card"
+              checked={paymentMethod === 'card'}
+              onChange={() => setPaymentMethod('card')}
+              title="Card payment"
+              detail="Visa or Mastercard, through PayHere. You pay on PayHere's own secure page — we never see your card number."
+            />
+          </div>
+        </fieldset>
+        {paymentMethod === 'card' ? (
+          <p className="mt-3 text-caption text-stone">
+            We place your order first, then send you to PayHere. If the payment does not go through
+            you can try again from your order page — the order is not lost.
+          </p>
+        ) : null}
       </section>
 
       {message && (
@@ -192,12 +235,49 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         loading={submitting}
         loadingLabel="Placing your order…"
       >
-        Place order
+        {paymentMethod === 'card' ? 'Place order and pay by card' : 'Place order'}
       </Button>
       <p className="text-caption text-stone">
         By placing the order you agree that we use your details only to deliver it and to send you
         order updates.
       </p>
     </form>
+  );
+}
+
+/** One payment option. The whole row is the label, so it is easy to tap on a phone. */
+function PaymentChoice({
+  id,
+  checked,
+  onChange,
+  title,
+  detail,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className={`flex cursor-pointer gap-3 rounded-control border p-3 ${
+        checked ? 'border-brand bg-cream' : 'border-sand bg-white'
+      }`}
+    >
+      <input
+        id={id}
+        type="radio"
+        name="paymentMethod"
+        checked={checked}
+        onChange={onChange}
+        className="mt-1 size-5 shrink-0"
+      />
+      <span>
+        <span className="block text-body font-semibold text-charcoal">{title}</span>
+        <span className="block text-caption text-stone">{detail}</span>
+      </span>
+    </label>
   );
 }

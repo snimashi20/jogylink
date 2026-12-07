@@ -1,5 +1,10 @@
 import type { Metadata } from 'next';
-import { TrackingTokenSchema, WebOrderTrackResponseSchema } from '@jogylink/shared';
+import Link from 'next/link';
+import {
+  PAYHERE_PAYABLE_FROM,
+  TrackingTokenSchema,
+  WebOrderTrackResponseSchema,
+} from '@jogylink/shared';
 import { publicGet } from '../../../../lib/public-api';
 import { TrackedOrder } from './tracked-order';
 
@@ -50,6 +55,27 @@ export default async function TrackPage({ params, searchParams }: Props) {
             </p>
           )}
           <TrackedOrder order={result.data} />
+          {/*
+            M6 — a card order whose payment has not arrived can be paid from here. A cancelled
+            attempt and a declined card both land on `failed`, and both are ordinary things a
+            customer gets right on the second try, so this is the way back in rather than a dead
+            end. PAYHERE_PAYABLE_FROM is the same list the API checks before it builds a form.
+          */}
+          {result.data.paymentMethod === 'card' &&
+          (PAYHERE_PAYABLE_FROM as readonly string[]).includes(result.data.paymentStatus) &&
+          result.data.status !== 'cancelled' ? (
+            <p className="mt-6 text-body">
+              <Link
+                href={`/checkout/pay/${token}`}
+                className="font-semibold text-brand-deep underline"
+                prefetch={false}
+              >
+                {result.data.paymentStatus === 'failed'
+                  ? 'Try the card payment again'
+                  : 'Pay now by card'}
+              </Link>
+            </p>
+          ) : null}
         </>
       )}
     </main>
