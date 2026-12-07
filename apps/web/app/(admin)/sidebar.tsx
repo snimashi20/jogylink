@@ -5,12 +5,17 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Package,
+  RotateCcw,
+  Boxes,
+  BellRing,
+  ClipboardList,
   ShoppingBag,
   Store,
   Route as RouteIcon,
   BarChart3,
   Users,
   Settings,
+  Wallet,
 } from 'lucide-react';
 
 /**
@@ -30,8 +35,13 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, href: '/' },
 
   { label: 'Website orders', icon: ShoppingBag, href: '/web-orders', section: 'Sales' },
+  { label: 'Credit', icon: Wallet, href: '/credit' },
 
   { label: 'Products', icon: Package, href: '/products', section: 'Inventory' },
+  { label: 'Returns', icon: RotateCcw, href: '/returns' },
+  { label: 'Stock', icon: Boxes, href: '/inventory' },
+  { label: 'Expiry alerts', icon: BellRing, href: '/alerts/expiry' },
+  { label: 'Purchase orders', icon: ClipboardList, href: '/purchase-orders' },
 
   { label: 'Shops', icon: Store, href: '/shops', section: 'Field' },
   { label: 'Routes', icon: RouteIcon, href: '/routes' },

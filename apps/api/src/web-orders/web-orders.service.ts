@@ -304,7 +304,7 @@ export class WebOrdersService {
       this.logger.warn(
         `Daily web-order ceiling (${MAX_WEB_ORDERS_A_DAY}) reached; refusing checkouts until midnight Colombo time`,
       );
-      throw new TooManyRequests(Math.max(1, today!.secondsLeft));
+      throw new TooManyRequests(Math.max(1, today!.secondsLeft), true);
     }
   }
 

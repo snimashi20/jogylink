@@ -133,12 +133,15 @@ export class ReturnsService implements ReturnsSyncHandler {
           'Original sale line lookup (M5) is not available yet to verify sale-linked pricing',
         );
       }
-      saleUnitPriceCents = await this.saleLineLookup.findSaleLineUnitPriceCents({
-        saleUuid: event.saleUuid,
-        saleLineNo: event.saleLineNo,
-        shopId: event.shopId,
-        productId: event.productId,
-      });
+      saleUnitPriceCents = await this.saleLineLookup.findSaleLineUnitPriceCents(
+        {
+          saleUuid: event.saleUuid,
+          saleLineNo: event.saleLineNo,
+          shopId: event.shopId,
+          productId: event.productId,
+        },
+        tx,
+      );
       if (saleUnitPriceCents == null) {
         throw new BadRequestException(
           `Sale line #${event.saleLineNo} on sale ${event.saleUuid} was not found for this shop and product`,
@@ -170,10 +173,13 @@ export class ReturnsService implements ReturnsSyncHandler {
     }
 
     const batchMeta = this.batchLookup
-      ? await this.batchLookup.resolveBatchOrProductSupplier({
-          batchId: event.batchId ?? null,
-          productId: event.productId,
-        })
+      ? await this.batchLookup.resolveBatchOrProductSupplier(
+          {
+            batchId: event.batchId ?? null,
+            productId: event.productId,
+          },
+          tx,
+        )
       : { supplierId: null, unitCostCents: null };
 
     const lineCost =

@@ -43,12 +43,20 @@ export type PublicRoute = keyof typeof PUBLIC_LIMITS;
 
 /** Thrown when a window or the daily ceiling is full. TooManyRequestsFilter adds the headers. */
 export class TooManyRequests extends HttpException {
-  constructor(readonly retryAfterSeconds: number) {
+  /**
+   * `dailyCeiling`: the shop's order limit for the day is reached. Then the customer is always
+   * told to call or WhatsApp, however close midnight is: waiting is not a real option for them.
+   */
+  constructor(
+    readonly retryAfterSeconds: number,
+    dailyCeiling = false,
+  ) {
     const minutes = Math.ceil(retryAfterSeconds / 60);
     super(
       {
-        message:
-          retryAfterSeconds < 120
+        message: dailyCeiling
+          ? 'Too many orders right now. Please call or WhatsApp us to place your order.'
+          : retryAfterSeconds < 120
             ? 'Too many requests. Please wait a minute and try again.'
             : retryAfterSeconds < 3600
               ? `Too many requests. Please try again in about ${minutes} minutes.`

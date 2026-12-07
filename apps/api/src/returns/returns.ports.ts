@@ -39,21 +39,27 @@ export interface BatchMetadata {
 
 /** Optional port onto M2's `batch` / `supplier` service once M2 lands on `main`. */
 export interface ReturnBatchLookupPort {
-  resolveBatchOrProductSupplier(params: {
-    batchId: string | null;
-    productId: string;
-  }): Promise<BatchMetadata>;
+  resolveBatchOrProductSupplier(
+    params: {
+      batchId: string | null;
+      productId: string;
+    },
+    tx?: DbClient,
+  ): Promise<BatchMetadata>;
   resolveSupplierNames?(supplierIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 /** Optional port onto M5's `sale_line` table to verify historical unit price on linked returns. */
 export interface ReturnSaleLineLookupPort {
-  findSaleLineUnitPriceCents(params: {
-    saleUuid: string;
-    saleLineNo: number;
-    shopId: string;
-    productId: string;
-  }): Promise<Cents | null>;
+  findSaleLineUnitPriceCents(
+    params: {
+      saleUuid: string;
+      saleLineNo: number;
+      shopId: string;
+      productId: string;
+    },
+    tx?: DbClient,
+  ): Promise<Cents | null>;
 }
 
 /** Optional port onto M4's stock-location movement service once M4's `stock` table lands. */

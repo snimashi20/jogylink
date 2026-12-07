@@ -23,4 +23,12 @@ export { ProductRow, type ProductRowProps } from './product-row';
 export { QuantityStepper, type QuantityStepperProps } from './quantity-stepper';
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from './breadcrumb';
 export { EmptyState, type EmptyStateProps } from './empty-state';
+export {
+  StatusChip,
+  type StatusChipProps,
+  type StatusChipSize,
+  type StatusChipTone,
+} from './status-chip';
+export { SearchBar, type SearchBarProps } from './search-bar';
+export { FilterChips, type FilterChipOption, type FilterChipsProps } from './filter-chips';
 export { StatCard, type StatCardProps, type StatCardTone } from './stat-card';

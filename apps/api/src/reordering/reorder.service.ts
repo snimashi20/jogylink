@@ -30,6 +30,9 @@ import { SUPPLIER_SOURCE, type SupplierSource } from './supplier.source';
 
 const DAY_MS = 86_400_000;
 
+/** The reorder check before grouping: what `list` shows and what the alert engine raises. */
+export type ReorderCheck = Omit<ReorderListResponse, 'groups'> & { lines: ReorderLine[] };
+
 /** `YYYY-MM-DD` moved by whole days. */
 function shiftDay(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -72,7 +75,18 @@ export class ReorderService {
     @Inject(ExpiryPolicyService) private readonly policy: ExpiryPolicyService,
   ) {}
 
+  /** The reorder screen: every active product, grouped by preferred supplier. */
   async list(): Promise<ReorderListResponse> {
+    const { lines, ...rest } = await this.check();
+    return { ...rest, groups: groupBySupplier(lines) };
+  }
+
+  /**
+   * The reorder check itself: a line for each product at or below its reorder point, and the
+   * products that could not be checked. Limited to `productIds` when given (switched-off products
+   * are never checked). The alert engine raises its reorder alerts from these lines.
+   */
+  async check(productIds?: readonly string[]): Promise<ReorderCheck> {
     const today = this.policy.today();
     // TODO(M1): contract needed — read these from settings once M1 adds them.
     const { salesWindowDays: windowDays, coverDays, minHistoryDays } = PLACEHOLDER_REORDER_DEFAULTS;
@@ -88,19 +102,23 @@ export class ReorderService {
       })
       .from(products)
       .leftJoin(productStockPolicies, eq(productStockPolicies.productId, products.id))
-      .where(eq(products.active, true));
-    const productIds = productRows.map((p) => p.id);
-    if (productIds.length === 0) {
-      return { today, windowDays, daysOfHistory: 0, groups: [], unplanned: [] };
+      .where(
+        productIds
+          ? and(eq(products.active, true), inArray(products.id, [...productIds]))
+          : eq(products.active, true),
+      );
+    const ids = productRows.map((p) => p.id);
+    if (ids.length === 0) {
+      return { today, windowDays, daysOfHistory: 0, lines: [], unplanned: [] };
     }
 
     const [posUnits, webUnits, daysOfHistory, inbound, stock, options] = await Promise.all([
       this.posUnits(windowStart, windowEnd),
       this.webUnits(windowStart, windowEnd),
       this.daysOfHistory(today, windowDays),
-      this.confirmedInbound(productIds),
-      this.stockPosition(productIds, today),
-      this.suppliers.productOptions(productIds),
+      this.confirmedInbound(ids),
+      this.stockPosition(ids, today),
+      this.suppliers.productOptions(ids),
     ]);
 
     const lines: ReorderLine[] = [];
@@ -143,7 +161,7 @@ export class ReorderService {
       today,
       windowDays,
       daysOfHistory,
-      groups: groupBySupplier(lines),
+      lines,
       unplanned: unplanned.sort(
         (a, b) =>
           a.productName.localeCompare(b.productName) || a.productId.localeCompare(b.productId),
