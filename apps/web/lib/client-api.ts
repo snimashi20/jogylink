@@ -13,11 +13,12 @@ export async function callApi<T = unknown>(
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const sendJsonHeader = body !== undefined || method !== 'GET';
   let res: Response;
   try {
     res = await fetch(`/backend${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: sendJsonHeader ? { 'Content-Type': 'application/json' } : undefined,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
