@@ -10,6 +10,7 @@ import {
   SearchBar,
   StatusChip,
 } from '@jogylink/ui';
+import { M3Gallery } from './m3-gallery';
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -155,10 +156,7 @@ export function Gallery() {
           />
         </Section>
 
-        <Section
-          title="C2 — Status Chip"
-          note="Three signals together: semantic colour, icon, and text label."
-        >
+        <Section title="C2 — Status Chip">
           <div className="flex flex-wrap items-center gap-2">
             <StatusChip tone="safe" label="Safe" />
             <StatusChip tone="watch" label="Watch" />
@@ -194,6 +192,8 @@ export function Gallery() {
             />
           </div>
         </Section>
+
+        <M3Gallery />
       </main>
     </div>
   );
