@@ -16,20 +16,27 @@ export function toInternationalNumber(phone: string): string {
   return digits;
 }
 
-/** Development and tests: nothing is sent, the message is logged and kept in memory. */
+/**
+ * Nothing is sent. Development and tests: the message is logged and kept in memory. Also the
+ * fallback in production when SMS_API_KEY is missing (SmsModule warns about it): there it keeps
+ * and logs nothing secret.
+ */
 export class LogSmsSender implements SmsSender {
   private readonly logger = new Logger('SMS');
+  /** The last 50 messages, for tests. Empty when showMessage is off. */
   readonly sent: { to: string; message: string }[] = [];
 
   /**
-   * @param showMessage write the phone number and text to the log (development). Off in
-   * production: the text holds the tracking link, the order's only secret, and logs are kept.
+   * @param showMessage log the phone number and text, and keep them in `sent` (development and
+   * tests). Off in production: the text holds the tracking link, the order's only secret.
    */
   constructor(private readonly showMessage = true) {}
 
   async send(to: string, message: string): Promise<SmsResult> {
-    this.sent.push({ to, message });
-    if (this.sent.length > 50) this.sent.shift();
+    if (this.showMessage) {
+      this.sent.push({ to, message });
+      if (this.sent.length > 50) this.sent.shift();
+    }
     this.logger.log(
       this.showMessage
         ? `(not sent, no SMS_API_KEY) to ${to}: ${message}`

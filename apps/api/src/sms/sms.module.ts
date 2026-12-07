@@ -35,7 +35,8 @@ export function warnIfMisconfigured(config: SmsConfig, nodeEnv: string | undefin
   if (!config.SMS_API_KEY) {
     warnings.push('SMS_API_KEY is not set: order SMS will only be logged, no customer gets a text');
   }
-  if (/\/\/(localhost|127\.0\.0\.1)\b/.test(config.WEB_PUBLIC_URL)) {
+  // example.com is the placeholder docs/hosting.md says to use until the website exists.
+  if (/\/\/(localhost|127\.0\.0\.1|(www\.)?example\.com)\b/.test(config.WEB_PUBLIC_URL)) {
     warnings.push(
       `WEB_PUBLIC_URL is ${config.WEB_PUBLIC_URL}: tracking links in SMS will not work for customers`,
     );

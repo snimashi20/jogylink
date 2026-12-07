@@ -33,7 +33,11 @@ export function orderSmsText(order: OrderRow, trackUrl: string): string | null {
     case 'handed_to_courier':
       return courierText(order, trackUrl, 'is on its way with', 'sent, tracking');
     case 'delivery_failed':
-      return `Jogy Products: ${order.courierName ?? 'the courier'} could not deliver order ${n}. We will contact you to arrange delivery.`;
+      // The courier name is typed by the owner (up to 80 characters), so it is dropped when long.
+      return firstThatFits(
+        `Jogy Products: ${order.courierName ?? 'the courier'} could not deliver order ${n}. We will contact you to arrange delivery.`,
+        `Jogy Products: order ${n} could not be delivered. We will contact you to arrange delivery.`,
+      );
     case 'cancelled':
       return `Jogy Products: order ${n} was cancelled. Contact us if you did not expect this.`;
     default:
