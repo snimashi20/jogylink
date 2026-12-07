@@ -9,6 +9,7 @@ import {
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
 import { ProductsService } from '../src/products/products.service';
+import { LogSmsSender, SMS_SENDER } from '../src/sms/sms-sender';
 import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
 import { MAX_WEB_ORDERS_A_DAY } from '../src/web-orders/web-orders.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
@@ -404,5 +405,36 @@ describe('rate limits on the public routes', () => {
     } finally {
       await t.db.delete(webOrders).where(eq(webOrders.customerName, 'Filler'));
     }
+  });
+});
+
+describe('order SMS (sent after the change is saved)', () => {
+  const sms = () => t.moduleRef.get<LogSmsSender>(SMS_SENDER, { strict: false });
+
+  it('texts the tracking link when an order is placed, and the courier when it leaves', async () => {
+    const { id, token } = await placeOrder();
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes(`/track/${token}`))).toBe(true),
+    );
+    expect(sms().sent.at(-1)?.to).toBe('0771234567');
+
+    await move(id, { status: 'confirmed' });
+    await move(id, { status: 'packed' });
+    await move(id, { status: 'handed_to_courier', courierName: 'Pronto', trackingNumber: 'PR9' });
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes('with Pronto (PR9)'))).toBe(true),
+    );
+
+    // A correction re-sends the details, because the first SMS had the wrong ones.
+    await t.http
+      .patch(`/api/web-orders/${id}/courier`)
+      .set(bearer(owner))
+      .send({ trackingNumber: 'PR90' })
+      .expect(200);
+    await vi.waitFor(() =>
+      expect(
+        sms().sent.some((m) => m.message.includes('courier details changed: Pronto (PR90)')),
+      ).toBe(true),
+    );
   });
 });
