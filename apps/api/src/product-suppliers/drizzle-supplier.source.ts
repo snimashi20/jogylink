@@ -25,11 +25,11 @@ export class DrizzleSupplierSource implements SupplierSource {
     if (uniqueIds.length === 0) return new Map();
 
     const rows = await this.db
-      .select({ id: suppliers.id, name: suppliers.name })
+      .select({ id: suppliers.id, name: suppliers.name, isActive: suppliers.isActive })
       .from(suppliers)
       .where(inArray(suppliers.id, uniqueIds));
 
-    return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name }]));
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   async productOptions(productIds: readonly string[]): Promise<ProductSupplierRow[]> {
