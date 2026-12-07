@@ -14,6 +14,9 @@ import { useState } from 'react';
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
   '/products': 'Products',
+  '/returns': 'Returns',
+  '/returns/claims': 'Supplier claims',
+  '/credit': 'Credit',
   '/web-orders': 'Website orders',
   '/shops': 'Shops',
   '/routes': 'Routes',
