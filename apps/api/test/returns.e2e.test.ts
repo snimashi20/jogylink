@@ -8,7 +8,18 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { products, returns, seed, shops } from '@jogylink/db';
+import {
+  batches,
+  creditEntries,
+  products,
+  returns,
+  saleLines,
+  sales,
+  seed,
+  shops,
+  suppliers,
+  users,
+} from '@jogylink/db';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { APP_ENV } from '../src/config/env';
@@ -44,17 +55,47 @@ const cloudinaryCreds: CloudinaryCredentials = {
 
 describe('Returns API safety guard when M6 ledger is not connected yet', () => {
   it('refuses returns with 503 so a return is never saved without crediting the shop', async () => {
-    const unwired = await createTestApp();
+    const unwiredClient = new PGlite();
+    const unwiredDb = drizzle(unwiredClient);
+    await migrate(unwiredDb, {
+      migrationsFolder: path.resolve(__dirname, '../../../database/migrations'),
+    });
+    await seed(unwiredDb, {
+      ownerPassword: OWNER_PASSWORD,
+      workerPassword: WORKER_PASSWORD,
+      bcryptRounds: 4,
+    });
+
+    const unwiredRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(APP_ENV)
+      .useValue(testEnv)
+      .overrideProvider(DB_POOL)
+      .useValue({ end: async () => undefined })
+      .overrideProvider(DB)
+      .useValue(unwiredDb)
+      .overrideProvider(RETURN_CREDIT_LEDGER)
+      .useValue(null)
+      .compile();
+
+    const unwiredApp = unwiredRef.createNestApplication();
+    configureApp(unwiredApp, testEnv);
+    await unwiredApp.init();
+    const unwiredHttp = request(unwiredApp.getHttpServer());
+
     try {
-      const workerToken = await unwired.workerToken();
-      const [shop] = await unwired.db
+      const loginRes = await unwiredHttp
+        .post('/api/auth/login')
+        .send({ username: 'worker', password: WORKER_PASSWORD });
+      const workerToken = loginRes.body.accessToken as string;
+
+      const [shop] = await unwiredDb
         .insert(shops)
         .values({ code: 'SH-UNWIRED', name: 'Test Shop', creditLimit: '10000.00' })
         .returning({ id: shops.id });
-      const [prod] = await unwired.db.select({ id: products.id }).from(products).limit(1);
+      const [prod] = await unwiredDb.select({ id: products.id }).from(products).limit(1);
 
       const returnId = randomUUID();
-      const res = await unwired.http.post('/api/returns').set(bearer(workerToken)).send({
+      const res = await unwiredHttp.post('/api/returns').set(bearer(workerToken)).send({
         uuid: returnId,
         shopId: shop!.id,
         productId: prod!.id,
@@ -69,10 +110,146 @@ describe('Returns API safety guard when M6 ledger is not connected yet', () => {
       });
 
       expect(res.status).toBe(503);
-      const saved = await unwired.db.select().from(returns).where(eq(returns.id, returnId));
+      const saved = await unwiredDb.select().from(returns).where(eq(returns.id, returnId));
       expect(saved).toHaveLength(0);
     } finally {
-      await unwired.close();
+      await unwiredApp.close();
+      await unwiredClient.close();
+    }
+  });
+});
+
+describe('ReturnsModule default cross-module integration (M2 batch/supplier + M5 sale_line + M6 credit_entry)', () => {
+  it('posts shop return credit to credit_entry, resolves M2 supplier & purchase cost, and honours M5 historical sale_line price', async () => {
+    const integrated = await createTestApp();
+    try {
+      const ownerToken = await integrated.ownerToken();
+      const workerToken = await integrated.workerToken();
+
+      const [worker] = await integrated.db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.username, 'worker'))
+        .limit(1);
+
+      const [shop] = await integrated.db
+        .insert(shops)
+        .values({ code: 'SH-INT-1', name: 'Rathna Stores', creditLimit: '30000.00' })
+        .returning({ id: shops.id });
+
+      const [supplier] = await integrated.db
+        .insert(suppliers)
+        .values({
+          code: 'SUP-M2-1',
+          name: 'Matara Traditional Sweets',
+          deliveryMethod: 'doorstep',
+        })
+        .returning({ id: suppliers.id });
+
+      const [product] = await integrated.db
+        .insert(products)
+        .values({
+          sku: 'M7-INT-DODOL',
+          name: 'Special Dodol Pack',
+          unitType: 'piece',
+          wholesalePrice: '200.00',
+        })
+        .returning({ id: products.id });
+
+      const [batch] = await integrated.db
+        .insert(batches)
+        .values({
+          batchCode: 'BATCH-INT-01',
+          productId: product!.id,
+          supplierId: supplier!.id,
+          qtyReceived: 50,
+          purchasePrice: '140.00',
+          productionDate: '2026-11-01',
+          expiryDate: '2026-12-31',
+          recordedBy: worker!.id,
+        })
+        .returning({ id: batches.id });
+
+      // Historical M5 receipt sold at Rs 180.00 before wholesale rose to Rs 200.00
+      const [sale] = await integrated.db
+        .insert(sales)
+        .values({
+          receiptNo: 'RCP-INT-001',
+          shopId: shop!.id,
+          goodsTotal: '1800.00',
+          netBill: '1800.00',
+          totalDue: '1800.00',
+          paidAmount: '0.00',
+          outstandingBalance: '1800.00',
+          paymentType: 'credit',
+          servedBy: worker!.id,
+        })
+        .returning({ id: sales.id });
+
+      await integrated.db.insert(saleLines).values({
+        saleId: sale!.id,
+        productId: product!.id,
+        batchId: batch!.id,
+        batchCode: 'BATCH-INT-01',
+        qty: 10,
+        unitPrice: '180.00',
+        unitCost: '140.00',
+        priceType: 'wholesale',
+        lineTotal: '1800.00',
+      });
+
+      const returnId = randomUUID();
+      const ingestRes = await integrated.http.post('/api/returns').set(bearer(workerToken)).send({
+        uuid: returnId,
+        shopId: shop!.id,
+        productId: product!.id,
+        batchId: batch!.id,
+        saleUuid: sale!.id,
+        saleLineNo: 1,
+        returnUnit: 'piece',
+        quantityReturned: 2,
+        isPartial: false,
+        creditCents: 36_000, // 2 packs * historical Rs 180.00 = Rs 360.00
+        reason: 'damaged',
+        note: 'Outer wrapper torn',
+        signatureReceived: true,
+        signerName: 'Rathna',
+        returnedAt: '2026-12-06T09:00:00.000Z',
+      });
+
+      expect(ingestRes.status).toBe(201);
+      expect(ingestRes.body).toMatchObject({
+        id: returnId,
+        creditAmount: 360,
+        unitCostSnapshot: 280,
+        isCostEstimated: false,
+        supplierName: 'Matara Traditional Sweets',
+      });
+
+      // Verify M6 credit_entry received the negative return credit atomically
+      const ledgerEntries = await integrated.db
+        .select()
+        .from(creditEntries)
+        .where(eq(creditEntries.sourceUuid, returnId));
+      expect(ledgerEntries).toHaveLength(1);
+      expect(ledgerEntries[0]!.kind).toBe('return');
+      expect(ledgerEntries[0]!.amount).toBe('-360.00');
+
+      // Verify M2 supplier name and batch purchase cost (2 * Rs 140 = Rs 280.00, non-estimated)
+      const groupsRes = await integrated.http
+        .get('/api/returns/claim-groups')
+        .set(bearer(ownerToken));
+      expect(groupsRes.status).toBe(200);
+      expect(groupsRes.body.groups).toHaveLength(1);
+      expect(groupsRes.body.groups[0]).toMatchObject({
+        supplierId: supplier!.id,
+        supplierName: 'Matara Traditional Sweets',
+        returnCount: 1,
+        totalClaimCost: 280,
+        isCostEstimated: false,
+      });
+    } finally {
+      await integrated.close();
     }
   });
 });
