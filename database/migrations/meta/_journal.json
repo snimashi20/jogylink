@@ -85,6 +85,20 @@
       "when": 1796644157379,
       "tag": "0011_m4_stock_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796644236475,
+      "tag": "0012_add_stock_movement_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796644236476,
+      "tag": "0013_web_order_stock_reservations",
+      "breakpoints": true
     }
   ]
 }
