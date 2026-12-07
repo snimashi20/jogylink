@@ -51,7 +51,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 | 2026-12-02 | `feature/m4-ui-guide-compliance` @ `3637510` | API test suite | Pass: 8 files, 83 tests | Includes the Shop and Route e2e files; no failures. |
 | 2026-12-02 | `feature/m4-ui-guide-compliance` @ `3637510` | Shared UI test suite | Pass: 6 files, 59 tests | Existing suite passed; it does not directly cover the M4 C6/C20/C22 refinements. |
 | 2026-12-07 | `feature/m4-stock-ledger` | `corepack pnpm --filter @jogylink/api exec vitest run` | Pass: 20 files, 303 tests | Covers stock receipt, transfer conservation, movement history, idempotency, invalid transfers, M3 stock reads, and M7 quarantine integration. |
-| 2026-12-07 | `feature/m4-stock-ledger` (working tree) | `corepack pnpm --filter @jogylink/api test` | Pass: 21 files, 328 tests | Includes web-order FEFO reservation/release/commit and M7 quarantine intake, route move, disposal, and retry coverage. |
+| 2026-12-07 | `feature/m4-stock-ledger` | `corepack pnpm --filter @jogylink/api test` | Pass: 24 files, 341 tests | Includes web-order FEFO reservation/release/commit and M7 quarantine intake, route move, disposal, and retry coverage after rebasing onto M2 product-supplier integration. |
 
 ## Exit criteria
 
