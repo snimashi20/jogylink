@@ -279,7 +279,7 @@ export class WebOrdersService {
    * business day, the same day boundary nextOrderNumber uses for the year.
    */
   private async enforceDailyCeiling(tx: Pick<Db, 'select'>): Promise<void> {
-    const tz = sql.raw(`'${BUSINESS_TIMEZONE}'`);
+    const tz = BUSINESS_TIMEZONE; // bound as a parameter, not pasted into the SQL
     const [today] = await tx
       .select({
         n: sql<number>`count(*)::int`,
@@ -294,7 +294,7 @@ export class WebOrdersService {
       this.logger.warn(
         `Daily web-order ceiling (${MAX_WEB_ORDERS_A_DAY}) reached; refusing checkouts until midnight Colombo time`,
       );
-      throw new TooManyRequests(Math.max(1, today!.secondsLeft));
+      throw new TooManyRequests(Math.max(1, today!.secondsLeft), true);
     }
   }
 
@@ -318,7 +318,7 @@ export class WebOrdersService {
     await tx.execute(sql`select pg_advisory_xact_lock(${ORDER_NUMBER_LOCK})`);
     const [clock] = await tx
       .select({
-        year: sql<number>`extract(year from now() at time zone ${sql.raw(`'${BUSINESS_TIMEZONE}'`)})::int`,
+        year: sql<number>`extract(year from now() at time zone ${BUSINESS_TIMEZONE})::int`,
       })
       .from(sql`(select 1) as clock`);
     const prefix = `WO-${clock!.year}-`;
