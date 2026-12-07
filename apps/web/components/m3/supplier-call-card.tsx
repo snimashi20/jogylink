@@ -236,9 +236,7 @@ export function SupplierCallCard({
             Step 3 · Log the call result
           </legend>
           {!calledAt ? (
-            <p className="text-caption text-muted-foreground">
-              Unlocks after you press Call.
-            </p>
+            <p className="text-caption text-muted-foreground">Unlocks after you press Call.</p>
           ) : null}
           <div role="radiogroup" aria-label="Call result" className="flex flex-wrap gap-2">
             {OUTCOMES.map((o) => (

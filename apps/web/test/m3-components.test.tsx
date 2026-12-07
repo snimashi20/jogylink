@@ -78,7 +78,10 @@ describe('C7 MetricCard', () => {
 
   it('links to the full list when asked', () => {
     render(<MetricCard label="Expiring" value="3" href="/alerts/expiry" />);
-    expect(screen.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/alerts/expiry');
+    expect(screen.getByRole('link', { name: 'View all' })).toHaveAttribute(
+      'href',
+      '/alerts/expiry',
+    );
   });
 });
 
@@ -99,7 +102,13 @@ describe('C8 AlertPanel', () => {
     render(
       <AlertPanel
         title="Items expiring soon"
-        rows={[row(1, 'watch', 30), row(2, null, null), row(3, 'blocked', -1), row(4, 'act_now', 10), row(5, 'act_now', 9)]}
+        rows={[
+          row(1, 'watch', 30),
+          row(2, null, null),
+          row(3, 'blocked', -1),
+          row(4, 'act_now', 10),
+          row(5, 'act_now', 9),
+        ]}
       />,
     );
     const items = within(screen.getByRole('region', { name: 'Items expiring soon' })).getAllByRole(
@@ -125,7 +134,10 @@ describe('C8 AlertPanel', () => {
       />,
     );
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'View all (3)' })).toHaveAttribute('href', '/alerts/expiry');
+    expect(screen.getByRole('link', { name: 'View all (3)' })).toHaveAttribute(
+      'href',
+      '/alerts/expiry',
+    );
   });
 
   it('says so when there is nothing to do', () => {
@@ -271,7 +283,9 @@ async function pressCall() {
 describe('C21 SupplierCallCard', () => {
   it('shows the supplier, what is needed, and the suggested quantities', () => {
     renderCard();
-    expect(screen.getByRole('heading', { name: 'Reorder — Sunrise Sweets (Matara)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Reorder — Sunrise Sweets (Matara)' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('courier')).toBeInTheDocument();
     expect(screen.getByText('4/5')).toBeInTheDocument();
     expect(screen.getByText('42 left (reorder at 70)')).toBeInTheDocument();
@@ -350,7 +364,11 @@ describe('C21 SupplierCallCard', () => {
     expect(onLogCall).toHaveBeenCalledWith(
       expect.objectContaining({ outcome: 'cannot_supply', expectedDate: null }),
     );
-    expect(onLogCall.mock.calls[0]![0].lines.every((l: { agreedUnitPrice: unknown }) => l.agreedUnitPrice === null)).toBe(true);
+    expect(
+      onLogCall.mock.calls[0]![0].lines.every(
+        (l: { agreedUnitPrice: unknown }) => l.agreedUnitPrice === null,
+      ),
+    ).toBe(true);
   });
 
   it('without a phone number there is nothing to dial, so nothing can be logged', () => {

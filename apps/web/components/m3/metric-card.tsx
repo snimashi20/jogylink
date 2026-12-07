@@ -60,7 +60,10 @@ export function MetricCard({ label, value, comparison, detail, href, hrefLabel }
         </p>
       ) : null}
       {href ? (
-        <a href={href} className="mt-2 inline-block text-caption font-semibold text-brand-deep hover:underline">
+        <a
+          href={href}
+          className="mt-2 inline-block text-caption font-semibold text-brand-deep hover:underline"
+        >
           {hrefLabel ?? 'View all'}
         </a>
       ) : null}
