@@ -23,9 +23,8 @@ const UNPLANNED_TEXT: Record<ReorderUnplannedReason, string> = {
 };
 
 /**
- * Supplier contact details, by supplier id.
- * TODO(M2): fill this from M2's supplier API once it is on `main`. Until then no phone number is
- * known, and a card shows "no phone number" instead of a Call button.
+ * Supplier contact details, by supplier id (the page reads them from M2's supplier records).
+ * A supplier with no phone number recorded shows a message instead of a Call button.
  */
 export type SupplierDirectory = Readonly<Record<string, SupplierCallDetails>>;
 

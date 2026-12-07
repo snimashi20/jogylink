@@ -24,7 +24,9 @@ import {
   STOCK_ALERT_TYPES,
   type ExpiryStage,
 } from '@jogylink/shared';
+import { batches } from './batch';
 import { products } from './product';
+import { suppliers } from './supplier';
 import { users } from './user';
 
 /*
@@ -38,9 +40,7 @@ import { users } from './user';
  * Nothing here is ever deleted. Purchase orders are cancelled or closed; receipts are appended;
  * alerts end as resolved or superseded. Foreign keys therefore never cascade.
  *
- * TODO(M2): contract needed — `supplier_id` and `batch_id` are plain uuids until M2's `supplier`
- * and `batch` tables exist; a follow-up migration adds the foreign keys (as M5 did for
- * `sale_line.batch_id`).
+ * `supplier_id` and `batch_id` point at M2's `supplier` and `batch` tables.
  */
 
 export const poStatusEnum = pgEnum('po_status', PO_STATUSES);
@@ -61,7 +61,9 @@ export const purchaseOrders = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     /** e.g. PO-2026-00042 */
     poNumber: text('po_number').notNull().unique(),
-    supplierId: uuid('supplier_id').notNull(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id),
     status: poStatusEnum('status').notNull().default('draft'),
     /** The reorder alert this PO answers, when it was created from one. */
     alertId: uuid('alert_id').references((): AnyPgColumn => stockAlerts.id),
@@ -159,7 +161,9 @@ export const purchaseOrderReceipts = pgTable(
     poLineId: uuid('po_line_id')
       .notNull()
       .references(() => purchaseOrderLines.id),
-    batchId: uuid('batch_id').notNull(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => batches.id),
     qty: integer('qty').notNull(),
     /** The part of this delivery beyond the ordered quantity, kept so it is never silently lost. */
     overReceivedQty: integer('over_received_qty').notNull().default(0),
@@ -193,8 +197,8 @@ export const stockAlerts = pgTable(
     productId: uuid('product_id')
       .notNull()
       .references(() => products.id),
-    batchId: uuid('batch_id'),
-    supplierId: uuid('supplier_id'),
+    batchId: uuid('batch_id').references(() => batches.id),
+    supplierId: uuid('supplier_id').references(() => suppliers.id),
     stage: expiryStageEnum('stage'),
     /** Snapshot when raised: quantity, days remaining, reorder point, position… */
     details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),

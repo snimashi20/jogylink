@@ -21,9 +21,9 @@ import {
 } from '@jogylink/shared';
 import { StubBatchStockSource, type BatchStockRow } from '../src/expiry/batch-stock.source';
 import { ExpiryClock } from '../src/expiry/expiry-policy.service';
-import { StubSupplierSource } from '../src/reordering/supplier.source';
 import { StockAlertsJob } from '../src/stock-alerts/stock-alerts.job';
 import { StockAlertsService } from '../src/stock-alerts/stock-alerts.service';
+import { insertBatches, insertSuppliers } from './helpers/m2-fixtures';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -101,8 +101,13 @@ beforeAll(async () => {
   await t.db.insert(productStockPolicies).values({ productId: tg, reorderLevel: 30 });
   clock = vi.spyOn(t.moduleRef.get(ExpiryClock), 'now');
   stock = t.moduleRef.get(StubBatchStockSource);
-  const suppliers = t.moduleRef.get(StubSupplierSource);
-  suppliers.supplierRows = [{ id: S1, name: 'Lanka Sweets' }];
+  await insertSuppliers(t, [{ id: S1, name: 'Lanka Sweets' }]);
+  // Alerts point at M2's `batch` rows; the quantities still come from the stock stub (M4).
+  await insertBatches(
+    t,
+    S1,
+    Array.from({ length: 20 }, (_, i) => ({ id: uuid(i + 1), productId: kd })),
+  );
 });
 afterAll(() => t.close());
 

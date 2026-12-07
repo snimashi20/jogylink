@@ -12,6 +12,7 @@ import {
   purchaseOrderReceipts,
   purchaseOrders,
   stockAlerts,
+  batches,
 } from '@jogylink/db';
 import {
   actualLeadTimeDays,
@@ -116,6 +117,11 @@ export class PurchaseOrdersService {
   async create(body: CreatePurchaseOrder, userId: string): Promise<PurchaseOrderResponse> {
     const supplier = (await this.suppliers.suppliers([body.supplierId])).get(body.supplierId);
     if (!supplier) throw new UnprocessableEntityException('Unknown supplier');
+    if (!supplier.isActive) {
+      throw new UnprocessableEntityException(
+        `${supplier.name} is switched off. Choose another supplier.`,
+      );
+    }
 
     const productIds = body.lines.map((l) => l.productId);
     const found = await this.db
@@ -204,10 +210,19 @@ export class PurchaseOrdersService {
     const now = this.clock.now();
     const today = this.policy.today();
     const next = statusAfterCall(body.outcome);
+    // Read before the transaction: the supplier port has its own connection. A PO never changes
+    // supplier, so this cannot go stale against the locked row.
+    const supplier = await this.supplierOfPo(id);
 
     await this.db.transaction(async (tx) => {
       const po = await this.lockPo(tx, id);
       this.assertMove(po.status, next, 'log a call on');
+      // "Cannot supply" stays allowed, so a switched-off supplier's draft can still be cancelled.
+      if (next === 'confirmed' && supplier && !supplier.isActive) {
+        throw new UnprocessableEntityException(
+          `${supplier.name} is switched off. This order cannot be confirmed.`,
+        );
+      }
       if (body.outcome !== 'cannot_supply' && body.expectedDate && body.expectedDate < today) {
         throw new UnprocessableEntityException('The expected delivery date is in the past');
       }
@@ -274,17 +289,48 @@ export class PurchaseOrdersService {
     return this.get(id);
   }
 
+  /** The supplier a PO was raised to; undefined when there is no such PO. */
+  private async supplierOfPo(id: string) {
+    const [po] = await this.db
+      .select({ supplierId: purchaseOrders.supplierId })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, id));
+    if (!po) return undefined;
+    return (await this.suppliers.suppliers([po.supplierId])).get(po.supplierId);
+  }
+
   // -------------------------------------------------------------------------------------------
   // Receiving goods
   // -------------------------------------------------------------------------------------------
 
+  /** Each delivered batch must exist and hold the product of the line it is received against. */
+  private async checkBatches(tx: Tx, rows: ReadonlyArray<{ batchId: string; productId: string }>) {
+    const found = await tx
+      .select({ id: batches.id, productId: batches.productId })
+      .from(batches)
+      .where(
+        inArray(
+          batches.id,
+          rows.map((r) => r.batchId),
+        ),
+      );
+    const productOf = new Map(found.map((b) => [b.id, b.productId]));
+    for (const r of rows) {
+      const productId = productOf.get(r.batchId);
+      if (!productId) throw new UnprocessableEntityException(`Unknown batch ${r.batchId}`);
+      if (productId !== r.productId) {
+        throw new UnprocessableEntityException(
+          `Batch ${r.batchId} is for a different product than that order line`,
+        );
+      }
+    }
+  }
+
   /**
    * One delivery, as reported by M2's A3 Goods Received screen. Each (line, batch) is recorded
    * once: a retried request with the same quantities changes nothing and gets the same answer,
-   * while the same batch with a DIFFERENT quantity is refused as a conflict.
-   *
-   * TODO(M2): contract needed — check that each batch belongs to the line's product once M2's
-   * `batch` table is on `main`.
+   * while the same batch with a DIFFERENT quantity is refused as a conflict. A new row must name
+   * a batch M2 has recorded for that line's product.
    */
   async receive(id: string, body: ReceivePurchaseOrder, userId: string): Promise<ReceiptResult> {
     const now = this.clock.now();
@@ -344,6 +390,11 @@ export class PurchaseOrdersService {
             : `Cannot receive goods on a purchase order that is ${po.status.replace('_', ' ')}`,
         );
       }
+
+      await this.checkBatches(
+        tx,
+        fresh.map((r) => ({ batchId: r.batchId, productId: lineById.get(r.poLineId)!.productId })),
+      );
 
       const applied = applyReceipt({ status: po.status, lines }, { lines: fresh });
       this.assertMove(po.status, applied.status, 'receive goods on');

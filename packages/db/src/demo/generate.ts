@@ -9,6 +9,7 @@ import type {
   batches,
   creditEntries,
   productStockPolicies,
+  productSuppliers,
   purchaseOrderLines,
   purchaseOrderReceipts,
   purchaseOrders,
@@ -73,6 +74,7 @@ export interface DemoData {
   routes: Array<typeof routes.$inferInsert>;
   shops: Array<typeof shops.$inferInsert>;
   suppliers: Array<typeof suppliers.$inferInsert>;
+  productSuppliers: Array<typeof productSuppliers.$inferInsert>;
   batches: Array<typeof batches.$inferInsert>;
   productStockPolicies: Array<typeof productStockPolicies.$inferInsert>;
   sales: Array<typeof sales.$inferInsert>;
@@ -157,6 +159,7 @@ export function generateDemoData(ctx: DemoContext): DemoData {
     routes: [],
     shops: [],
     suppliers: [],
+    productSuppliers: [],
     batches: [],
     productStockPolicies: [],
     sales: [],
@@ -465,7 +468,42 @@ export function generateDemoData(ctx: DemoContext): DemoData {
 
   generateWebOrders(ctx, rng, products, data);
   generateScenarios(ctx, rng, product, supplierIds, data);
+  // Last, so that adding these rows did not change any id or figure generated above.
+  generateProductSuppliers(ctx, rng, products, supplierIds, data);
   return data;
+}
+
+/**
+ * Who sells what, and on what terms (M2's `product_supplier`): each product's usual supplier is
+ * the preferred one, and the occasional second source is a little dearer. The reorder screen
+ * groups by these.
+ */
+function generateProductSuppliers(
+  ctx: DemoContext,
+  rng: Rng,
+  products: ProductPlan[],
+  supplierIds: string[],
+  data: DemoData,
+) {
+  const since = colomboAt(shiftDay(ctx.today, -ctx.scale.days - 60), 9);
+  for (const p of products) {
+    const sources = [p.mainSupplier, p.otherSupplier].filter((i): i is number => i !== null);
+    for (const index of sources) {
+      const preferred = index === p.mainSupplier;
+      const cents = Math.round(p.wholesaleCents * p.costRatio * (preferred ? 1 : 1.04));
+      data.productSuppliers.push({
+        id: rng.uuid(),
+        productId: p.id,
+        supplierId: supplierIds[index]!,
+        agreedPrice: money(cents),
+        leadTimeDays: DEMO_SUPPLIERS[index]!.leadTimeDays,
+        moq: null,
+        isPreferred: preferred,
+        createdAt: since,
+        updatedAt: since,
+      });
+    }
+  }
 }
 
 function businessDayOf(instant: Date): string {

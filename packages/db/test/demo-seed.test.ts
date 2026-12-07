@@ -77,6 +77,7 @@ describe('seedDemo on a real database (full scale)', () => {
       'route',
       'shop',
       'supplier',
+      'product_supplier',
       'batch',
       'product_stock_policy',
       'sale',
@@ -168,6 +169,16 @@ describe('seedDemo on a real database (full scale)', () => {
       sql`select coalesce(sum(over_received_qty), 0) n from purchase_order_receipt`,
     );
     expect(Number(over!.n)).toBe(5);
+  });
+
+  it('gives every product one preferred, active supplier for the reorder screen', async () => {
+    const [c] = await rows<{ products: string; preferred: string; others: string }>(sql`select
+      (select count(*) from product) products,
+      (select count(*) from product_supplier ps join supplier s on s.id = ps.supplier_id
+        where ps.is_preferred and s.is_active) preferred,
+      (select count(*) from product_supplier where not is_preferred) others`);
+    expect(Number(c!.preferred)).toBe(Number(c!.products));
+    expect(Number(c!.others)).toBeGreaterThan(0);
   });
 
   it('every completed sale is charged to the ledger exactly once, for its total', async () => {
