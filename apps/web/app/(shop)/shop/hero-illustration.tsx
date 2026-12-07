@@ -35,7 +35,7 @@ export function HeroIllustration({ className }: { className?: string }) {
       className={className}
     >
       {/* sun-like backdrop */}
-      <circle cx={200} cy={190} r={170} className="fill-cream" />
+      <circle cx={200} cy={190} r={170} className="fill-background" />
       <circle
         cx={200}
         cy={190}
@@ -48,8 +48,8 @@ export function HeroIllustration({ className }: { className?: string }) {
       />
 
       {/* tray shadow, rim, brass */}
-      <ellipse cx={200} cy={300} rx={170} ry={44} className="fill-charcoal/15" />
-      <ellipse cx={200} cy={284} rx={168} ry={52} className="fill-brand-deep" />
+      <ellipse cx={200} cy={300} rx={170} ry={44} className="fill-foreground/15" />
+      <ellipse cx={200} cy={284} rx={168} ry={52} className="fill-accent-foreground" />
       <ellipse cx={200} cy={276} rx={158} ry={46} className="fill-gold" />
       <ellipse
         cx={200}
@@ -59,7 +59,7 @@ export function HeroIllustration({ className }: { className?: string }) {
         fill="none"
         strokeWidth={2}
         strokeDasharray="6 6"
-        className="stroke-brand-deep/35"
+        className="stroke-accent-foreground/35"
       />
 
       {/* back row: dodol slabs, kavum pile, aluwa */}
@@ -79,20 +79,20 @@ export function HeroIllustration({ className }: { className?: string }) {
 
       {/* front row: wrapped toffees */}
       <At x={140} y={300} s={1.3}>
-        <Toffee x={0} y={0} wrap="fill-brand" />
+        <Toffee x={0} y={0} wrap="fill-primary" />
       </At>
       <At x={262} y={304} s={1.3}>
-        <Toffee x={0} y={0} wrap="fill-brand-deep" />
+        <Toffee x={0} y={0} wrap="fill-accent-foreground" />
       </At>
       <At x={206} y={318} s={1.1}>
-        <Toffee x={0} y={0} wrap="fill-brand" />
+        <Toffee x={0} y={0} wrap="fill-primary" />
       </At>
 
       {/* sparkles */}
       <Star x={78} y={96} r={16} className="fill-gold" />
-      <Star x={332} y={78} r={12} className="fill-brand" />
+      <Star x={332} y={78} r={12} className="fill-primary" />
       <Star x={352} y={168} r={8} className="fill-gold" />
-      <Star x={52} y={176} r={7} className="fill-brand/70" />
+      <Star x={52} y={176} r={7} className="fill-primary/70" />
     </svg>
   );
 }

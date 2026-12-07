@@ -26,8 +26,8 @@ export function SweetsMarquee({ sweets }: { sweets: string[] }) {
 
   return (
     <section
-      aria-label="Sweets we make"
-      className="relative overflow-hidden bg-brand py-4 text-white"
+      aria-label="Sweets we deliver"
+      className="relative overflow-hidden bg-primary py-4 text-primary-foreground"
     >
       <div
         className={[styles.marqueeTrack, paused ? styles.marqueePaused : '']
@@ -41,12 +41,12 @@ export function SweetsMarquee({ sweets }: { sweets: string[] }) {
           </ul>
         ))}
       </div>
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-linear-to-l from-brand to-transparent motion-reduce:hidden" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-linear-to-l from-primary to-transparent motion-reduce:hidden" />
       <button
         type="button"
         onClick={() => setPaused((p) => !p)}
         aria-pressed={paused}
-        className="absolute top-1/2 right-3 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-brand-deep text-white outline-offset-2 hover:bg-charcoal focus-visible:outline-2 focus-visible:outline-white motion-reduce:hidden"
+        className="absolute top-1/2 right-3 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-accent-foreground text-primary-foreground outline-offset-2 hover:bg-foreground focus-visible:outline-2 focus-visible:outline-primary-foreground motion-reduce:hidden"
       >
         {paused ? (
           <Play className="h-4 w-4" aria-hidden="true" />

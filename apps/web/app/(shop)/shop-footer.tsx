@@ -6,7 +6,7 @@ import { mapsHref, shopContact, telHref, whatsappHref } from '../../lib/shop-con
 import { WaveEdge } from './shop/decorations';
 
 const linkClass =
-  'font-semibold text-white underline-offset-4 hover:text-gold hover:underline focus-visible:outline-2 focus-visible:outline-gold';
+  'font-semibold text-primary-foreground underline-offset-4 hover:text-gold hover:underline focus-visible:outline-2 focus-visible:outline-gold';
 
 /**
  * Footer on every public shop page (M8). Address, phone and WhatsApp come from .env and are
@@ -18,16 +18,16 @@ export function ShopFooter() {
 
   return (
     <footer className="mt-20">
-      <WaveEdge className="block h-8 w-full text-charcoal sm:h-12" />
-      <div className="bg-charcoal text-white">
+      <WaveEdge className="block h-8 w-full text-foreground sm:h-12" />
+      <div className="bg-foreground text-primary-foreground">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-8 pb-12 sm:grid-cols-2 lg:grid-cols-4">
           <section aria-labelledby="footer-about">
             <h2 id="footer-about" className="text-h2 font-extrabold tracking-tight uppercase">
               Jogy <span className="text-gold">Products</span>
             </h2>
-            <p className="mt-3 text-body leading-relaxed text-white/85">
-              Traditional Sri Lankan sweets from Hikkaduwa: kalu dodol, aluwa, kavum, toffee and
-              more.
+            <p className="mt-3 text-body leading-relaxed text-primary-foreground/85">
+              We bring traditional Sri Lankan sweets from trusted local makers to shops,
+              supermarkets and your door.
             </p>
             <nav aria-label="About us" className="mt-4">
               <ul className="flex flex-col gap-2 text-body">
@@ -50,7 +50,7 @@ export function ShopFooter() {
               <h2 id="footer-visit" className="text-h3 font-bold text-gold">
                 Visit us
               </h2>
-              <address className="mt-3 flex items-start gap-2 text-body leading-relaxed text-white/85 not-italic">
+              <address className="mt-3 flex items-start gap-2 text-body leading-relaxed text-primary-foreground/85 not-italic">
                 <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
                 <span>{address}</span>
               </address>
@@ -74,7 +74,7 @@ export function ShopFooter() {
                 {phone && (
                   <li className="flex items-center gap-2">
                     <Phone className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
-                    <span className="text-white/85">Call</span>
+                    <span className="text-primary-foreground/85">Call</span>
                     <a href={telHref(phone)} className={`${linkClass} tabular-nums`}>
                       {phone.display}
                     </a>
@@ -83,7 +83,7 @@ export function ShopFooter() {
                 {whatsapp && (
                   <li className="flex items-center gap-2">
                     <MessageCircle className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
-                    <span className="text-white/85">WhatsApp</span>
+                    <span className="text-primary-foreground/85">WhatsApp</span>
                     <a
                       href={whatsappHref(whatsapp)}
                       target="_blank"
@@ -103,12 +103,12 @@ export function ShopFooter() {
             <h2 id="footer-delivery" className="text-h3 font-bold text-gold">
               Delivery
             </h2>
-            <ul className="mt-3 flex flex-col gap-3 text-body text-white/85">
+            <ul className="mt-3 flex flex-col gap-3 text-body text-primary-foreground/85">
               <li className="flex items-start gap-2">
                 <Truck className="mt-0.5 h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
                 <span>
                   Courier to your door:{' '}
-                  <strong className="font-semibold text-white tabular-nums">
+                  <strong className="font-semibold text-primary-foreground tabular-nums">
                     {formatRs(WEB_DELIVERY_CHARGE)}
                   </strong>{' '}
                   per order
@@ -121,8 +121,8 @@ export function ShopFooter() {
             </ul>
           </section>
         </div>
-        <p className="border-t border-white/15 px-4 py-5 text-center text-caption text-white/75">
-          © {new Date().getFullYear()} Jogy Products · Hikkaduwa, Sri Lanka
+        <p className="border-t border-primary-foreground/15 px-4 py-5 text-center text-caption text-primary-foreground/75">
+          © {new Date().getFullYear()} Jogy Products · Sri Lanka
         </p>
       </div>
     </footer>

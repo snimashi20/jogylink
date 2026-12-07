@@ -9,8 +9,11 @@
  */
 export const SEASONAL_BANNER = '';
 
-/** Small label above the hero headline. Empty = no label. */
-export const HERO_LABEL = 'Homemade in Hikkaduwa';
+/**
+ * Small label above the hero headline. Empty = no label. Jogy Products is a distributor, so
+ * never "homemade" or anything that says we make the sweets.
+ */
+export const HERO_LABEL = '';
 
 /**
  * Alt text for the hero photo at apps/web/public/home/hero.jpg. Describe what the photo really

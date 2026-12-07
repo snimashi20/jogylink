@@ -37,12 +37,17 @@ import { VisitUs } from './visit-us';
 // Same as the catalogue: rendered per request, product list reused for 60 s via publicGet.
 export const dynamic = 'force-dynamic';
 
+// Jogy Products is a DISTRIBUTOR: it buys from local makers and suppliers and delivers. It
+// does not make the sweets, so no wording here may say or imply that it does.
+const HEADLINE = 'Traditional Sri Lankan sweets from trusted local makers, delivered to your door';
+
 const DESCRIPTION =
-  'Traditional Sri Lankan sweets from Jogy Products in Hikkaduwa: kalu dodol, aluwa, kavum, ' +
-  'athirasa, bibikkan and toffee. Order online, delivered by courier, pay cash on delivery.';
+  'Jogy Products delivers traditional Sri Lankan sweets from trusted local makers: kalu dodol, ' +
+  'aluwa, kavum, athirasa, bibikkan and toffee. Order online, delivered by courier, pay cash ' +
+  'on delivery.';
 
 export const metadata: Metadata = {
-  title: 'Jogy Products · Sweet traditions from Hikkaduwa, delivered',
+  title: 'Jogy Products · Traditional Sri Lankan sweets, delivered to your door',
   description: DESCRIPTION,
   keywords: [
     'kalu dodol',
@@ -52,17 +57,23 @@ export const metadata: Metadata = {
     'bibikkan',
     'toffee',
     'Sri Lankan sweets',
-    'Hikkaduwa',
     'cash on delivery',
   ],
   openGraph: {
     type: 'website',
     siteName: 'Jogy Products',
-    title: 'Sweet traditions from Hikkaduwa, delivered to your door',
+    title: HEADLINE,
     description: DESCRIPTION,
     locale: 'en_LK',
   },
 };
+
+/**
+ * Shared shape of the two hero buttons. Plain links rather than @jogylink/ui/shadcn Button:
+ * importing that entry point currently breaks the web typecheck (two @types/react copies).
+ */
+const HERO_BUTTON =
+  'inline-flex h-14 items-center justify-center gap-2 rounded-control text-h3 font-bold outline-offset-2 transition focus-visible:outline-2 focus-visible:outline-ring';
 
 /** How many products the home page shows. The full list is on W2. */
 const FEATURED_COUNT = 4;
@@ -114,8 +125,8 @@ function storeJsonLd(contact: ReturnType<typeof shopContact>) {
     description: DESCRIPTION,
     address: {
       '@type': 'PostalAddress',
+      // The address comes only from SHOP_ADDRESS; nothing about it is hardcoded.
       ...(contact.address ? { streetAddress: contact.address } : {}),
-      addressLocality: 'Hikkaduwa',
       addressCountry: 'LK',
     },
     currenciesAccepted: 'LKR',
@@ -146,7 +157,7 @@ function HeroVisual({ photo }: { photo: string | null }) {
           />
         </div>
       ) : (
-        <div className="relative rounded-modal bg-white/70 p-4 shadow-level-3 backdrop-blur-sm">
+        <div className="relative rounded-modal bg-card/70 p-4 shadow-level-3 backdrop-blur-sm">
           <HeroIllustration className="h-auto w-full" />
         </div>
       )}
@@ -169,9 +180,9 @@ export default async function ShopHomePage() {
       {/* ---------- Hero ---------- */}
       <section
         aria-labelledby="home-title"
-        className="relative overflow-hidden bg-linear-to-br from-cream via-cream to-gold/45"
+        className="relative overflow-hidden bg-linear-to-br from-background via-background to-gold/45"
       >
-        <PalmFrond className="pointer-events-none absolute -top-10 -left-16 h-80 w-80 text-brand-deep/10 sm:h-[28rem] sm:w-[28rem]" />
+        <PalmFrond className="pointer-events-none absolute -top-10 -left-16 h-80 w-80 text-accent-foreground/10 sm:h-[28rem] sm:w-[28rem]" />
         <WavePattern
           id="hero-waves"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full text-gold/50"
@@ -179,17 +190,17 @@ export default async function ShopHomePage() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-10 pb-16 sm:pt-14 lg:grid-cols-12 lg:gap-8 lg:pt-20 lg:pb-24">
           <div className="lg:col-span-7">
             {HERO_LABEL && (
-              <p className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-white/80 px-4 py-1.5 text-caption font-bold tracking-wide text-brand-deep uppercase shadow-level-1">
+              <p className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-card/80 px-4 py-1.5 text-caption font-bold tracking-wide text-accent-foreground uppercase shadow-level-1">
                 <MapPin className="h-4 w-4" aria-hidden="true" />
                 {HERO_LABEL}
               </p>
             )}
             <h1
               id="home-title"
-              className="mt-5 text-[40px] leading-[1.05] font-extrabold tracking-tight text-charcoal sm:text-[52px] lg:text-[64px]"
+              className="mt-5 text-[40px] leading-[1.05] font-extrabold tracking-tight text-foreground sm:text-[52px] lg:text-[64px]"
             >
-              Sweet traditions from Hikkaduwa,{' '}
-              <span className="relative whitespace-nowrap text-brand">
+              Traditional Sri Lankan sweets from trusted local makers,{' '}
+              <span className="relative whitespace-nowrap text-primary">
                 delivered
                 <svg
                   viewBox="0 0 200 12"
@@ -208,16 +219,16 @@ export default async function ShopHomePage() {
               </span>{' '}
               to your door
             </h1>
-            <p className="mt-6 max-w-xl text-h3 leading-relaxed font-normal text-charcoal">
-              Kalu dodol, aluwa, kavum, toffee and more Sri Lankan favourites. Order online and pay
-              the courier in cash when your sweets arrive.
+            <p className="mt-6 max-w-xl text-h3 leading-relaxed font-normal text-foreground">
+              Kalu dodol, aluwa, kavum, toffee and more, from local producers and suppliers we
+              trust. Order online and pay the courier in cash when your sweets arrive.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               {/* The ONE primary action on this screen. A link, so it works before JS loads. */}
               <Link
                 href="/catalogue"
-                className="group inline-flex h-14 items-center justify-center gap-2 rounded-control bg-brand px-8 text-h3 font-bold text-white shadow-level-2 outline-offset-2 transition hover:bg-brand-deep focus-visible:outline-2 focus-visible:outline-brand"
+                className={`group ${HERO_BUTTON} bg-primary px-8 text-primary-foreground shadow-level-2 hover:bg-accent-foreground`}
               >
                 Shop now
                 <ArrowRight
@@ -227,24 +238,24 @@ export default async function ShopHomePage() {
               </Link>
               <a
                 href="#track"
-                className="inline-flex h-14 items-center justify-center gap-2 rounded-control border-2 border-charcoal bg-white/80 px-7 text-h3 font-bold text-charcoal outline-offset-2 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-brand"
+                className={`${HERO_BUTTON} border-2 border-foreground bg-card/80 px-7 text-foreground hover:bg-card`}
               >
                 <PackageSearch className="h-5 w-5" aria-hidden="true" />
                 Track my order
               </a>
             </div>
 
-            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-body font-semibold text-charcoal">
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-body font-semibold text-foreground">
               <li className="flex items-center gap-2">
-                <Banknote className="h-5 w-5 text-brand-deep" aria-hidden="true" />
+                <Banknote className="h-5 w-5 text-accent-foreground" aria-hidden="true" />
                 Cash on Delivery
               </li>
               <li className="flex items-center gap-2">
-                <Truck className="h-5 w-5 text-brand-deep" aria-hidden="true" />
+                <Truck className="h-5 w-5 text-accent-foreground" aria-hidden="true" />
                 Courier delivery {formatRs(WEB_DELIVERY_CHARGE)}
               </li>
               <li className="flex items-center gap-2">
-                <Smartphone className="h-5 w-5 text-brand-deep" aria-hidden="true" />
+                <Smartphone className="h-5 w-5 text-accent-foreground" aria-hidden="true" />
                 No account needed
               </li>
             </ul>
@@ -265,17 +276,20 @@ export default async function ShopHomePage() {
         className="mx-auto max-w-6xl scroll-mt-4 px-4 pt-16 sm:pt-20"
       >
         <Reveal>
-          <p className="text-caption font-bold tracking-widest text-brand-deep uppercase">
+          <p className="text-caption font-bold tracking-widest text-accent-foreground uppercase">
             Simple as 1, 2, 3, 4
           </p>
-          <h2 id="how-title" className="mt-1 text-h1 font-extrabold text-charcoal sm:text-display">
+          <h2
+            id="how-title"
+            className="mt-1 text-h1 font-extrabold text-foreground sm:text-display"
+          >
             How ordering works
           </h2>
           <div className="relative mt-10">
             {/* desktop: one line joining the four numbers */}
             <div
               aria-hidden="true"
-              className="absolute top-7 right-[12.5%] left-[12.5%] hidden h-1 rounded-full bg-linear-to-r from-brand via-gold to-brand-deep lg:block"
+              className="absolute top-7 right-[12.5%] left-[12.5%] hidden h-1 rounded-full bg-linear-to-r from-primary via-gold to-accent-foreground lg:block"
             />
             <ol className="relative grid gap-10 lg:grid-cols-4 lg:gap-6">
               {STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -292,16 +306,18 @@ export default async function ShopHomePage() {
                   )}
                   <span
                     aria-hidden="true"
-                    className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand text-h2 font-extrabold text-white shadow-level-2 ring-8 ring-cream tabular-nums"
+                    className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-h2 font-extrabold text-primary-foreground shadow-level-2 ring-8 ring-background tabular-nums"
                   >
                     {i + 1}
                   </span>
                   <div className="pt-1 lg:pt-0">
-                    <h3 className="flex items-center gap-2 text-h2 font-bold text-charcoal lg:justify-center">
-                      <Icon className="h-5 w-5 text-brand-deep" aria-hidden="true" />
+                    <h3 className="flex items-center gap-2 text-h2 font-bold text-foreground lg:justify-center">
+                      <Icon className="h-5 w-5 text-accent-foreground" aria-hidden="true" />
                       {title}
                     </h3>
-                    <p className="mt-2 max-w-xs text-body leading-relaxed text-charcoal">{text}</p>
+                    <p className="mt-2 max-w-xs text-body leading-relaxed text-foreground">
+                      {text}
+                    </p>
                   </div>
                 </li>
               ))}
@@ -313,26 +329,26 @@ export default async function ShopHomePage() {
       {/* ---------- Featured products ---------- */}
       <section
         aria-labelledby="featured-title"
-        className="mt-16 bg-linear-to-b from-cream via-gold/15 to-cream py-16 sm:mt-20"
+        className="mt-16 bg-linear-to-b from-background via-gold/15 to-background py-16 sm:mt-20"
       >
         <Reveal className="mx-auto max-w-6xl px-4">
           <SeasonalBanner text={SEASONAL_BANNER} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="flex items-center gap-2 text-caption font-bold tracking-widest text-brand-deep uppercase">
+              <p className="flex items-center gap-2 text-caption font-bold tracking-widest text-accent-foreground uppercase">
                 <Sparkle className="h-3 w-3 text-gold" />
                 Traditional favourites
               </p>
               <h2
                 id="featured-title"
-                className="mt-1 text-h1 font-extrabold text-charcoal sm:text-display"
+                className="mt-1 text-h1 font-extrabold text-foreground sm:text-display"
               >
-                Our sweets
+                Featured sweets
               </h2>
             </div>
             <Link
               href="/catalogue"
-              className="group inline-flex items-center gap-1 text-h3 font-bold text-brand-deep underline-offset-4 hover:underline"
+              className="group inline-flex items-center gap-1 text-h3 font-bold text-accent-foreground underline-offset-4 hover:underline"
             >
               See all products
               <ArrowRight
@@ -342,9 +358,9 @@ export default async function ShopHomePage() {
             </Link>
           </div>
           {products.length === 0 ? (
-            <p className="mt-8 rounded-modal border border-sand bg-white p-8 text-body text-charcoal shadow-level-1">
+            <p className="mt-8 rounded-modal border border-border bg-card p-8 text-body text-card-foreground shadow-level-1">
               We could not show our products just now.{' '}
-              <Link href="/catalogue" className="font-semibold text-brand-deep underline">
+              <Link href="/catalogue" className="font-semibold text-accent-foreground underline">
                 Open the full product list
               </Link>
               .
@@ -362,20 +378,20 @@ export default async function ShopHomePage() {
         className="mx-auto max-w-6xl scroll-mt-4 px-4 pt-4"
       >
         <Reveal>
-          <div className="relative overflow-hidden rounded-modal border border-sand bg-white p-6 shadow-level-2 sm:p-10">
+          <div className="relative overflow-hidden rounded-modal border border-border bg-card p-6 text-card-foreground shadow-level-2 sm:p-10">
             <div
               aria-hidden="true"
               className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-gold/30"
             />
             <div className="relative grid gap-6 md:grid-cols-[2fr_3fr] md:items-start">
               <div>
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/10 text-brand-deep">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-accent-foreground">
                   <PackageSearch className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <h2 id="track-title" className="mt-4 text-h1 font-extrabold text-charcoal">
+                <h2 id="track-title" className="mt-4 text-h1 font-extrabold text-foreground">
                   Track your order
                 </h2>
-                <p className="mt-2 text-body leading-relaxed text-charcoal">
+                <p className="mt-2 text-body leading-relaxed text-foreground">
                   Already ordered? Paste the link from your order SMS to see where your sweets are.
                   Lost the SMS? Call or WhatsApp us with your name and phone number.
                 </p>

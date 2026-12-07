@@ -26,12 +26,12 @@ export default async function CataloguePage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Our products</h1>
-      <p className="mt-1 text-body text-stone">
+      <h1 className="text-h1 font-bold text-foreground">Our products</h1>
+      <p className="mt-1 text-body text-muted-foreground">
         Prices include the product only. Delivery is added at checkout.
       </p>
       {products.length === 0 ? (
-        <p className="mt-8 text-body text-stone">
+        <p className="mt-8 text-body text-muted-foreground">
           No products are available online right now. Please check back soon.
         </p>
       ) : (

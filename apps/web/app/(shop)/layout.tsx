@@ -5,7 +5,7 @@ import { ShopHeader } from './shop-header';
 /** The public website for individual customers (M8). No login needed anywhere in this group. */
 export default function ShopLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-cream">
+    <div className="flex min-h-screen flex-col bg-background">
       <ShopHeader />
       <div className="flex-1">{children}</div>
       <ShopFooter />

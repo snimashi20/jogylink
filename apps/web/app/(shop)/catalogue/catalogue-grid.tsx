@@ -31,7 +31,7 @@ export function CatalogueGrid({ products }: { products: ShopProduct[] }) {
 
   return (
     <>
-      <p role="status" aria-live="polite" className="mt-4 min-h-6 text-body text-charcoal">
+      <p role="status" aria-live="polite" className="mt-4 min-h-6 text-body text-foreground">
         {message}
       </p>
       <ul className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4">

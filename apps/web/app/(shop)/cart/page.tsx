@@ -23,12 +23,12 @@ export default async function CartPage() {
   }).then(sellableOnline);
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Your cart</h1>
+      <h1 className="text-h1 font-bold text-foreground">Your cart</h1>
       {result.kind === 'ok' ? (
         <CartView products={result.data} />
       ) : (
         // Never "your cart is empty" here: the cart is still in the browser, only the prices failed.
-        <p role="alert" className="mt-6 text-body text-charcoal">
+        <p role="alert" className="mt-6 text-body text-foreground">
           We could not load prices just now. Your cart is saved. Please try again in a moment.
         </p>
       )}

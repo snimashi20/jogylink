@@ -48,7 +48,11 @@ describe('W1 home page', () => {
 
     const h1 = screen.getAllByRole('heading', { level: 1 });
     expect(h1).toHaveLength(1);
-    expect(h1[0]).toHaveTextContent(/Sweet traditions from Hikkaduwa, delivered to your door/);
+    expect(h1[0]).toHaveTextContent(
+      'Traditional Sri Lankan sweets from trusted local makers, delivered to your door',
+    );
+    // "delivered" stays highlighted
+    expect(within(h1[0]!).getByText('delivered')).toHaveClass('text-primary');
     expect(screen.getByRole('link', { name: /Shop now/ })).toHaveAttribute('href', '/catalogue');
     expect(screen.getByRole('link', { name: /Track my order/ })).toHaveAttribute('href', '#track');
     expect(document.getElementById('track')).toContainElement(
@@ -56,11 +60,24 @@ describe('W1 home page', () => {
     );
   });
 
-  it('shows the hero label and draws the sweets while there is no hero photo', async () => {
+  it('draws the sweets while there is no hero photo', async () => {
     mockApi(200, []);
     await renderHome();
-    expect(screen.getByText('Homemade in Hikkaduwa')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Illustration: a brass tray/ })).toBeInTheDocument();
+  });
+
+  it('never says or implies that Jogy Products makes the sweets (it is a distributor)', async () => {
+    vi.stubEnv('SHOP_ADDRESS', '');
+    mockApi(200, [product(1)]);
+    const { container } = render(await ShopHomePage());
+    render(<ShopFooter />, { container: container.appendChild(document.createElement('div')) });
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/homemade|home-made|our kitchen|our recipe|we make|made by us/i);
+    expect(text).not.toMatch(/sweet traditions/i);
+    // Hikkaduwa is only our location (address, Visit us), not part of the pitch.
+    expect(text).not.toMatch(/Hikkaduwa/);
+    expect(metadata.title).not.toMatch(/Hikkaduwa/);
+    expect(metadata.description).toMatch(/trusted local makers/);
   });
 
   it('shows "How ordering works" as four numbered steps, in order', async () => {
@@ -82,7 +99,7 @@ describe('W1 home page', () => {
   it('lists the sweets in the marquee once for screen readers, with a pause button', async () => {
     mockApi(200, []);
     await renderHome();
-    const strip = screen.getByRole('region', { name: 'Sweets we make' });
+    const strip = screen.getByRole('region', { name: 'Sweets we deliver' });
     expect(
       within(strip)
         .getAllByRole('listitem')
@@ -115,7 +132,7 @@ describe('W1 home page', () => {
       expect.stringMatching(/\/shop\/products$/),
       expect.anything(),
     );
-    const featured = screen.getByRole('heading', { name: 'Our sweets' }).closest('section')!;
+    const featured = screen.getByRole('heading', { name: 'Featured sweets' }).closest('section')!;
     expect(within(featured).getAllByRole('article')).toHaveLength(4);
     expect(within(featured).queryByText('Loose Aluwa')).toBeNull();
     expect(within(featured).getByText('Kalu Dodol 2')).toBeInTheDocument();

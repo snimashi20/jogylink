@@ -27,11 +27,11 @@ export function sweetKind(name: string): SweetKind {
 }
 
 const PALETTES = [
-  { bg: 'fill-gold/30', dots: 'fill-gold', wrap: 'fill-brand' },
-  { bg: 'fill-brand/10', dots: 'fill-brand/30', wrap: 'fill-brand-deep' },
-  { bg: 'fill-sand', dots: 'fill-stone/30', wrap: 'fill-brand' },
-  { bg: 'fill-gold/50', dots: 'fill-cream', wrap: 'fill-brand-deep' },
-  { bg: 'fill-cream', dots: 'fill-gold/60', wrap: 'fill-brand' },
+  { bg: 'fill-gold/30', dots: 'fill-gold', wrap: 'fill-primary' },
+  { bg: 'fill-primary/10', dots: 'fill-primary/30', wrap: 'fill-accent-foreground' },
+  { bg: 'fill-border', dots: 'fill-muted-foreground/30', wrap: 'fill-primary' },
+  { bg: 'fill-gold/50', dots: 'fill-background', wrap: 'fill-accent-foreground' },
+  { bg: 'fill-background', dots: 'fill-gold/60', wrap: 'fill-primary' },
 ] as const;
 
 /** Small, stable string hash (FNV-1a). Same name, same colour, on server and client. */
@@ -51,9 +51,21 @@ export const paletteIndex = (name: string) => nameHash(name.trim().toLowerCase()
 function Kavum({ x, y }: { x: number; y: number }) {
   return (
     <g>
-      <circle cx={x} cy={y} r={24} className="fill-gold stroke-brand-deep/40" strokeWidth={2} />
-      <circle cx={x} cy={y - 22} r={7} className="fill-gold stroke-brand-deep/40" strokeWidth={2} />
-      <ellipse cx={x - 8} cy={y - 8} rx={8} ry={5} className="fill-white/50" />
+      <circle
+        cx={x}
+        cy={y}
+        r={24}
+        className="fill-gold stroke-accent-foreground/40"
+        strokeWidth={2}
+      />
+      <circle
+        cx={x}
+        cy={y - 22}
+        r={7}
+        className="fill-gold stroke-accent-foreground/40"
+        strokeWidth={2}
+      />
+      <ellipse cx={x - 8} cy={y - 8} rx={8} ry={5} className="fill-card/50" />
     </g>
   );
 }
@@ -63,13 +75,13 @@ function Diamond({ x, y }: { x: number; y: number }) {
     <g>
       <polygon
         points={`${x},${y - 20} ${x + 26},${y} ${x},${y + 20} ${x - 26},${y}`}
-        className="fill-cream stroke-stone/70"
+        className="fill-background stroke-muted-foreground/70"
         strokeWidth={2}
         strokeLinejoin="round"
       />
       <polygon
         points={`${x},${y - 11} ${x + 14},${y} ${x},${y + 11} ${x - 14},${y}`}
-        className="fill-sand"
+        className="fill-border"
       />
     </g>
   );
@@ -78,8 +90,8 @@ function Diamond({ x, y }: { x: number; y: number }) {
 function Slab({ x, y }: { x: number; y: number }) {
   return (
     <g>
-      <rect x={x - 22} y={y - 12} width={44} height={24} rx={5} className="fill-charcoal" />
-      <rect x={x - 16} y={y - 8} width={20} height={4} rx={2} className="fill-white/25" />
+      <rect x={x - 22} y={y - 12} width={44} height={24} rx={5} className="fill-foreground" />
+      <rect x={x - 16} y={y - 8} width={20} height={4} rx={2} className="fill-card/25" />
     </g>
   );
 }
@@ -90,7 +102,7 @@ function Toffee({ x, y, wrap }: { x: number; y: number; wrap: string }) {
       <polygon points={`${x - 16},${y} ${x - 32},${y - 12} ${x - 32},${y + 12}`} className={wrap} />
       <polygon points={`${x + 16},${y} ${x + 32},${y - 12} ${x + 32},${y + 12}`} className={wrap} />
       <rect x={x - 18} y={y - 12} width={36} height={24} rx={10} className={wrap} />
-      <rect x={x - 4} y={y - 12} width={8} height={24} className="fill-white/40" />
+      <rect x={x - 4} y={y - 12} width={8} height={24} className="fill-card/40" />
     </g>
   );
 }
@@ -98,9 +110,9 @@ function Toffee({ x, y, wrap }: { x: number; y: number; wrap: string }) {
 function Athirasa({ x, y }: { x: number; y: number }) {
   return (
     <g>
-      <ellipse cx={x} cy={y + 4} rx={34} ry={13} className="fill-charcoal" />
-      <ellipse cx={x} cy={y} rx={34} ry={13} className="fill-brand-deep" />
-      <ellipse cx={x - 10} cy={y - 3} rx={10} ry={3} className="fill-white/25" />
+      <ellipse cx={x} cy={y + 4} rx={34} ry={13} className="fill-foreground" />
+      <ellipse cx={x} cy={y} rx={34} ry={13} className="fill-accent-foreground" />
+      <ellipse cx={x - 10} cy={y - 3} rx={10} ry={3} className="fill-card/25" />
     </g>
   );
 }
@@ -108,10 +120,17 @@ function Athirasa({ x, y }: { x: number; y: number }) {
 function Bibikkan({ x, y }: { x: number; y: number }) {
   return (
     <g>
-      <rect x={x - 36} y={y - 14} width={72} height={30} rx={4} className="fill-brand-deep" />
+      <rect
+        x={x - 36}
+        y={y - 14}
+        width={72}
+        height={30}
+        rx={4}
+        className="fill-accent-foreground"
+      />
       <rect x={x - 36} y={y - 18} width={72} height={10} rx={4} className="fill-gold" />
       {[-24, -10, 6, 20].map((dx) => (
-        <circle key={dx} cx={x + dx} cy={y + 4 + (dx % 3)} r={2.5} className="fill-cream" />
+        <circle key={dx} cx={x + dx} cy={y + 4 + (dx % 3)} r={2.5} className="fill-background" />
       ))}
     </g>
   );
@@ -213,9 +232,9 @@ export function ProductIllustration({ name, label, className }: ProductIllustrat
         <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} className={p.dots} />
       ))}
       {/* plate */}
-      <ellipse cx={100} cy={142} rx={80} ry={26} className="fill-charcoal/10" />
-      <ellipse cx={100} cy={136} rx={80} ry={26} className="fill-white" />
-      <ellipse cx={100} cy={134} rx={62} ry={18} className="fill-cream" />
+      <ellipse cx={100} cy={142} rx={80} ry={26} className="fill-foreground/10" />
+      <ellipse cx={100} cy={136} rx={80} ry={26} className="fill-card" />
+      <ellipse cx={100} cy={134} rx={62} ry={18} className="fill-background" />
       <Sweets kind={kind} wrap={p.wrap} />
     </svg>
   );
