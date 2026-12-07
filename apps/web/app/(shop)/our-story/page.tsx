@@ -6,31 +6,35 @@ import { Breadcrumb, StatusChip } from '../shop-ui';
 export const metadata: Metadata = {
   title: 'Our Story · Jogy Products',
   description:
-    'How Jogy Products connects local Sri Lankan sweet producers with retail shops and households with batch-tracked freshness.',
+    'Jogy Products is a sweets distributor in Thelwatta, Hikkaduwa buying traditional Sri Lankan sweets from local suppliers and producers.',
 };
 
 const PILLARS = [
   {
     id: 'producers',
     icon: Users,
-    title: 'Supporting small local producers',
-    body: 'Small and rural sweet makers produce traditional Sri Lankan favourites in focused batches. Jogy Products connects their craft to hundreds of retail shelves and online buyers without requiring producers to manage software or delivery fleets.',
+    title: 'Buying from local suppliers & producers',
+    body: 'Jogy Products does not manufacture sweets itself. We buy traditional Sri Lankan sweets directly from trusted local suppliers and producers so small makers can reach wider markets.',
   },
   {
     id: 'freshness',
     icon: ShieldCheck,
     title: 'Batch-level freshness & accountability',
-    body: 'Every pack received from a producer is tracked with its batch code, production date, and expiry date. Quality inspections and first-expiry-first-out stock handling help ensure sweets arrive fresh.',
+    body: 'Every pack received from a supplier is logged with its batch code, production date, and expiry date. Quality inspections and expiry-first rotation keep distributed stock fresh.',
   },
   {
     id: 'channels',
     icon: Store,
-    title: 'Serving retail shops and families fairly',
-    body: 'Retail shops across our distribution routes remain the heart of our business. Online retail packs are priced separately above shop trade rates so individual buyers enjoy home courier delivery while local shops stay competitive.',
+    title: 'Lorry routes & courier delivery',
+    body: 'We deliver by lorry to retail shops and supermarkets across our distribution routes, and sell online to individual customers with courier delivery and cash on delivery.',
   },
 ] as const;
 
-/** W10 — Our Story. Uses verified Jogy Products business facts without inventing unverified history. */
+/**
+ * W10 — Our Story.
+ * Accurately describes Jogy Products as a sweets distributor in Thelwatta, Hikkaduwa
+ * (not a manufacturer) and intentionally omits any unconfirmed founding year.
+ */
 export default function OurStoryPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
@@ -39,20 +43,21 @@ export default function OurStoryPage() {
       <section className="mt-4 rounded-card border border-sand bg-white p-6 shadow-level-1 sm:p-8">
         <StatusChip
           tone="info"
-          label="Sri Lankan Traditional Sweets"
+          label="Sweets Distributor · Thelwatta, Hikkaduwa"
           icon={<Award className="h-3.5 w-3.5" />}
           size="md"
         />
         <h1 className="mt-3 text-h1 font-bold text-charcoal">Our story</h1>
         <p className="mt-3 max-w-3xl text-body text-charcoal">
-          Jogy Products is a Sri Lankan sweets distribution business built around a simple promise:
-          bring authentic sweets made by small local producers to retail shops and households with
-          consistent freshness and dependable delivery.
+          Jogy Products is a sweets distributor in Thelwatta, Hikkaduwa. We buy traditional Sri
+          Lankan sweets from local suppliers and producers, deliver them by lorry to retail shops
+          and supermarkets, and sell online to individual customers with courier delivery and cash
+          on delivery.
         </p>
         <p className="mt-3 max-w-3xl text-body text-stone">
-          From Kalu Dodol, Kavum, and Kokis to Kithul Treacle and Jaggery, our team coordinates
-          between independent sweet producers, retail shopkeepers, and direct online customers
-          across Sri Lanka.
+          From Kalu Dodol, Kavum, and Kokis to Kithul Treacle and Jaggery, our focus is careful
+          sourcing from regional makers, clear batch expiry tracking, and reliable delivery across
+          Sri Lanka.
         </p>
       </section>
 
@@ -79,8 +84,8 @@ export default function OurStoryPage() {
       <section className="mt-8 rounded-card border border-sand bg-white p-6">
         <h2 className="text-h2 font-semibold text-charcoal">Explore Jogy Products</h2>
         <p className="mt-1 text-body text-stone">
-          Order retail packs directly to your door, explore seasonal gift boxes, or reach out about
-          stocking Jogy Products in your shop.
+          Order retail packs online with courier delivery and cash on delivery, explore custom
+          festival gift assortments, or enquire about stocking Jogy Products in your shop.
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link

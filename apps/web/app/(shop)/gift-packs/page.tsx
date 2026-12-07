@@ -72,9 +72,10 @@ export default function GiftPacksPage() {
         </div>
         <h1 className="mt-3 text-h1 font-bold text-charcoal">Festival &amp; gift packs</h1>
         <p className="mt-2 max-w-2xl text-body text-charcoal">
-          Share traditional Sri Lankan sweets with family, colleagues, and overseas loved ones.
-          Every pack is assembled from batch-tracked stock so production and expiry dates stay
-          clear.
+          Share traditional Sri Lankan sweets sourced from local suppliers and producers with
+          family, colleagues, and guests. Rather than fixed pre-packed gift boxes, we offer custom
+          assortments — mix individual packs from our online catalogue or request a tailored bulk
+          festival order.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">

@@ -1,7 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Clock, Mail, MapPin, Phone, Truck } from 'lucide-react';
+import { Clock, Mail, MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
+import {
+  mailtoHref,
+  mapsHref,
+  shopContact,
+  telHref,
+  whatsappHref,
+} from '../../../lib/shop-contact';
 import { Breadcrumb, StatusChip } from '../shop-ui';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Contact · Jogy Products',
@@ -9,49 +18,24 @@ export const metadata: Metadata = {
     'Customer support, online order tracking guidance, and trade enquiry channels for Jogy Products.',
 };
 
-const CONTACT_CHANNELS = [
-  {
-    id: 'phone',
-    icon: Phone,
-    title: 'Phone & WhatsApp',
-    detail: 'Official phone / WhatsApp number to be added by Jogy Products before launch.',
-  },
-  {
-    id: 'email',
-    icon: Mail,
-    title: 'Email',
-    detail: 'Official customer & trade email address to be added by Jogy Products before launch.',
-  },
-  {
-    id: 'address',
-    icon: MapPin,
-    title: 'Distribution address',
-    detail: 'Warehouse / dispatch address to be confirmed by Jogy Products.',
-  },
-  {
-    id: 'hours',
-    icon: Clock,
-    title: 'Opening hours',
-    detail: 'Business hours to be confirmed by Jogy Products.',
-  },
-] as const;
-
 /**
  * W11 — Contact page.
- * Does not publish unverified phone numbers, emails, street addresses, or opening hours.
+ * Reads phone, WhatsApp, email and address from `shopContact()` (.env); leaves unconfigured
+ * channels out and states that customers can order online any time instead of fixed hours.
  */
 export default function ContactPage() {
+  const { phone, whatsapp, email, address } = shopContact();
+
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <Breadcrumb items={[{ label: 'Products', href: '/catalogue' }, { label: 'Contact' }]} />
 
       <section className="mt-4 rounded-card border border-sand bg-white p-6 shadow-level-1 sm:p-8">
-        <StatusChip tone="watch" label="Contact Details Pending Confirmation" size="md" />
+        <StatusChip tone="safe" label="Order online any time" size="md" />
         <h1 className="mt-3 text-h1 font-bold text-charcoal">Contact Jogy Products</h1>
         <p className="mt-2 max-w-2xl text-body text-charcoal">
-          For retail shop stocking, supermarket supply, or bulk festival gift packs, send your
-          request through our trade enquiry page. For existing online orders, use the private
-          tracking link sent in your order SMS.
+          Reach us using the same customer and trade contact channels below for online retail
+          orders, shop restocking, supermarket supply, or bulk festival gift packs.
         </p>
       </section>
 
@@ -60,15 +44,103 @@ export default function ContactPage() {
           Direct contact channels
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {CONTACT_CHANNELS.map(({ id, icon: Icon, title, detail }) => (
-            <article key={id} className="rounded-card border border-sand bg-white p-6">
+          {phone ? (
+            <article className="rounded-card border border-sand bg-white p-6">
               <div className="flex items-center gap-2 text-brand-deep">
-                <Icon aria-hidden="true" className="h-5 w-5" />
-                <h3 className="text-h3 font-semibold text-charcoal">{title}</h3>
+                <Phone aria-hidden="true" className="h-5 w-5" />
+                <h3 className="text-h3 font-semibold text-charcoal">
+                  Phone (Customer &amp; Trade)
+                </h3>
               </div>
-              <p className="mt-2 text-body text-stone">{detail}</p>
+              <p className="mt-2 text-body text-stone">
+                Call us directly for online retail help, shop deliveries, or trade enquiries.
+              </p>
+              <p className="mt-3">
+                <a
+                  href={telHref(phone)}
+                  className="text-body font-semibold text-brand-deep tabular-nums hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  {phone.display}
+                </a>
+              </p>
             </article>
-          ))}
+          ) : null}
+
+          {whatsapp ? (
+            <article className="rounded-card border border-sand bg-white p-6">
+              <div className="flex items-center gap-2 text-brand-deep">
+                <MessageCircle aria-hidden="true" className="h-5 w-5" />
+                <h3 className="text-h3 font-semibold text-charcoal">WhatsApp</h3>
+              </div>
+              <p className="mt-2 text-body text-stone">
+                Send a message on WhatsApp for quick product questions, order checks, or trade
+                enquiries.
+              </p>
+              <p className="mt-3">
+                <a
+                  href={whatsappHref(whatsapp)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-body font-semibold text-brand-deep tabular-nums hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  WhatsApp {whatsapp.display}
+                  <span className="sr-only"> (opens WhatsApp)</span>
+                </a>
+              </p>
+            </article>
+          ) : null}
+
+          {email ? (
+            <article className="rounded-card border border-sand bg-white p-6">
+              <div className="flex items-center gap-2 text-brand-deep">
+                <Mail aria-hidden="true" className="h-5 w-5" />
+                <h3 className="text-h3 font-semibold text-charcoal">Email</h3>
+              </div>
+              <p className="mt-2 text-body text-stone">
+                Write to us for retail order questions, supplier queries, or bulk festival quotes.
+              </p>
+              <p className="mt-3">
+                <a
+                  href={mailtoHref(email)}
+                  className="text-body font-semibold text-brand-deep break-all hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  {email}
+                </a>
+              </p>
+            </article>
+          ) : null}
+
+          {address ? (
+            <article className="rounded-card border border-sand bg-white p-6">
+              <div className="flex items-center gap-2 text-brand-deep">
+                <MapPin aria-hidden="true" className="h-5 w-5" />
+                <h3 className="text-h3 font-semibold text-charcoal">Distribution address</h3>
+              </div>
+              <address className="mt-2 text-body text-charcoal not-italic">{address}</address>
+              <p className="mt-3">
+                <a
+                  href={mapsHref(address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-body font-semibold text-brand-deep hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  Get directions
+                  <span className="sr-only"> (opens Google Maps)</span>
+                </a>
+              </p>
+            </article>
+          ) : null}
+
+          <article className="rounded-card border border-sand bg-white p-6">
+            <div className="flex items-center gap-2 text-brand-deep">
+              <Clock aria-hidden="true" className="h-5 w-5" />
+              <h3 className="text-h3 font-semibold text-charcoal">Online ordering</h3>
+            </div>
+            <p className="mt-2 text-body text-charcoal">
+              Order online any time — our online catalogue accepts orders 24/7 with courier delivery
+              across Sri Lanka and cash on delivery.
+            </p>
+          </article>
         </div>
       </section>
 

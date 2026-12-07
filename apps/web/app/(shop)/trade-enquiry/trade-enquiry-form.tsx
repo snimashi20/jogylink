@@ -1,8 +1,9 @@
 'use client';
 
 import { useId, useState, type FormEvent } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Mail, MessageCircle } from 'lucide-react';
 import { Button, FormField, StatusChip } from '@jogylink/ui';
+import { mailtoHref, whatsappHref, type ContactNumber } from '../../../lib/shop-contact';
 import {
   TRADE_ENQUIRY_LABELS,
   TRADE_ENQUIRY_TYPES,
@@ -30,7 +31,12 @@ function generateEnquiryReference(): string {
   return `ENQ-${random}`;
 }
 
-export function TradeEnquiryForm() {
+export interface TradeEnquiryFormProps {
+  whatsapp?: ContactNumber | null;
+  email?: string | null;
+}
+
+export function TradeEnquiryForm({ whatsapp = null, email = null }: TradeEnquiryFormProps) {
   const [values, setValues] = useState<TradeEnquiryFormValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<TradeEnquiryFormErrors>({});
   const [submitted, setSubmitted] = useState<TradeEnquirySubmission | null>(null);
@@ -73,6 +79,9 @@ export function TradeEnquiryForm() {
   }
 
   if (submitted) {
+    const summaryText = formatEnquirySummaryText(submitted);
+    const emailSubject = `Trade enquiry ${submitted.reference} — ${submitted.businessName}`;
+
     return (
       <section
         role="status"
@@ -84,9 +93,8 @@ export function TradeEnquiryForm() {
           Trade enquiry prepared ({submitted.reference})
         </h2>
         <p className="mt-2 text-body text-stone">
-          Your enquiry details have been validated and formatted below. Note: this form prepares a
-          summary on your device without submitting to a remote server yet — copy the summary to
-          share with Jogy Products via phone, WhatsApp, or email once contact details are active.
+          Your enquiry details are validated and formatted below. Send this summary straight to Jogy
+          Products on WhatsApp or by email, or copy it to share over a call.
         </p>
 
         <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-sand pt-4 text-body sm:grid-cols-2">
@@ -127,7 +135,35 @@ export function TradeEnquiryForm() {
         </dl>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button type="button" size="web" onClick={() => void handleCopy()}>
+          {whatsapp ? (
+            <a
+              href={whatsappHref(whatsapp, summaryText)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-control bg-brand px-5 text-body font-semibold text-white transition-colors hover:bg-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              <MessageCircle aria-hidden="true" className="h-4 w-4" />
+              Send on WhatsApp
+              <span className="sr-only"> (opens WhatsApp)</span>
+            </a>
+          ) : null}
+
+          {email ? (
+            <a
+              href={mailtoHref(email, emailSubject, summaryText)}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-control border border-charcoal bg-white px-5 text-body font-semibold text-charcoal transition-colors hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              <Mail aria-hidden="true" className="h-4 w-4" />
+              Send by email
+            </a>
+          ) : null}
+
+          <Button
+            type="button"
+            variant={whatsapp ? 'secondary' : 'primary'}
+            size="web"
+            onClick={() => void handleCopy()}
+          >
             {copied ? (
               <>
                 <Check aria-hidden="true" className="h-4 w-4" />
@@ -261,7 +297,7 @@ export function TradeEnquiryForm() {
           aria-required="true"
           aria-invalid={errors.message ? true : undefined}
           aria-describedby={errors.message ? messageErrorId : undefined}
-          placeholder="Tell us which traditional sweets or festival gift packs you need and your preferred delivery window."
+          placeholder="Tell us which traditional sweets or custom festival gift packs you need and your preferred delivery window."
           value={values.message}
           onChange={(e) => setField('message', e.target.value)}
           className={[
