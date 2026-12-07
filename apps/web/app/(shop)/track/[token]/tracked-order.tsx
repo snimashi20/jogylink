@@ -16,12 +16,12 @@ export function TrackedOrder({ order }: { order: WebOrderTrackResponse }) {
   return (
     <section
       aria-labelledby="order-heading"
-      className="mt-6 rounded-card border border-sand bg-white p-6 shadow-level-1"
+      className="mt-6 rounded-card border border-border bg-card p-6 shadow-level-1"
     >
-      <h2 id="order-heading" className="text-h3 font-semibold text-charcoal">
+      <h2 id="order-heading" className="text-h3 font-semibold text-foreground">
         Order {order.orderNumber}
       </h2>
-      <p className="mt-1 text-caption text-stone">
+      <p className="mt-1 text-caption text-muted-foreground">
         Last updated{' '}
         {order.updatedAt.toLocaleString('en-GB', {
           dateStyle: 'medium',
@@ -34,19 +34,19 @@ export function TrackedOrder({ order }: { order: WebOrderTrackResponse }) {
 
       <dl className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
-          <dt className="text-caption font-semibold text-stone">Payment</dt>
-          <dd className="text-body text-charcoal">{PAYMENT_LABELS[order.paymentStatus]}</dd>
+          <dt className="text-caption font-semibold text-muted-foreground">Payment</dt>
+          <dd className="text-body text-foreground">{PAYMENT_LABELS[order.paymentStatus]}</dd>
         </div>
         <div>
-          <dt className="text-caption font-semibold text-stone">Total</dt>
-          <dd className="text-body font-semibold text-charcoal tabular-nums">
+          <dt className="text-caption font-semibold text-muted-foreground">Total</dt>
+          <dd className="text-body font-semibold text-foreground tabular-nums">
             {formatRs(order.total)}
           </dd>
         </div>
         {order.courierName && (
           <div className="sm:col-span-2">
-            <dt className="text-caption font-semibold text-stone">Courier</dt>
-            <dd className="text-body text-charcoal">
+            <dt className="text-caption font-semibold text-muted-foreground">Courier</dt>
+            <dd className="text-body text-foreground">
               {order.courierName}
               {order.trackingNumber && <>, tracking number {order.trackingNumber}</>}
               {order.courierTrackingUrl && (
@@ -54,7 +54,7 @@ export function TrackedOrder({ order }: { order: WebOrderTrackResponse }) {
                   href={order.courierTrackingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ml-2 inline-flex items-center gap-1 font-semibold text-brand-deep underline underline-offset-2"
+                  className="ml-2 inline-flex items-center gap-1 font-semibold text-accent-foreground underline underline-offset-2"
                 >
                   Track with {order.courierName}
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />

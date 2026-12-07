@@ -28,12 +28,12 @@ export default async function TrackPage({ params, searchParams }: Props) {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Track your order</h1>
+      <h1 className="text-h1 font-bold text-foreground">Track your order</h1>
 
       {result.kind === 'not-found' ? (
-        <section className="mt-6 rounded-card border border-sand bg-white p-6">
-          <h2 className="text-h3 font-semibold text-charcoal">We could not find this order</h2>
-          <p className="mt-2 text-body text-stone">
+        <section className="mt-6 rounded-card border border-border bg-card p-6">
+          <h2 className="text-h3 font-semibold text-foreground">We could not find this order</h2>
+          <p className="mt-2 text-body text-muted-foreground">
             Check that you opened the full link from your order SMS. If it still does not work, call
             or WhatsApp us with your order number.
           </p>
@@ -43,7 +43,7 @@ export default async function TrackPage({ params, searchParams }: Props) {
           {justPlaced && result.data.status === 'new' && (
             <p
               role="status"
-              className="mt-6 rounded-card border border-safe bg-safe/10 p-4 text-body text-charcoal"
+              className="mt-6 rounded-card border border-safe bg-safe/10 p-4 text-body text-foreground"
             >
               <strong>Thank you, your order is placed.</strong> We are also sending this tracking
               link to your phone by SMS.

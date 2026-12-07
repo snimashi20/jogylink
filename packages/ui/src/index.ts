@@ -16,6 +16,13 @@ export {
   type DataTableSortValue,
 } from './data-table';
 export { ProductCard, formatRupees, type ProductCardProps } from './product-card';
+export {
+  ProductIllustration,
+  SweetShapes,
+  sweetKind,
+  type ProductIllustrationProps,
+  type SweetKind,
+} from './product-illustration';
 export { Modal, ConfirmDialog, type ModalProps, type ConfirmDialogProps } from './modal';
 export { MoneyDisplay, type MoneyDisplayProps } from './money-display';
 export { BalanceBanner, type BalanceBannerProps } from './balance-banner';
