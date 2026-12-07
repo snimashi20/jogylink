@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { creditEntries } from '@jogylink/db';
 import {
@@ -557,5 +558,75 @@ describe('what the database itself refuses', () => {
         occurredAt: new Date(),
       }),
     ).rejects.toThrow();
+  });
+});
+
+/**
+ * Posting inside someone else's transaction.
+ *
+ * M7 writes a `return` row and its shop credit together, so `recordReturn` takes the transaction
+ * the caller is already on. The point is not that it works — it is that EVERY read and write goes
+ * to that transaction. A lookup left on `this.db` would run on a second connection, blind to the
+ * row the open transaction has just written, and would report a failure about money that is
+ * sitting right there.
+ */
+describe('CreditService — posting on a caller’s transaction', () => {
+  it('rolls the entry back with the caller’s work: a return is never credited on its own', async () => {
+    const shopId = await newShop();
+    const sourceUuid = randomUUID();
+
+    await expect(
+      t.db.transaction(async (tx) => {
+        await credit.recordReturn(
+          { shopId, amountCents: 15_000, sourceUuid, occurredAt: new Date() },
+          tx,
+        );
+        // Whatever the caller was doing alongside it fails.
+        throw new Error('the return row could not be written');
+      }),
+    ).rejects.toThrow('the return row could not be written');
+
+    expect(await credit.balanceCents(shopId)).toBe(0);
+    const rows = await t.db.select().from(creditEntries);
+    expect(rows.some((r) => r.sourceUuid === sourceUuid)).toBe(false);
+  });
+
+  it('reports a repeat inside the SAME transaction as already posted, not as a refusal', async () => {
+    const shopId = await newShop();
+    const sourceUuid = randomUUID();
+    const entry = { shopId, amountCents: 15_000, sourceUuid, occurredAt: new Date() };
+
+    const [first, second] = await t.db.transaction(async (tx) => [
+      await credit.recordReturn(entry, tx),
+      // The retry M7's ON CONFLICT path takes. The row it has to find is uncommitted, so only a
+      // lookup on `tx` can see it; on `this.db` this threw "the ledger refused the entry".
+      await credit.recordReturn(entry, tx),
+    ]);
+
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(false);
+    expect(second.entry.id).toBe(first.entry.id);
+    expect(await credit.balanceCents(shopId)).toBe(-15_000);
+  });
+
+  it('still refuses an id already spoken for by other money, inside a transaction', async () => {
+    const shopId = await newShop();
+    const sourceUuid = randomUUID();
+
+    await expect(
+      t.db.transaction(async (tx) => {
+        await credit.recordReturn(
+          { shopId, amountCents: 15_000, sourceUuid, occurredAt: new Date() },
+          tx,
+        );
+        // Same id, different amount: a reused key, which no retry can clear.
+        return credit.recordReturn(
+          { shopId, amountCents: 9_000, sourceUuid, occurredAt: new Date() },
+          tx,
+        );
+      }),
+    ).rejects.toThrow(/already recorded/);
+
+    expect(await credit.balanceCents(shopId)).toBe(0);
   });
 });

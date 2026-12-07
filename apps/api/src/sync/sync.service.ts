@@ -13,6 +13,8 @@ import {
 } from '@jogylink/shared';
 import { CreditService, LedgerKeyConflict } from '../credit/credit.service';
 import { DB, type Db } from '../db/db.module';
+import type { ReturnsSyncHandler } from '../returns/returns.ports';
+import { ReturnsService } from '../returns/returns.service';
 import { SalesService } from '../sales/sales.service';
 
 /**
@@ -57,6 +59,11 @@ export class SyncService {
     @Inject(DB) private readonly db: Db,
     @Inject(SalesService) private readonly sales: SalesService,
     @Inject(CreditService) private readonly credit: CreditService,
+    /*
+     * Typed as the interface M7 publishes for this endpoint, not as the class: all this side
+     * needs is `handleReturnEvent`, and saying so keeps the dependency one method wide.
+     */
+    @Inject(ReturnsService) private readonly returns: ReturnsSyncHandler,
   ) {}
 
   async ingest(request: SyncRequest, uploader: Uploader): Promise<SyncResponse> {
@@ -88,8 +95,13 @@ export class SyncService {
           return await this.ingestSale(event, uploader);
         case 'payment':
           return await this.ingestPayment(event, uploader.id);
+        /*
+         * `return await`, not `return`: a bare `return promise` inside this try block would hand
+         * the rejection to the caller instead of the catch below, and every M7 failure would
+         * come back as a 500 rather than being classified into reject or defer.
+         */
         case 'return':
-          return this.ingestReturn(event);
+          return await this.ingestReturn(event, uploader.id);
       }
     } catch (error) {
       return rejectable(error) ? reject(describe(error)) : defer(describe(error));
@@ -278,22 +290,49 @@ export class SyncService {
   }
 
   /**
-   * Returns are parsed and then DEFERRED, never rejected.
+   * A return is handed whole to M7, which owns the `return` row, the pro-rata credit it is worth
+   * and the quarantine movement. This method does three things and no more: refuse an event this
+   * build cannot read, check the id, and open the transaction M7 writes on.
    *
-   * There is no `return` table on the server: it belongs to M7 and has not landed. That is this
-   * side's limitation and not bad data, so the event stays in the device's outbox and is counted
-   * as pending until the table exists. Rejecting it would take a real return out of the queue
-   * and hand the worker a problem that is not theirs.
+   * The transaction is the point. M7 inserts `return`, posts the shop's credit through M6's
+   * ledger and records the quarantine stock on the one `tx` passed in, so a return can never be
+   * stored with the shop uncredited — the failure that made M7 refuse returns outright until
+   * this existed. Everything inside it commits together or not at all.
    *
-   * It is not validated either, and deliberately so. The device writes a `v: 1` return while
-   * M7's published `SyncReturnPayloadSchema` is at `v: 2`, so validating today would fail every
-   * real return on the van — and the only thing this method may do with a failure is defer,
-   * which is already what it does. Validation belongs with the insert, and arrives with it.
+   * Validation is M7's too: `handleReturnEvent` parses the payload, recalculates the credit from
+   * the server's own prices and refuses a mismatch. What we keep here is the decision about what
+   * a failure MEANS to the device, which only this side knows — see `rejectable`.
    */
-  private ingestReturn(_event: SyncEvent): Outcome {
-    return defer(
-      "there is no return table on the server yet, and the device still writes a v1 return event that M7's v2 contract does not accept",
+  private async ingestReturn(event: SyncEvent, uploaderId: string): Promise<Outcome> {
+    /*
+     * An older app is not bad data. The device wrote `v: 1` returns before M7's contract settled
+     * at `v: 2`, and those lack the signature fields the server's `return` table requires, so
+     * they cannot be promoted here — only a person with the goods in front of them can supply
+     * what is missing. Handing one to M7 would fail its schema as a 400 and REJECT a real
+     * return, taking it off the queue for good. So it is deferred, and an app update releases it.
+     */
+    const version = (event.payload as { v?: unknown } | null)?.v;
+    if (typeof version !== 'number' || version < 2) {
+      return defer(
+        `the device sent a v${typeof version === 'number' ? version : '?'} return and the server ` +
+          'takes v2 and above; it stays queued until the app on the van is updated',
+      );
+    }
+
+    const uuid = (event.payload as { uuid?: unknown }).uuid;
+    if (uuid !== event.uuid) {
+      return reject('The return payload carries a different uuid from the event.');
+    }
+
+    await this.db.transaction((tx) =>
+      this.returns.handleReturnEvent(event.payload, uploaderId, tx),
     );
+
+    /*
+     * `accepted` is true for an insert and for a return already stored: both mean the server
+     * holds it, which is the only promise this endpoint makes. No branch on `inserted`.
+     */
+    return ACCEPTED;
   }
 
   /** The references M5's insert would fail on, named one at a time so a person can act. */

@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { products, saleLines, sales, users } from '@jogylink/db';
+import { products, returns, saleLines, sales, users } from '@jogylink/db';
 import { SyncResponseSchema } from '@jogylink/shared';
 import { CreditService } from '../src/credit/credit.service';
+import type { ReturnCreditLedgerPort } from '../src/returns/returns.ports';
+import { ReturnsService } from '../src/returns/returns.service';
 import { SalesService } from '../src/sales/sales.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
@@ -108,6 +110,72 @@ function returnEvent(shopId: string, uuid = randomUUID()) {
       photoPath: '/data/photos/a.jpg',
       returnedAt: '2026-11-20T05:30:00.000Z',
     },
+  };
+}
+
+/**
+ * A return as the device will write it once the app is on M7's `v: 2` contract.
+ * `creditCents` is the whole-pack credit the server works out for itself from KD-250's
+ * wholesale price (Rs 150), because M7 refuses any figure it did not calculate.
+ */
+function v2ReturnEvent(shopId: string, over: Record<string, unknown> = {}) {
+  const uuid = (over.uuid as string) ?? randomUUID();
+  return {
+    uuid,
+    type: 'return' as const,
+    createdAt: '2026-11-20T05:30:00.000Z',
+    payload: {
+      v: 2,
+      uuid,
+      shopId,
+      productId,
+      batchId: null,
+      returnUnit: 'piece' as const,
+      quantityReturned: 1,
+      isPartial: false,
+      creditCents: 15_000,
+      reason: 'damaged' as const,
+      signatureReceived: true,
+      signerName: 'Nimali Perera',
+      returnedAt: '2026-11-20T05:30:00.000Z',
+      ...over,
+    },
+  };
+}
+
+/**
+ * Binds M7's credit-ledger port to the real `CreditService`, which is what the joint wiring PR
+ * will do in `ReturnsModule`. Until then the port is `undefined` in the app's wiring, so M7
+ * refuses every return with a 503 — correct, but it means the accepted path cannot be exercised
+ * without standing the binding up here. Returns a function that puts it back.
+ */
+function bindCreditLedger(): () => void {
+  const returns = t.moduleRef.get(ReturnsService) as unknown as {
+    creditLedger?: ReturnCreditLedgerPort;
+  };
+  const before = returns.creditLedger;
+  returns.creditLedger = t.moduleRef.get(CreditService);
+  return () => {
+    returns.creditLedger = before;
+  };
+}
+
+/**
+ * Takes M7's credit ledger away again, to stand for a server-side gap.
+ *
+ * M7's module binds RETURN_CREDIT_LEDGER for real since #71, so the gap these tests are about
+ * no longer happens by itself. It is still the case M6 has to get right — a 503 from our own
+ * side must never take a real return off the van's queue — so the tests below create the gap
+ * deliberately rather than leaning on a default that has already changed once underneath them.
+ */
+function unbindCreditLedger(): () => void {
+  const returns = t.moduleRef.get(ReturnsService) as unknown as {
+    creditLedger?: ReturnCreditLedgerPort;
+  };
+  const before = returns.creditLedger;
+  returns.creditLedger = undefined;
+  return () => {
+    returns.creditLedger = before;
   };
 }
 
@@ -277,7 +345,7 @@ describe('POST /sync', () => {
    * Rejecting any of them would take a real sale off the queue over a gap on the server's side.
    */
 
-  it('leaves a return event queued: no table yet, and that is not the worker’s problem', async () => {
+  it('leaves a v1 return queued: an old app is not bad data, and that is not the worker’s problem', async () => {
     const shopId = await newShop();
     const event = returnEvent(shopId);
 
@@ -519,5 +587,130 @@ describe('POST /sync — the price M5 stores', () => {
     // M5's row does not: it was priced from today's wholesale price instead.
     const [row] = await t.db.select().from(sales).where(eq(sales.id, event.uuid)).limit(1);
     expect(Number(row!.netBill)).toBe(450);
+  });
+});
+
+/**
+ * `type: 'return'` — the M6 ↔ M7 seam.
+ *
+ * M6 owns one decision here and it is not the return itself: what a failure MEANS to the device.
+ * M7 owns the row, the pro-rata credit and the quarantine movement. These tests are about the
+ * seam, so each one asks the same question in a different way: can a real return be lost?
+ */
+describe('POST /sync — returns are handed to M7 in one transaction', () => {
+  it('defers, never rejects, when M7 has no ledger to credit', async () => {
+    const restore = unbindCreditLedger();
+    try {
+      const shopId = await newShop();
+      const event = v2ReturnEvent(shopId);
+
+      const res = await sync([event]);
+
+      // A 503 is the server's own gap. Rejecting would take a real return off the van's queue.
+      expect(res.body.accepted).toEqual([]);
+      expect(res.body.rejected).toEqual([]);
+      const rows = await t.db.select().from(returns).where(eq(returns.id, event.uuid));
+      expect(rows).toHaveLength(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it('stores the return and credits the shop once the ledger port is bound', async () => {
+    const restore = bindCreditLedger();
+    try {
+      const shopId = await newShop();
+      const event = v2ReturnEvent(shopId);
+
+      const res = await sync([event]);
+
+      expect(res.body.accepted).toEqual([event.uuid]);
+      expect(res.body.rejected).toEqual([]);
+
+      const [row] = await t.db.select().from(returns).where(eq(returns.id, event.uuid)).limit(1);
+      expect(row!.shopId).toBe(shopId);
+      expect(Number(row!.creditAmount)).toBe(150);
+      // Signed for by the shop, and attributed to whoever uploaded it.
+      expect(row!.signerName).toBe('Nimali Perera');
+      expect(row!.recordedBy).toBe(workerId);
+
+      // A return REDUCES what the shop owes: the ledger holds it as a negative entry.
+      expect(await credit.balanceCents(shopId)).toBe(-15_000);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a re-sent return adds no second row and credits the shop no second time', async () => {
+    const restore = bindCreditLedger();
+    try {
+      const shopId = await newShop();
+      const event = v2ReturnEvent(shopId);
+
+      await sync([event]);
+      const again = await sync([event]);
+
+      // Still accepted: the server holds it, which is all `accepted` ever claims.
+      expect(again.body.accepted).toEqual([event.uuid]);
+      const rows = await t.db.select().from(returns).where(eq(returns.id, event.uuid));
+      expect(rows).toHaveLength(1);
+      expect(await credit.balanceCents(shopId)).toBe(-15_000);
+    } finally {
+      restore();
+    }
+  });
+
+  it('rejects a credit the server did not work out itself, and stores nothing', async () => {
+    const restore = bindCreditLedger();
+    try {
+      const shopId = await newShop();
+      // The van claims Rs 900 for one pack the server prices at Rs 150.
+      const event = v2ReturnEvent(shopId, { creditCents: 90_000 });
+
+      const res = await sync([event]);
+
+      expect(res.body.accepted).toEqual([]);
+      expect(res.body.rejected).toHaveLength(1);
+      expect(res.body.rejected[0].uuid).toBe(event.uuid);
+      const rows = await t.db.select().from(returns).where(eq(returns.id, event.uuid));
+      expect(rows).toHaveLength(0);
+      expect(await credit.balanceCents(shopId)).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it('rejects a payload whose uuid is not the event’s, before M7 is asked', async () => {
+    const restore = bindCreditLedger();
+    try {
+      const shopId = await newShop();
+      const event = v2ReturnEvent(shopId);
+      event.payload.uuid = randomUUID();
+
+      const res = await sync([event]);
+
+      expect(res.body.rejected).toHaveLength(1);
+      expect(res.body.rejected[0].reason).toMatch(/different uuid/);
+      const rows = await t.db.select().from(returns).where(eq(returns.id, event.payload.uuid));
+      expect(rows).toHaveLength(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a return that cannot be stored yet does not hold up the sale behind it', async () => {
+    const restore = unbindCreditLedger();
+    try {
+      const shopId = await newShop();
+      const blocked = v2ReturnEvent(shopId); // the ledger is gone: deferred
+      const good = saleEvent(shopId);
+
+      const res = await sync([blocked, good]);
+
+      expect(res.body.accepted).toEqual([good.uuid]);
+      expect(res.body.rejected).toEqual([]);
+    } finally {
+      restore();
+    }
   });
 });
