@@ -123,8 +123,8 @@ export class PublicRateLimitGuard implements CanActivate {
  * Adds `Retry-After` and `Cache-Control: no-store` to a TooManyRequests 429, wherever on the
  * route it was thrown (the guard's window or the service's daily ceiling).
  *
- * It is bound with @UseFilters on the public routes that use PublicRateLimitGuard (the two
- * web-order controllers and the PayHere checkout); a new public route must add it too. The login lockout's 429
+ * Registered once, globally, in configureApp (bootstrap.ts), so a new public route that mounts
+ * PublicRateLimitGuard is covered without doing anything. The login lockout's 429
  * (auth/login-attempt-limiter.ts, M1) is a different class and is not covered.
  */
 @Catch(TooManyRequests)

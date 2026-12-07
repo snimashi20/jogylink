@@ -126,6 +126,28 @@ describe('placeOrder (W5 server action)', () => {
     expect((await placeOrder(valid)).ok).toBe(true);
   });
 
+  it('does not count orders the shop turned down, so fixing the cart and retrying still works', async () => {
+    requestHeaders.set('x-forwarded-for', '203.0.113.9');
+    mockApi(400, { message: 'Product not available' });
+    for (let i = 0; i < CHECKOUT_LIMIT.limit + 2; i++) {
+      const r = await placeOrder(valid);
+      if (!r.ok) expect(r.message).not.toMatch(/Too many checkout attempts/);
+    }
+    mockApi(201, created);
+    expect((await placeOrder(valid)).ok).toBe(true);
+  });
+
+  it("counts the API's own 429s, so a visitor it is already limiting is not sent on", async () => {
+    requestHeaders.set('x-forwarded-for', '203.0.113.9');
+    mockApi(429, { retryAfterSeconds: 30 });
+    for (let i = 0; i < CHECKOUT_LIMIT.limit; i++) await placeOrder(valid);
+    const fetchMock = mockApi(201, created);
+    const next = await placeOrder(valid);
+    expect(next.ok).toBe(false);
+    if (!next.ok) expect(next.message).toMatch(/Too many checkout attempts/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('keys on the address the proxy added, not one the visitor typed in front of it', async () => {
     mockApi(201, created);
     for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
@@ -145,6 +167,15 @@ describe('placeOrder (W5 server action)', () => {
     }
     const next = await placeOrder(valid);
     expect(next.ok).toBe(false);
+  });
+
+  it('reads the END of a chained x-vercel-forwarded-for, not a front a visitor typed', async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-vercel-forwarded-for', `10.0.0.${i}, 203.0.113.9`);
+      await placeOrder(valid);
+    }
+    expect((await placeOrder(valid)).ok).toBe(false);
   });
 
   it("prefers Vercel's own header, which a visitor cannot set", async () => {

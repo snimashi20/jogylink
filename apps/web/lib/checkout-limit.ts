@@ -1,5 +1,6 @@
 /**
- * W5 — the per-customer checkout limit: at most 5 orders per visitor per 10 minutes.
+ * W5 — the per-customer checkout limit: at most 5 orders per visitor per 10 minutes. Orders
+ * placed and 429s count; attempts the shop turned down (a 400, a network failure) do not.
  *
  * The API sees every customer arrive from this web server's address, so its own limits are
  * shop-wide (they stop scripts calling the API directly). This one is keyed on the visitor's
@@ -17,10 +18,28 @@ export const CHECKOUT_LIMIT = { limit: 5, windowSeconds: 10 * 60 } as const;
 
 const windows = new Map<string, { count: number; resetAt: number }>();
 
-/** Counts one checkout. Returns the seconds to wait when the visitor is over the limit. */
-export function checkoutHit(visitor: string, now = Date.now()): number | null {
-  let w = windows.get(visitor);
-  if (!w || w.resetAt <= now) {
+function liveWindow(visitor: string, now: number) {
+  const w = windows.get(visitor);
+  return w && w.resetAt > now ? w : undefined;
+}
+
+/**
+ * Checks without counting. Returns the seconds to wait when the visitor has used up the limit,
+ * otherwise null. Call it BEFORE asking the API.
+ */
+export function checkoutWait(visitor: string, now = Date.now()): number | null {
+  const w = liveWindow(visitor, now);
+  return w && w.count >= CHECKOUT_LIMIT.limit ? Math.ceil((w.resetAt - now) / 1000) : null;
+}
+
+/**
+ * Counts one attempt. Call it AFTER the API answered, and only for an order that was placed or
+ * a 429: an attempt the shop itself turned down (a 400 for an item no longer sold, a network
+ * failure) must not lock a customer out for fixing their cart and trying again.
+ */
+export function recordCheckout(visitor: string, now = Date.now()): void {
+  let w = liveWindow(visitor, now);
+  if (!w) {
     // A trigger, not a cap: expired windows are swept when the map gets large.
     if (windows.size > 10_000) {
       for (const [k, v] of windows) if (v.resetAt <= now) windows.delete(k);
@@ -29,7 +48,6 @@ export function checkoutHit(visitor: string, now = Date.now()): number | null {
     windows.set(visitor, w);
   }
   w.count += 1;
-  return w.count > CHECKOUT_LIMIT.limit ? Math.ceil((w.resetAt - now) / 1000) : null;
 }
 
 export function clearCheckoutLimit(): void {
@@ -46,7 +64,8 @@ export const TRUSTED_PROXY_HOPS = 1;
 /**
  * The visitor's address, from headers a visitor cannot set:
  *
- * 1. `x-vercel-forwarded-for`: set by Vercel itself, never taken from the visitor.
+ * 1. `x-vercel-forwarded-for`: set by Vercel itself. Read from the END too, the same as below, so
+ *    it stays safe even if it ever arrives as a chain.
  * 2. Otherwise the `x-forwarded-for` entry our trusted proxy added: counting TRUSTED_PROXY_HOPS
  *    from the END. Entries before it can be typed in by the visitor.
  *
@@ -57,13 +76,19 @@ export const TRUSTED_PROXY_HOPS = 1;
  * putting every visitor in one shared bucket.
  */
 export function visitorAddress(get: (name: string) => string | null): string | null {
-  const vercel = get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
-  if (vercel) return vercel;
-  const forwarded = get('x-forwarded-for')
+  return (
+    lastEntry(get('x-vercel-forwarded-for'), 1) ??
+    lastEntry(get('x-forwarded-for'), TRUSTED_PROXY_HOPS)
+  );
+}
+
+/** The entry `hops` from the END of a comma list: the spoof-proof end. Null if there is none. */
+function lastEntry(header: string | null, hops: number): string | null {
+  const entries = header
     ?.split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  return forwarded?.at(-TRUSTED_PROXY_HOPS) ?? null;
+  return entries?.at(-hops) ?? null;
 }
 
 /** "about 10 minutes", "about 2 minutes", "a minute": the real wait, not a guess. */

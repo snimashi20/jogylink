@@ -2,7 +2,12 @@
 
 import { headers } from 'next/headers';
 import { WebOrderCreatedResponseSchema, WebOrderCreateSchema } from '@jogylink/shared';
-import { checkoutHit, visitorAddress, waitInWords } from '../../../lib/checkout-limit';
+import {
+  checkoutWait,
+  recordCheckout,
+  visitorAddress,
+  waitInWords,
+} from '../../../lib/checkout-limit';
 import { publicPost } from '../../../lib/public-api';
 
 export type PlaceOrderResult =
@@ -28,9 +33,9 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   // Per customer, before the API is called (see lib/checkout-limit.ts).
   const h = await headers();
   const visitor = visitorAddress((name) => h.get(name));
-  // Counts attempts that passed validation (a typo in a field never uses one up). Worded as
-  // attempts, because some of them may not have become orders.
-  const wait = visitor ? checkoutHit(visitor) : null;
+  // Only checks here. The attempt is counted after the API answers, and only when an order was
+  // placed or the API said 429 (see recordCheckout).
+  const wait = visitor ? checkoutWait(visitor) : null;
   if (wait !== null) {
     return {
       ok: false,
@@ -51,6 +56,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
       message: 'We could not reach our server. Check your connection and try again.',
     };
   }
+  if (visitor && (res.ok || res.status === 429)) recordCheckout(visitor);
   if (res.ok) {
     const order = WebOrderCreatedResponseSchema.parse(res.body);
     return { ok: true, trackingToken: order.trackingToken };
