@@ -1,3 +1,5 @@
+import 'server-only';
+
 /**
  * W5 — the per-customer checkout limit: at most 5 orders per visitor per 10 minutes. Orders
  * placed and 429s count; attempts the shop turned down (a 400, a network failure) do not.

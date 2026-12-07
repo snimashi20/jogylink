@@ -19,11 +19,13 @@ import type { Request, Response } from 'express';
  * Fixed window per (route, caller IP), in memory: fine for the single API instance this project
  * runs (the same approach as the login lockout).
  *
- * The shop's checkout reaches the API from the web server, so every customer arrives from that
- * one address here: for checkout and track, "per caller" means PER SHOP, a global cap. That is
- * deliberate: these limits stop a script hammering the API directly. What protects one
- * customer from another is the per-customer checkout limit in the web app's checkout action
- * (apps/web/lib/checkout-limit.ts), keyed on the visitor's own address.
+ * The shop's checkout reaches the API from the web server, not from the visitor. On Vercel
+ * (docs/hosting.md) that server's functions leave from a pool of changing addresses, so here
+ * "per caller" means per Vercel address: NOT a shop-wide cap, and the real total is an unknown
+ * multiple of these numbers. What these limits do guarantee is that a script calling the API
+ * directly is capped on its own address. What protects one customer from another is the
+ * per-customer checkout limit in the web app (apps/web/lib/checkout-limit.ts). The only true
+ * shop-wide cap is the daily ceiling below.
  *
  * The daily ceiling on web orders is NOT here: it counts orders that exist in the database
  * (WebOrdersService), so junk requests cannot spend it and a restart cannot reset it.
