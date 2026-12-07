@@ -101,3 +101,105 @@ export const SyncResponseSchema = z.object({
   products: z.array(SyncProductSchema).optional(),
 });
 export type SyncResponse = z.infer<typeof SyncResponseSchema>;
+
+/*
+ * ---------------------------------------------------------------------------------------------
+ * Event payloads
+ *
+ * `SyncEventSchema.payload` is `unknown` on purpose: one request carries sales, payments and
+ * returns together, so the envelope cannot know which shape to expect. The handler validates
+ * each payload against the schema for its own `type`, and a payload that does not parse is
+ * rejected rather than retried — malformed data will not become well formed on the next attempt.
+ *
+ * Every payload carries `v`, stamped by the device. It is the one thing that lets a device
+ * running an older build be told apart from a newer one instead of guessed at.
+ *
+ * These mirror the outbox payloads built in `apps/pos/src/storage/repository.ts`. The two must
+ * agree exactly, which is why they are written down here rather than inferred on either side.
+ * ---------------------------------------------------------------------------------------------
+ */
+
+/** The only payload version in service. A device sending anything else is not understood. */
+export const SYNC_PAYLOAD_VERSION = 1;
+
+const PayloadVersionSchema = z.literal(SYNC_PAYLOAD_VERSION);
+
+/** Cents on this endpoint: a whole number, never a float. See the note at the top of this file. */
+const CentsSchema = z.number().int();
+const NonNegativeCentsSchema = CentsSchema.nonnegative();
+const PositiveCentsSchema = CentsSchema.positive();
+
+/** How cash reached the van. PayHere settles to the owner, cash is carried back. */
+export const SyncPaymentMethodSchema = z.enum(['cash', 'payhere']);
+export type SyncPaymentMethod = z.infer<typeof SyncPaymentMethodSchema>;
+
+/**
+ * One line of a bill printed in the van.
+ *
+ * `quantity` is pieces, or **grams** when `unitType` is `weight`, and `unitPriceCents` is per
+ * piece or per **kilogram** to match. The device keeps both so the line can be reprinted exactly
+ * as the shop received it.
+ */
+export const SyncSaleLineSchema = z.object({
+  /** Position on the printed bill, so a reprint and the stored row read the same way. */
+  lineNo: z.number().int().positive(),
+  productId: z.string().uuid(),
+  batchId: z.string().uuid().nullable().optional(),
+  /** The batch code as printed, when the van had one. Free text: there is no batch table yet. */
+  batchCode: z.string().trim().min(1).max(64).nullable().optional(),
+  unitType: UnitTypeSchema,
+  quantity: z.number().int().positive(),
+  unitPriceCents: NonNegativeCentsSchema,
+  lineTotalCents: NonNegativeCentsSchema,
+});
+export type SyncSaleLine = z.infer<typeof SyncSaleLineSchema>;
+
+/**
+ * A sale as the van recorded it.
+ *
+ * The total must equal the sum of the lines. That is checked here and not only on the device: a
+ * bill that does not add up is money quietly going missing, and the server is the last place it
+ * can be caught before it becomes a figure in a report.
+ */
+export const SyncSalePayloadSchema = z
+  .object({
+    v: PayloadVersionSchema,
+    uuid: z.string().min(1).max(64),
+    shopId: z.string().uuid(),
+    /** The worker who made the sale, which is not always whoever uploaded it. */
+    userId: z.string().uuid(),
+    soldAt: z.coerce.date(),
+    totalCents: NonNegativeCentsSchema,
+    note: z.string().max(500).nullable().optional(),
+    lines: z.array(SyncSaleLineSchema).min(1),
+  })
+  .refine(
+    (sale) => sale.lines.reduce((sum, line) => sum + line.lineTotalCents, 0) === sale.totalCents,
+    { message: 'The sale total does not equal the sum of its lines', path: ['totalCents'] },
+  );
+export type SyncSalePayload = z.infer<typeof SyncSalePayloadSchema>;
+
+/** Cash or a PayHere receipt taken against a shop's balance. */
+export const SyncPaymentPayloadSchema = z.object({
+  v: PayloadVersionSchema,
+  uuid: z.string().min(1).max(64),
+  shopId: z.string().uuid(),
+  /** Positive. The ledger decides the sign; a payment reduces what the shop owes. */
+  amountCents: PositiveCentsSchema,
+  method: SyncPaymentMethodSchema,
+  receivedAt: z.coerce.date(),
+});
+export type SyncPaymentPayload = z.infer<typeof SyncPaymentPayloadSchema>;
+
+/*
+ * There is deliberately no return payload here. M7 owns that contract and publishes it as
+ * `SyncReturnPayloadSchema` in `./return`, at `v: 2`, carrying the reason, the signature and the
+ * original bill line. Defining a second one would give the wire two answers.
+ *
+ * The device still writes a `v: 1` return event (`returnEvent` in
+ * `apps/pos/src/storage/repository.ts`), which M7's schema does not accept, and the server has no
+ * `return` table yet either. So `/sync` defers return events instead of validating them: a
+ * version gap is not malformed data, and rejecting a real return would take it off the queue and
+ * put it in front of a worker who can do nothing about it. Bringing the device up to `v: 2` is
+ * M6's work and does not change this file.
+ */
