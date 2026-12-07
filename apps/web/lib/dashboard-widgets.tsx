@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { WidgetIconName } from '../components/widget-icon';
 import { WidgetCard } from '../components/widget-card';
 import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
@@ -20,11 +21,21 @@ export interface DashboardWidget {
   render: (range: DateRange) => ReactNode;
 }
 
-const comingSoon = (id: string, title: string, owner: string): DashboardWidget => ({
+type Tone = 'brand' | 'safe' | 'watch' | 'act' | 'alarm' | 'info';
+
+const comingSoon = (
+  id: string,
+  title: string,
+  owner: string,
+  icon: WidgetIconName,
+  tone: Tone = 'brand',
+): DashboardWidget => ({
   id,
   title,
   owner,
-  render: () => <WidgetCard title={title} owner={owner} state="not-built" />,
+  render: () => (
+    <WidgetCard title={title} owner={owner} icon={icon} tone={tone} state="not-built" />
+  ),
 });
 
 export const DASHBOARD_WIDGETS: DashboardWidget[] = [
@@ -40,10 +51,10 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     owner: 'M5',
     render: (range) => <CashCollectedWidget range={range} />,
   },
-  comingSoon('expiring-soon', 'Expiring soon', 'M3'),
-  comingSoon('below-reorder', 'Below reorder level', 'M3'),
-  comingSoon('stock-value', 'Stock value on hand', 'M2'),
-  comingSoon('stock-split', 'Stock: store and van', 'M4'),
+  comingSoon('expiring-soon', 'Expiring soon', 'M3', 'calendar-clock', 'act'),
+  comingSoon('below-reorder', 'Below reorder level', 'M3', 'package-search', 'watch'),
+  comingSoon('stock-value', 'Stock value on hand', 'M2', 'boxes', 'info'),
+  comingSoon('stock-split', 'Stock: store and van', 'M4', 'truck', 'info'),
   {
     id: 'outstanding-credit',
     title: 'Outstanding credit',

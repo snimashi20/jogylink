@@ -31,3 +31,4 @@ export {
 } from './status-chip';
 export { SearchBar, type SearchBarProps } from './search-bar';
 export { FilterChips, type FilterChipOption, type FilterChipsProps } from './filter-chips';
+export { StatCard, type StatCardProps, type StatCardTone } from './stat-card';

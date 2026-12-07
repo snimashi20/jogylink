@@ -153,10 +153,15 @@ So the ledger is built from the owner's stated arithmetic and the event-sourcing
 
 ## Still to come
 
-The A9 and A7 screens, the A1 widgets and the A12 report front-ends (phases 6 and 7); PayHere
-(phase 5); credit reminder SMS, which goes through **M8's** SMS service and not a separate
-gateway. `CreditService.recordSale` / `recordReturn` / `recordPayment` are ready for the `/sync`
-handler, which is waiting on M5's server-side sale tables.
+The A9 and A7 screens, the A1 widgets and the A12 report front-ends (phases 6 and 7); credit
+reminder SMS, which goes through **M8's** SMS service and not a separate gateway.
+
+Card payments for website orders are built and live in `apps/api/src/payments` — see
+[payhere.md](payhere.md). They post nothing to this ledger, which records what a SHOP owes on
+the van route, not what a website customer paid by card.
+
+`CreditService.recordSale` / `recordReturn` / `recordPayment` are ready for the `/sync` handler,
+which is waiting on M5's server-side sale tables.
 
 `BUSINESS_TIMEZONE` now lives in `@jogylink/shared`. `apps/web/lib/date-range.ts` still declares
 its own copy for the dashboard's date picker; collapsing the two is a one-line change in M4's
