@@ -91,6 +91,23 @@ The engine takes a `SyncApi` and a `ConnectivityMonitor` rather than reaching fo
 radio itself, so every rule above is tested in plain Node — see `test/sync-engine.test.ts` and the
 table in [docs/sync.md](../../docs/sync.md).
 
+### Where it is switched on
+
+`SyncProvider` (`src/sync/runtime.tsx`) is mounted by `app/(app)/_layout.tsx`, inside the sign-in
+wall. On mount it opens the real database, starts the engine, registers the sign-out guard, and
+installs `OutboxBillingRepository` through M5's `setPosBillingRepository()` — so a sale saved by
+the billing screens is written to this phone's disk and queued before the screen reports it saved.
+Reads (the van catalogue) still come from M5's repository, because batch codes, expiry stages and
+the quantity on the van are not in the sync contract yet.
+
+A screen reads the live state with `useSync()`. If the database cannot be opened the app keeps
+selling on whatever repository was already installed and the Sync status screen says so, rather
+than refusing to trade.
+
+`app/(app)/sync.tsx` is the **Sync status** screen: what is waiting, when it last went up, why the
+last attempt failed, and the events the office refused — with the two buttons that are the only
+way anything is retried by hand.
+
 `Outbox` is the queue of things that happened in the van and the server has not confirmed:
 
 ```ts
@@ -124,6 +141,6 @@ pnpm --filter @jogylink/pos test
 
 - Signing in needs the server once. After that the session is kept in the phone's secure store and the app opens straight into the app with no signal.
 - Not reaching the server never signs anyone out. Only the server answering 401 does (expired login, or the owner switched the account off). Any request that gets a 401 should go through `authorizedFetch` in `src/auth`, which returns the person to the sign-in screen.
-- M6: set `guardSignOut` in `src/auth/index.ts` so signing out is blocked while sales are unsent.
+- `guardSignOut` in `src/auth/index.ts` is wired to M6 (see `src/sync/guard.ts`): signing out is blocked while anything on the phone has not reached the office, and the message points at the Sync status screen.
 - Set the API address with `EXPO_PUBLIC_API_URL` (default `http://10.0.2.2:8003/api` for the Android emulator).
 - Run `pnpm --filter @jogylink/pos test` for the sign-in logic tests.
