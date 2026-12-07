@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Query,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
 import {
   PayHereCheckoutRequestSchema,
   PayHereNotificationSchema,
@@ -11,7 +21,11 @@ import {
 } from '@jogylink/shared';
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { PublicRateLimitGuard, RateLimit } from '../web-orders/public-rate-limiter';
+import {
+  PublicRateLimitGuard,
+  RateLimit,
+  TooManyRequestsFilter,
+} from '../web-orders/public-rate-limiter';
 import { PayHereService } from './payhere.service';
 
 /**
@@ -46,6 +60,7 @@ export class PayHereController {
    */
   @Public()
   @UseGuards(PublicRateLimitGuard)
+  @UseFilters(TooManyRequestsFilter)
   @RateLimit('track')
   @Post('checkout')
   @HttpCode(200)
