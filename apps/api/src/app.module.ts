@@ -10,6 +10,7 @@ import { ReorderingModule } from './reordering/reordering.module';
 import { HealthController } from './health.controller';
 import { PaymentsModule } from './payments/payments.module';
 import { ProductsModule } from './products/products.module';
+import { ProductSuppliersModule } from './product-suppliers/product-suppliers.module';
 import { ReturnsModule } from './returns/returns.module';
 import { RoutesModule } from './routes/routes.module';
 import { SalesModule } from './sales/sales.module';
@@ -32,6 +33,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     ProductsModule,
     SuppliersModule,
     BatchesModule,
+    ProductSuppliersModule,
     UsersModule,
     ShopsModule,
     RoutesModule,
