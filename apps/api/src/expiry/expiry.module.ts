@@ -23,6 +23,6 @@ import { FefoService } from './fefo.service';
     StubBatchStockSource,
     { provide: BATCH_STOCK_SOURCE, useExisting: StubBatchStockSource },
   ],
-  exports: [ExpiryService, FefoService, ExpiryPolicyService, BATCH_STOCK_SOURCE],
+  exports: [ExpiryService, FefoService, ExpiryPolicyService, ExpiryClock, BATCH_STOCK_SOURCE],
 })
 export class ExpiryModule {}

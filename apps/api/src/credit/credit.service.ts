@@ -54,6 +54,19 @@ export interface PostEntry {
 }
 
 /**
+ * A `sourceUuid` that the ledger already holds against DIFFERENT money — another shop, another
+ * kind, or another amount.
+ *
+ * It has its own class because a caller has to be able to tell it apart from the ledger's other
+ * conflicts without reading the message. It is the one ledger failure that no number of retries
+ * will clear: the id is spoken for, so a person has to untangle it. Every other failure here is
+ * either transient or a limit on this side, and a caller that retries is right to.
+ *
+ * `POST /sync` turns on exactly this distinction — see `SyncService`.
+ */
+export class LedgerKeyConflict extends ConflictException {}
+
+/**
  * M6 — the credit ledger.
  *
  * Balances are derived from the entries, never stored. The ledger is append-only: a mistake is
@@ -362,7 +375,7 @@ export class CreditService {
     if (toCents(Number(existing.amount)) !== amountCents) differences.push('a different amount');
 
     if (differences.length > 0) {
-      throw new ConflictException(
+      throw new LedgerKeyConflict(
         `${entry.sourceUuid} is already recorded, against ${differences.join(' and ')}. ` +
           'Nothing has been posted. Use a new id for a new entry.',
       );

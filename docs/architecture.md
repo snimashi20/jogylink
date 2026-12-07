@@ -10,7 +10,7 @@ windows** over **one shared database**.
                       /            |             \
         +-------------+   +----------------+   +----------------+
         | MOBILE POS  |   |  ADMIN SYSTEM  |   | PUBLIC WEBSITE |
-        | (in the van)|   |  (the owner)   |   | (individuals)  |
+        | (lorry)     |   |  (the owner)   |   | (individuals)  |
         +-------------+   +----------------+   +----------------+
                |                   |                    |
         Retail shops get     Owner manages        Online customers
@@ -66,7 +66,7 @@ One member owns each module end to end: database table → backend service → u
 | **M1** Foundation, Auth & Pricing | Login, users, products, the two-price engine, settings | P3 |
 | **M2** Suppliers & Goods Received | Supplier records, batches, purchase prices, expiry dates | P7 |
 | **M3** Expiry Engine & Reordering | Four-stage expiry, FEFO, reorder levels, supplier alerts | P6 P8 P11 |
-| **M4** Stock, Shops & Routes | Five stock locations, 300 shops, routes, van loading, reconciliation | P2 |
+| **M4** Stock, Shops & Routes | Five stock locations, 300 shops, routes, lorry loading, reconciliation | P2 |
 | **M5** POS Billing & Receipt | Sale transaction, receipt printing, signature capture | P5 P4 |
 | **M6** Offline Sync, Credit & Payments | Offline-first sync, credit ledger, PayHere | P1 P5 |
 | **M7** Returns & Claims | Photo evidence, partial returns, supplier claims | P9 P7 |
@@ -79,7 +79,7 @@ See [work-division.md](work-division.md) for the full breakdown.
 | Stage | When | What the system does |
 |---|---|---|
 | **Green** (Safe) | More than 46 days left | Normal selling |
-| **Yellow** (Watch) | 45 to 22 days | Marked *sell first* on the van loading list |
+| **Yellow** (Watch) | 45 to 22 days | Marked *sell first* on the lorry loading list |
 | **Orange** (Act now) | 21 to 8 days | Alert raised; suggest a discount or a return |
 | **Red** (Expired) | Expired, or under 7 days | **Blocked from sale** — cannot be loaded or sold online |
 
@@ -91,8 +91,8 @@ from **Green** batches, because a customer paying a premium should not receive s
 | Location | Sellable? | Meaning |
 |---|---|---|
 | `STORE` | Yes | Good stock at the store |
-| `VAN` | Yes | Good stock loaded for selling |
-| `VAN-QUARANTINE` | **No** | Returns collected today, in the van's sealed crate |
+| `LORRY` | Yes | Good stock loaded for selling |
+| `LORRY-QUARANTINE` | **No** | Returns collected today, in the lorry's sealed crate |
 | `QUARANTINE` | **No** | Returns on the quarantine shelf awaiting a claim |
 | `DISPOSED` | **No** | Written off; kept so the loss stays visible in reports |
 

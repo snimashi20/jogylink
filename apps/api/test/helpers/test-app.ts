@@ -17,21 +17,34 @@ import { DB, DB_POOL } from '../../src/db/db.module';
 export const OWNER_PASSWORD = 'owner-pass-123';
 export const WORKER_PASSWORD = 'worker-pass-123';
 
-export const testEnv = loadEnv({
+export const testEnvSource: Record<string, string> = {
   NODE_ENV: 'test',
   DATABASE_URL: 'postgresql://unused:unused@localhost:5432/unused',
   JWT_SECRET: 'test-secret-'.padEnd(48, 'x'),
   LOGIN_MAX_ATTEMPTS: '3',
   BCRYPT_ROUNDS: '4',
-});
+};
+
+export const testEnv = loadEnv(testEnvSource);
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/**
+ * Extra environment for one test app, merged over the defaults above.
+ *
+ * Added for M6's PayHere tests: the gateway is deliberately unconfigured by default, so a test
+ * that needs a merchant id and secret has to say so — and the test that checks an unconfigured
+ * server answers 503 gets that for free.
+ */
+export type TestEnvOverrides = Record<string, string>;
 
 /**
  * The whole API running in-process on a REAL PostgreSQL engine (PGlite), built from the real
  * migration files and the real seed. Each call gets its own empty database.
  */
-export async function createTestApp(options: { controllers?: Type<unknown>[] } = {}) {
+export async function createTestApp(
+  options: { controllers?: Type<unknown>[]; env?: TestEnvOverrides } = {},
+) {
   const client = new PGlite();
   const db = drizzle(client);
   await migrate(db, {
@@ -48,7 +61,7 @@ export async function createTestApp(options: { controllers?: Type<unknown>[] } =
     controllers: options.controllers ?? [],
   })
     .overrideProvider(APP_ENV)
-    .useValue(testEnv)
+    .useValue(options.env ? loadEnv({ ...testEnvSource, ...options.env }) : testEnv)
     .overrideProvider(DB_POOL)
     .useValue({ end: async () => undefined })
     .overrideProvider(DB)
