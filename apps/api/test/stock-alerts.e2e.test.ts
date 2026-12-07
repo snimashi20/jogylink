@@ -19,7 +19,11 @@ import {
   type StockAlertRecalculation,
   type StockAlertResponse,
 } from '@jogylink/shared';
-import { StubBatchStockSource, type BatchStockRow } from '../src/expiry/batch-stock.source';
+import {
+  BATCH_STOCK_SOURCE,
+  StubBatchStockSource,
+  type BatchStockRow,
+} from '../src/expiry/batch-stock.source';
 import { ExpiryClock } from '../src/expiry/expiry-policy.service';
 import { StubSupplierSource } from '../src/reordering/supplier.source';
 import { StockAlertsJob } from '../src/stock-alerts/stock-alerts.job';
@@ -85,7 +89,10 @@ function fixtures(): BatchStockRow[] {
 const row = (n: number) => stock.rows.find((r) => r.batchId === uuid(n))!;
 
 beforeAll(async () => {
-  t = await createTestApp();
+  stock = new StubBatchStockSource();
+  t = await createTestApp({
+    providerOverrides: [{ provide: BATCH_STOCK_SOURCE, useValue: stock }],
+  });
   owner = await t.ownerToken();
   worker = await t.workerToken();
   const found = await t.db
@@ -100,7 +107,6 @@ beforeAll(async () => {
     .id;
   await t.db.insert(productStockPolicies).values({ productId: tg, reorderLevel: 30 });
   clock = vi.spyOn(t.moduleRef.get(ExpiryClock), 'now');
-  stock = t.moduleRef.get(StubBatchStockSource);
   const suppliers = t.moduleRef.get(StubSupplierSource);
   suppliers.supplierRows = [{ id: S1, name: 'Lanka Sweets' }];
 });

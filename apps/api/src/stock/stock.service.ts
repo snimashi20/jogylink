@@ -84,7 +84,11 @@ export class StockService implements BatchStockSource, StockReceiptPort, ReturnQ
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(asc(batches.expiryDate), asc(batches.batchCode));
 
-    return rows.map((row) => ({ ...row, available: row.onHand }));
+    return rows.map((row) => ({
+      ...row,
+      // TODO(M4/M8): subtract reservations.
+      available: row.onHand,
+    }));
   }
 
   async listMovements(query: StockMovementListQuery): Promise<StockMovement[]> {
