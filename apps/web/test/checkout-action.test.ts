@@ -106,6 +106,15 @@ describe('placeOrder (W5 server action)', () => {
     if (!result.ok) expect(result.message).toMatch(/wait a minute/);
   });
 
+  it('offers phone and WhatsApp for a long wait, even when the API sends its own wording', async () => {
+    mockApi(429, {
+      retryAfterSeconds: 2700,
+      message: 'Too many requests. Please try again in about 45 minutes.',
+    });
+    const result = await placeOrder(valid);
+    if (!result.ok) expect(result.message).toMatch(/call or WhatsApp us/);
+  });
+
   it("shows the API's own 429 wording when it sends one", async () => {
     mockApi(429, { retryAfterSeconds: 599, message: 'Please try again in about 10 minutes.' });
     const result = await placeOrder(valid);

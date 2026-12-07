@@ -64,16 +64,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   if (res.status === 429) {
     const body = (res.body ?? {}) as { retryAfterSeconds?: number; message?: string };
     const seconds = body.retryAfterSeconds ?? 60;
-    return {
-      ok: false,
-      fieldErrors: {},
-      // The API already words the wait correctly for every case; ours is only the fallback.
-      message:
-        body.message ??
-        (seconds >= 600
-          ? 'We are taking too many orders right now. Please call or WhatsApp us to place your order.'
-          : 'Too many orders at once. Please wait a minute and tap Place order again.'),
-    };
+    // A long wait (the shop-wide window or the daily ceiling) is a lost sale unless the customer
+    // can still reach us, so it always offers the phone and WhatsApp. Short waits use the API's
+    // own wording, which says the real wait.
+    const message =
+      seconds >= 600
+        ? 'We are taking too many orders right now. Please call or WhatsApp us to place your order.'
+        : (body.message ??
+          'Too many orders at once. Please wait a minute and tap Place order again.');
+    return { ok: false, fieldErrors: {}, message };
   }
   if (res.status === 400) {
     return {
