@@ -1,9 +1,9 @@
-import { Controller, Get, Inject, Res, UseFilters, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type { WebProduct } from '@jogylink/shared';
 import { Public } from '../auth/decorators';
 import { ProductsService } from '../products/products.service';
-import { PublicRateLimitGuard, RateLimit, TooManyRequestsFilter } from './public-rate-limiter';
+import { PublicRateLimitGuard, RateLimit } from './public-rate-limiter';
 
 /**
  * M8 — the public shop's product list (W2 catalogue).
@@ -21,7 +21,6 @@ export class ShopCatalogueController {
 
   @Public()
   @UseGuards(PublicRateLimitGuard)
-  @UseFilters(TooManyRequestsFilter)
   @RateLimit('catalogue')
   @Get('products')
   async list(@Res({ passthrough: true }) res: Response): Promise<WebProduct[]> {

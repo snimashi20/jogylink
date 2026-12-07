@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../app/(shop)/checkout/actions';
-import { CHECKOUT_LIMIT, clearCheckoutLimit } from '../lib/checkout-limit';
+import { CHECKOUT_LIMIT, clearCheckoutLimit, waitInWords } from '../lib/checkout-limit';
 
 const requestHeaders = new Map<string, string>();
 vi.mock('next/headers', () => ({
@@ -106,6 +106,15 @@ describe('placeOrder (W5 server action)', () => {
     if (!result.ok) expect(result.message).toMatch(/wait a minute/);
   });
 
+  it('offers phone and WhatsApp for a long wait, even when the API sends its own wording', async () => {
+    mockApi(429, {
+      retryAfterSeconds: 2700,
+      message: 'Too many requests. Please try again in about 45 minutes.',
+    });
+    const result = await placeOrder(valid);
+    if (!result.ok) expect(result.message).toMatch(/call or WhatsApp us/);
+  });
+
   it("shows the API's own 429 wording when it sends one", async () => {
     mockApi(429, { retryAfterSeconds: 599, message: 'Please try again in about 10 minutes.' });
     const result = await placeOrder(valid);
@@ -119,11 +128,33 @@ describe('placeOrder (W5 server action)', () => {
 
     const sixth = await placeOrder(valid);
     expect(sixth.ok).toBe(false);
-    if (!sixth.ok) expect(sixth.message).toMatch(/wait about 10 minutes/);
+    if (!sixth.ok) expect(sixth.message).toMatch(/Too many checkout attempts.*about 10 minutes/);
     expect(fetchMock).toHaveBeenCalledTimes(CHECKOUT_LIMIT.limit); // the API was never asked
 
     requestHeaders.set('x-forwarded-for', '198.51.100.4');
     expect((await placeOrder(valid)).ok).toBe(true);
+  });
+
+  it('does not count orders the shop turned down, so fixing the cart and retrying still works', async () => {
+    requestHeaders.set('x-forwarded-for', '203.0.113.9');
+    mockApi(400, { message: 'Product not available' });
+    for (let i = 0; i < CHECKOUT_LIMIT.limit + 2; i++) {
+      const r = await placeOrder(valid);
+      if (!r.ok) expect(r.message).not.toMatch(/Too many checkout attempts/);
+    }
+    mockApi(201, created);
+    expect((await placeOrder(valid)).ok).toBe(true);
+  });
+
+  it("counts the API's own 429s, so a visitor it is already limiting is not sent on", async () => {
+    requestHeaders.set('x-forwarded-for', '203.0.113.9');
+    mockApi(429, { retryAfterSeconds: 30 });
+    for (let i = 0; i < CHECKOUT_LIMIT.limit; i++) await placeOrder(valid);
+    const fetchMock = mockApi(201, created);
+    const next = await placeOrder(valid);
+    expect(next.ok).toBe(false);
+    if (!next.ok) expect(next.message).toMatch(/Too many checkout attempts/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('keys on the address the proxy added, not one the visitor typed in front of it', async () => {
@@ -134,5 +165,43 @@ describe('placeOrder (W5 server action)', () => {
     }
     const last = await placeOrder(valid);
     expect(last.ok).toBe(false);
+  });
+
+  it('ignores an x-real-ip the visitor changes on every request', async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-real-ip', `198.51.100.${i}`);
+      requestHeaders.set('x-forwarded-for', '203.0.113.9');
+      await placeOrder(valid);
+    }
+    const next = await placeOrder(valid);
+    expect(next.ok).toBe(false);
+  });
+
+  it('reads the END of a chained x-vercel-forwarded-for, not a front a visitor typed', async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-vercel-forwarded-for', `10.0.0.${i}, 203.0.113.9`);
+      await placeOrder(valid);
+    }
+    expect((await placeOrder(valid)).ok).toBe(false);
+  });
+
+  it("prefers Vercel's own header, which a visitor cannot set", async () => {
+    mockApi(201, created);
+    for (let i = 0; i <= CHECKOUT_LIMIT.limit; i++) {
+      requestHeaders.set('x-vercel-forwarded-for', '203.0.113.9');
+      requestHeaders.set('x-forwarded-for', `10.0.0.${i}`);
+      await placeOrder(valid);
+    }
+    expect((await placeOrder(valid)).ok).toBe(false);
+  });
+});
+
+describe('waitInWords', () => {
+  it('says the real wait', () => {
+    expect(waitInWords(30)).toBe('a minute');
+    expect(waitInWords(90)).toBe('about 2 minutes');
+    expect(waitInWords(600)).toBe('about 10 minutes');
   });
 });

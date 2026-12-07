@@ -15,14 +15,14 @@ export async function TodaysSalesWidget({ range }: { range: DateRange }): Promis
 
     if (summary.salesCount === 0) {
       return (
-        <WidgetCard title="Today's sales" owner="M5" state="empty">
+        <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand" state="empty">
           No POS sales recorded in this period ({range.from} to {range.to}).
         </WidgetCard>
       );
     }
 
     return (
-      <WidgetCard title="Today's sales" owner="M5">
+      <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand">
         <BigNumber
           value={formatRs(summary.totalNetSales)}
           caption={`${summary.salesCount} ${summary.salesCount === 1 ? 'receipt' : 'receipts'} issued`}
@@ -32,7 +32,7 @@ export async function TodaysSalesWidget({ range }: { range: DateRange }): Promis
   } catch (err) {
     unstable_rethrow(err);
     return (
-      <WidgetCard title="Today's sales" owner="M5" state="error">
+      <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand" state="error">
         Could not load sales totals. Check that the API is running.
       </WidgetCard>
     );
@@ -48,14 +48,14 @@ export async function CashCollectedWidget({ range }: { range: DateRange }): Prom
 
     if (summary.salesCount === 0) {
       return (
-        <WidgetCard title="Cash collected" owner="M5" state="empty">
+        <WidgetCard title="Cash collected" owner="M5" icon="coins" tone="safe" state="empty">
           No cash collected in this period ({range.from} to {range.to}).
         </WidgetCard>
       );
     }
 
     return (
-      <WidgetCard title="Cash collected" owner="M5">
+      <WidgetCard title="Cash collected" owner="M5" icon="coins" tone="safe">
         <BigNumber
           value={formatRs(summary.totalCashCollected)}
           caption={`Credit issued: ${formatRs(summary.totalCreditIssued)}`}
@@ -65,7 +65,7 @@ export async function CashCollectedWidget({ range }: { range: DateRange }): Prom
   } catch (err) {
     unstable_rethrow(err);
     return (
-      <WidgetCard title="Cash collected" owner="M5" state="error">
+      <WidgetCard title="Cash collected" owner="M5" icon="coins" tone="safe" state="error">
         Could not load cash collection figures.
       </WidgetCard>
     );

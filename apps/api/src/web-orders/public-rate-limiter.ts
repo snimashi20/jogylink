@@ -19,11 +19,13 @@ import type { Request, Response } from 'express';
  * Fixed window per (route, caller IP), in memory: fine for the single API instance this project
  * runs (the same approach as the login lockout).
  *
- * The shop's checkout reaches the API from the web server, so every customer arrives from that
- * one address here: for checkout and track, "per caller" means PER SHOP, a global cap. That is
- * deliberate: these limits stop a script hammering the API directly. What protects one
- * customer from another is the per-customer checkout limit in the web app's checkout action
- * (apps/web/lib/checkout-limit.ts), keyed on the visitor's own address.
+ * The shop's checkout reaches the API from the web server, not from the visitor. On Vercel
+ * (docs/hosting.md) that server's functions leave from a pool of changing addresses, so here
+ * "per caller" means per Vercel address: NOT a shop-wide cap, and the real total is an unknown
+ * multiple of these numbers. What these limits do guarantee is that a script calling the API
+ * directly is capped on its own address. What protects one customer from another is the
+ * per-customer checkout limit in the web app (apps/web/lib/checkout-limit.ts). The only true
+ * shop-wide cap is the daily ceiling below.
  *
  * The daily ceiling on web orders is NOT here: it counts orders that exist in the database
  * (WebOrdersService), so junk requests cannot spend it and a restart cannot reset it.
@@ -120,9 +122,12 @@ export class PublicRateLimitGuard implements CanActivate {
 }
 
 /**
- * Every 429 from these routes, wherever it was thrown (the guard's window or the service's daily
- * ceiling), goes out with `Retry-After` and `Cache-Control: no-store`. One place, so no path can
- * forget them.
+ * Adds `Retry-After` and `Cache-Control: no-store` to a TooManyRequests 429, wherever on the
+ * route it was thrown (the guard's window or the service's daily ceiling).
+ *
+ * Registered once, globally, in configureApp (bootstrap.ts), so a new public route that mounts
+ * PublicRateLimitGuard is covered without doing anything. The login lockout's 429
+ * (auth/login-attempt-limiter.ts, M1) is a different class and is not covered.
  */
 @Catch(TooManyRequests)
 export class TooManyRequestsFilter implements ExceptionFilter {

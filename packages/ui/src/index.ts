@@ -23,3 +23,4 @@ export { ProductRow, type ProductRowProps } from './product-row';
 export { QuantityStepper, type QuantityStepperProps } from './quantity-stepper';
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from './breadcrumb';
 export { EmptyState, type EmptyStateProps } from './empty-state';
+export { StatCard, type StatCardProps, type StatCardTone } from './stat-card';
