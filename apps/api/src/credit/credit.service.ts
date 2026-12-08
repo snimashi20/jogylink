@@ -92,22 +92,28 @@ export class CreditService {
    * The due date comes from the `credit_term_days` setting, so changing the trade term changes
    * what falls due next — it never rewrites what was already agreed on past sales.
    */
-  async recordSale(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
+  async recordSale(entry: Omit<PostEntry, 'kind'>, tx?: Db): Promise<PostedEntry> {
     const termDays = await this.settings.get('credit_term_days');
     return this.post(
       { ...entry, kind: 'sale' },
-      { dueDate: dueDateFor(entry.occurredAt, termDays) },
+      { dueDate: dueDateFor(entry.occurredAt, termDays), tx },
     );
   }
 
-  /** Posts the credit for returned goods. Reduces what the shop owes. */
-  recordReturn(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
-    return this.post({ ...entry, kind: 'return' });
+  /**
+   * Posts the credit for returned goods. Reduces what the shop owes.
+   *
+   * `tx` is what keeps a return and its credit together: M7 writes the `return` row and this
+   * entry on one transaction, so a stored return can never leave a shop uncredited. It satisfies
+   * `ReturnCreditLedgerPort` in M7's `returns.ports.ts` as-is.
+   */
+  recordReturn(entry: Omit<PostEntry, 'kind'>, tx?: Db): Promise<PostedEntry> {
+    return this.post({ ...entry, kind: 'return' }, { tx });
   }
 
   /** Posts a payment. Reduces what the shop owes. */
-  recordPayment(entry: Omit<PostEntry, 'kind'>): Promise<PostedEntry> {
-    return this.post({ ...entry, kind: 'payment' });
+  recordPayment(entry: Omit<PostEntry, 'kind'>, tx?: Db): Promise<PostedEntry> {
+    return this.post({ ...entry, kind: 'payment' }, { tx });
   }
 
   /**
@@ -116,8 +122,9 @@ export class CreditService {
    */
   recordAdjustment(
     entry: Omit<PostEntry, 'kind' | 'amountCents'> & { amountCents: Cents },
+    tx?: Db,
   ): Promise<PostedEntry> {
-    return this.post({ ...entry, kind: 'adjustment' }, { signed: true });
+    return this.post({ ...entry, kind: 'adjustment' }, { signed: true, tx });
   }
 
   /** A9's payment action. Returns the entry and what the shop owes afterwards. */
@@ -312,8 +319,16 @@ export class CreditService {
    */
   private async post(
     entry: PostEntry,
-    options: { dueDate?: Date; signed?: boolean } = {},
+    options: { dueDate?: Date; signed?: boolean; tx?: Db } = {},
   ): Promise<PostedEntry> {
+    /*
+     * Every read and write below goes through `runner`, never `this.db`. A caller that passes a
+     * transaction is doing so because its own row and this entry must commit together; a lookup
+     * that quietly used `this.db` would run on a second connection, which cannot see what that
+     * transaction has written yet. The retry path would then find nothing and report "the ledger
+     * refused the entry" for a posting that is sitting right there, uncommitted.
+     */
+    const runner = options.tx ?? this.db;
     const magnitude = options.signed ? entry.amountCents : Math.abs(entry.amountCents);
     if (!Number.isInteger(magnitude) || magnitude === 0) {
       throw new RangeError(
@@ -324,7 +339,7 @@ export class CreditService {
     const amountCents = options.signed ? magnitude : entry.kind === 'sale' ? magnitude : -magnitude;
 
     try {
-      const [row] = await this.db
+      const [row] = await runner
         .insert(creditEntries)
         .values({
           shopId: entry.shopId,
@@ -346,7 +361,7 @@ export class CreditService {
       if (!isUniqueViolation(error)) throw error;
     }
 
-    return { entry: await this.existingPost(entry, amountCents), created: false };
+    return { entry: await this.existingPost(entry, amountCents, runner), created: false };
   }
 
   /**
@@ -355,9 +370,16 @@ export class CreditService {
    * Shop, kind and amount are what make it the same money. The note, the time and the sale it
    * points at are not compared: a retry may legitimately carry a tidier note, and the entry that
    * is stored is the one that counts.
+   *
+   * `runner` is the caller's transaction when there is one, so a retry inside a transaction can
+   * see the row that transaction has already written.
    */
-  private async existingPost(entry: PostEntry, amountCents: Cents): Promise<CreditEntryResponse> {
-    const [existing] = await this.db
+  private async existingPost(
+    entry: PostEntry,
+    amountCents: Cents,
+    runner: Db,
+  ): Promise<CreditEntryResponse> {
+    const [existing] = await runner
       .select()
       .from(creditEntries)
       .where(eq(creditEntries.sourceUuid, entry.sourceUuid))

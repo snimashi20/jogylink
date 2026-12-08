@@ -126,6 +126,25 @@ and included in the server's figure.
 
 Still to come: the device's `batch`/`stock` cache.
 
+## What the worker sees
+
+`SyncProvider` (`apps/pos/src/sync/runtime.tsx`), mounted inside the sign-in wall, opens the
+database, starts the engine and puts `OutboxBillingRepository` in front of the billing screens
+through M5's `setPosBillingRepository()`. A sale is on this phone's disk and in the queue before
+any screen says it saved.
+
+Three things then tell the worker where their work is:
+
+| Where | What it says |
+| --- | --- |
+| Home screen | `Sync status — 3 waiting to be sent`, so nobody has to go looking. |
+| **Sync status** screen (`app/(app)/sync.tsx`) | What is waiting, when it last went up, why the last attempt failed and when it will try again, and every event the office refused — with its reason and a button to try it again. |
+| Signing out | Blocked while anything is unsent (`src/sync/guard.ts`), with the count and where to look. Nothing is deleted either way; the screen is simply not allowed to pretend the morning is finished. |
+
+The screen's wording lives in `src/screens/sync-status-text.ts` as plain functions, because those
+sentences are how a worker decides whether to trust the phone — so they are unit-tested, which the
+React Native screens are not.
+
 ## The server side of `/sync`
 
 `apps/api/src/sync`. It owns no tables. A sale becomes M5's `sale` and `sale_line` rows plus one
