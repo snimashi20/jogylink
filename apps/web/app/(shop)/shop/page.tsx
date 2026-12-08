@@ -97,7 +97,7 @@ const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Banknote,
     title: 'Pay on delivery',
-    text: 'Pay the courier in cash when your sweets arrive. Nothing to pay online.',
+    text: 'Pay the courier in cash when your sweets arrive.',
   },
 ];
 
