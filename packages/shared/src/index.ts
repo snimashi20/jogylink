@@ -29,3 +29,4 @@ export * from './stock-alert-api';
 // M4 — stock movements and lorry loading
 export * from './stock-movement';
 export * from './lorry-loading';
+export * from './stock-reconciliation';
