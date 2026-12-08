@@ -76,6 +76,26 @@ describe('PUT /api/settings/:key', () => {
     expect(res.body.issues.length).toBeGreaterThan(0);
   });
 
+  it('has the website freshness and reorder settings with their documented defaults', async () => {
+    const res = await t.http.get('/api/settings').set(bearer(worker));
+    const value = (k: string) => res.body.find((s: { key: string }) => s.key === k).value;
+    expect(value('web_transit_days')).toBe(3);
+    expect(value('web_min_customer_use_days')).toBe(30);
+    expect(value('reorder_sales_window_days')).toBe(28);
+    expect(value('reorder_cover_days')).toBe(14);
+    expect(value('reorder_min_history_days')).toBe(14);
+  });
+
+  it('lets the owner change them (0 transit days is allowed) and rejects bad values', async () => {
+    expect((await put('web_transit_days', 0, owner)).status).toBe(200);
+    expect((await put('reorder_cover_days', 21, owner)).status).toBe(200);
+    expect((await put('web_transit_days', -1, owner)).status).toBe(400);
+    expect((await put('web_min_customer_use_days', 2.5, owner)).status).toBe(400);
+    expect((await put('reorder_sales_window_days', 0, owner)).status).toBe(400);
+    expect((await put('reorder_min_history_days', 400, owner)).status).toBe(400);
+    expect((await put('reorder_cover_days', 14, worker)).status).toBe(403);
+  });
+
   it('returns 404 for a setting that does not exist', async () => {
     expect((await put('not_a_setting', 1, owner)).status).toBe(404);
   });
