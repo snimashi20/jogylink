@@ -1,5 +1,11 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, asc, count, desc, eq, gte, ilike, lte, or } from 'drizzle-orm';
 import { batches, products, suppliers } from '@jogylink/db';
 import {
   fromCents,
@@ -9,6 +15,8 @@ import {
   type SupplierListResponse,
   type SupplierPriceHistoryEntry,
   type SupplierPriceHistoryResponse,
+  type SupplierPurchaseCostRow,
+  type SupplierPurchaseCostsReportResponse,
   type SupplierResponse,
   type UpdateSupplier,
   type UpdateSupplierRating,
@@ -17,6 +25,16 @@ import { isUniqueViolation } from '../common/db-errors';
 import { DB, type Db } from '../db/db.module';
 
 type SupplierRow = typeof suppliers.$inferSelect;
+
+const COLOMBO_OFFSET = '+05:30';
+
+function colomboDayStart(isoDate: string): Date {
+  return new Date(`${isoDate}T00:00:00.000${COLOMBO_OFFSET}`);
+}
+
+function colomboDayEnd(isoDate: string): Date {
+  return new Date(`${isoDate}T23:59:59.999${COLOMBO_OFFSET}`);
+}
 
 function cleanOptionalText(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null;
@@ -244,6 +262,110 @@ export class SuppliersService {
       supplierId: supplier.id,
       supplierName: supplier.name,
       items: chronological.reverse(),
+    };
+  }
+
+  /**
+   * M2 Report Section query (A12): Purchase cost by supplier across Colombo calendar days.
+   * Aggregates intake batches in integer cents to avoid floating-point drift.
+   */
+  async getPurchaseCostReport(
+    from: string,
+    to: string,
+  ): Promise<SupplierPurchaseCostsReportResponse> {
+    if (from > to) {
+      throw new BadRequestException('Start date must be on or before end date');
+    }
+
+    const startDate = colomboDayStart(from);
+    const endDate = colomboDayEnd(to);
+
+    const rows = await this.db
+      .select({
+        supplierId: suppliers.id,
+        supplierCode: suppliers.code,
+        supplierName: suppliers.name,
+        isActive: suppliers.isActive,
+        qtyReceived: batches.qtyReceived,
+        purchasePrice: batches.purchasePrice,
+        held: batches.held,
+      })
+      .from(batches)
+      .innerJoin(suppliers, eq(batches.supplierId, suppliers.id))
+      .where(and(gte(batches.receivedAt, startDate), lte(batches.receivedAt, endDate)));
+
+    const grouped = new Map<
+      string,
+      {
+        supplierId: string;
+        supplierCode: string;
+        supplierName: string;
+        isActive: boolean;
+        batchCount: number;
+        heldBatchCount: number;
+        totalUnitsReceived: number;
+        totalCostCents: number;
+      }
+    >();
+
+    let grandTotalBatches = 0;
+    let grandTotalHeldBatches = 0;
+    let grandTotalUnits = 0;
+    let grandTotalCostCents = 0;
+
+    for (const row of rows) {
+      const batchCostCents = toCents(Number(row.purchasePrice)) * row.qtyReceived;
+      const existing = grouped.get(row.supplierId) ?? {
+        supplierId: row.supplierId,
+        supplierCode: row.supplierCode,
+        supplierName: row.supplierName,
+        isActive: row.isActive,
+        batchCount: 0,
+        heldBatchCount: 0,
+        totalUnitsReceived: 0,
+        totalCostCents: 0,
+      };
+
+      existing.batchCount += 1;
+      if (row.held) existing.heldBatchCount += 1;
+      existing.totalUnitsReceived += row.qtyReceived;
+      existing.totalCostCents += batchCostCents;
+      grouped.set(row.supplierId, existing);
+
+      grandTotalBatches += 1;
+      if (row.held) grandTotalHeldBatches += 1;
+      grandTotalUnits += row.qtyReceived;
+      grandTotalCostCents += batchCostCents;
+    }
+
+    const reportRows: SupplierPurchaseCostRow[] = [...grouped.values()]
+      .map((entry) => ({
+        supplierId: entry.supplierId,
+        supplierCode: entry.supplierCode,
+        supplierName: entry.supplierName,
+        isActive: entry.isActive,
+        batchCount: entry.batchCount,
+        heldBatchCount: entry.heldBatchCount,
+        totalUnitsReceived: entry.totalUnitsReceived,
+        totalPurchaseCost: fromCents(entry.totalCostCents),
+        avgUnitCost:
+          entry.totalUnitsReceived > 0
+            ? fromCents(Math.round(entry.totalCostCents / entry.totalUnitsReceived))
+            : 0,
+      }))
+      .sort(
+        (a, b) =>
+          b.totalPurchaseCost - a.totalPurchaseCost || a.supplierName.localeCompare(b.supplierName),
+      );
+
+    return {
+      from,
+      to,
+      rows: reportRows,
+      totalBatches: grandTotalBatches,
+      totalHeldBatches: grandTotalHeldBatches,
+      totalUnitsReceived: grandTotalUnits,
+      totalPurchaseCost: fromCents(grandTotalCostCents),
     };
   }
 
