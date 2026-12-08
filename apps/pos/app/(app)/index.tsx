@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthProvider';
@@ -8,6 +9,7 @@ import { theme } from '../../src/theme';
 /** Placeholder home. M2 replaces this with the order screen. */
 export default function Home() {
   const { state, signOut, verify } = useAuth();
+  const router = useRouter();
   const [blocked, setBlocked] = useState<string | null>(null);
   if (state.status !== 'signed-in') return null;
 
@@ -42,6 +44,8 @@ export default function Home() {
       ) : null}
 
       {blocked ? <OfflineBanner>{blocked}</OfflineBanner> : null}
+      <Button label="New sale" onPress={() => router.push('/(app)/shops')} />
+      <Button label="Record return" onPress={() => router.push('/(app)/returns')} />
       <Button label="Sign out" onPress={async () => setBlocked(await signOut())} />
     </View>
   );
