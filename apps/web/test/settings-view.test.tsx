@@ -15,6 +15,11 @@ const settings: Setting[] = [
   { key: 'expiry_green_min_days', value: 46, updatedAt: at },
   { key: 'expiry_yellow_min_days', value: 22, updatedAt: at },
   { key: 'expiry_orange_min_days', value: 8, updatedAt: at },
+  { key: 'web_transit_days', value: 3, updatedAt: at },
+  { key: 'web_min_customer_use_days', value: 30, updatedAt: at },
+  { key: 'reorder_sales_window_days', value: 28, updatedAt: at },
+  { key: 'reorder_cover_days', value: 14, updatedAt: at },
+  { key: 'reorder_min_history_days', value: 14, updatedAt: at },
   { key: 'claim_value_trigger', value: 5000, updatedAt: at },
   { key: 'claim_age_trigger_days', value: 14, updatedAt: at },
 ];
@@ -61,10 +66,16 @@ describe('SettingsView', () => {
 
   it('keeps every Save button off until something changes, and says why', () => {
     render(<SettingsView settings={settings} />);
-    for (const name of ['Website prices', 'Expiry stages', 'Supplier claims']) {
+    for (const name of [
+      'Website prices',
+      'Expiry stages',
+      'Website freshness',
+      'Reordering',
+      'Supplier claims',
+    ]) {
       expect(saveIn(name)).toHaveAttribute('aria-disabled', 'true');
     }
-    expect(screen.getAllByText('Change a value first')).toHaveLength(3);
+    expect(screen.getAllByText('Change a value first')).toHaveLength(5);
   });
 
   describe('website markup', () => {
@@ -246,5 +257,45 @@ describe('SettingsView', () => {
       expect(screen.getByText(/whole number of days, 1 or more/)).toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('whole-day cards (website freshness, reordering)', () => {
+  it('shows the current values', () => {
+    render(<SettingsView settings={settings} />);
+    expect(screen.getByLabelText('Delivery time (days)')).toHaveValue('3');
+    expect(screen.getByLabelText(/Days a customer needs/)).toHaveValue('30');
+    expect(screen.getByLabelText(/Look back at sales/)).toHaveValue('28');
+    expect(screen.getByLabelText(/Each order should last/)).toHaveValue('14');
+  });
+
+  it('allows 0 delivery days, saves only what changed, and refreshes', async () => {
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<SettingsView settings={settings} />);
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText('Delivery time (days)'));
+    await user.type(screen.getByLabelText('Delivery time (days)'), '0');
+    await user.click(saveIn('Website freshness'));
+    await waitFor(() => expect(calls(fetchMock)).toHaveLength(1));
+    expect(calls(fetchMock)[0]).toMatchObject({
+      url: expect.stringContaining('/settings/web_transit_days'),
+      method: 'PUT',
+      body: { value: 0 },
+    });
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('refuses a number outside the allowed range without calling the API', async () => {
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<SettingsView settings={settings} />);
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText(/Each order should last/));
+    await user.type(screen.getByLabelText(/Each order should last/), '0');
+    await user.click(saveIn('Reordering'));
+    expect(await screen.findByText('Enter a whole number of days from 1 to 365.')).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
