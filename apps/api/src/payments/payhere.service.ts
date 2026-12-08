@@ -156,7 +156,7 @@ export class PayHereService {
         // Our order number: unique, format-checked by the database, and echoed back in the
         // notification, which is what lets a callback find its order again.
         order_id: order.orderNumber,
-        items: `Jogy Foods order ${order.orderNumber}`,
+        items: `Jogy Products order ${order.orderNumber}`,
         currency: ORDER_CURRENCY,
         amount,
         first_name: firstName,
