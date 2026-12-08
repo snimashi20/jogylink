@@ -1,13 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { products, users } from '@jogylink/db';
+import { batches, products, stockBalances, stockMovements, users } from '@jogylink/db';
 import {
   BatchListResponseSchema,
   BatchResponseSchema,
+  StockValueResponseSchema,
   SupplierResponseSchema,
   businessDay,
 } from '@jogylink/shared';
 import { BatchLookupService } from '../src/batches/batch-lookup.service';
+import { STOCK_RECEIPT_PORT } from '../src/stock/stock.ports';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -325,5 +328,233 @@ describe('Batches & Goods Received API (M2)', () => {
 
     const names = await lookup.resolveSupplierNames([supplierId, supplierId]);
     expect(names.get(supplierId)).toBe('Batch Supplier One');
+  });
+});
+
+describe('Batches stock integration & A1 valuation (M2 -> M4)', () => {
+  let vt: TestApp;
+  let vOwnerToken: string;
+  let vWorkerToken: string;
+  let vProductAId: string;
+  let vProductBId: string;
+  let vSupplierId: string;
+
+  beforeAll(async () => {
+    vt = await createTestApp();
+    vOwnerToken = await vt.ownerToken();
+    vWorkerToken = await vt.workerToken();
+
+    const [pa] = await vt.db.select().from(products).where(eq(products.sku, 'KD-250'));
+    const [pb] = await vt.db.select().from(products).where(eq(products.sku, 'AL-12'));
+    vProductAId = pa!.id;
+    vProductBId = pb!.id;
+
+    const supRes = await vt.http
+      .post('/api/suppliers')
+      .set(bearer(vOwnerToken))
+      .send({ code: 'SUP-VAL-1', name: 'Valuation Supplier', deliveryMethod: 'doorstep' });
+    vSupplierId = SupplierResponseSchema.parse(supRes.body).id;
+  });
+
+  afterAll(async () => {
+    await vt.close();
+  });
+
+  it('enforces owner-only access and returns zero totals when no sellable stock exists', async () => {
+    const unauth = await vt.http.get('/api/batches/analytics/stock-value');
+    expect(unauth.status).toBe(401);
+
+    const worker = await vt.http
+      .get('/api/batches/analytics/stock-value')
+      .set(bearer(vWorkerToken));
+    expect(worker.status).toBe(403);
+
+    const owner = await vt.http.get('/api/batches/analytics/stock-value').set(bearer(vOwnerToken));
+    expect(owner.status).toBe(200);
+    expect(StockValueResponseSchema.parse(owner.body)).toEqual({
+      sellableStockValue: 0,
+      storeStockValue: 0,
+      lorryStockValue: 0,
+      totalSellableUnits: 0,
+      activeBatchCount: 0,
+    });
+  });
+
+  it('records atomic stock receipt on batch creation, values STORE + LORRY without transfer double-counting, and excludes held or non-sellable stock', async () => {
+    // Batch 1: 3 units @ Rs 12.34 = 3702 cents (Rs 37.02)
+    const b1Res = await vt.http.post('/api/batches').set(bearer(vOwnerToken)).send({
+      batchCode: 'B-VAL-01',
+      productId: vProductAId,
+      supplierId: vSupplierId,
+      qtyReceived: 3,
+      purchasePrice: 12.34,
+      productionDate: '2026-12-01',
+      expiryDate: '2027-06-01',
+    });
+    expect(b1Res.status).toBe(201);
+    const b1 = BatchResponseSchema.parse(b1Res.body);
+
+    // Atomic M4 balance and receipt movement must exist right after POST /api/batches
+    const b1Balances = await vt.db
+      .select()
+      .from(stockBalances)
+      .where(eq(stockBalances.batchId, b1.id));
+    expect(b1Balances).toHaveLength(1);
+    expect(b1Balances[0]).toMatchObject({
+      batchId: b1.id,
+      productId: vProductAId,
+      location: 'STORE',
+      quantity: 3,
+    });
+
+    const b1Movements = await vt.db
+      .select()
+      .from(stockMovements)
+      .where(eq(stockMovements.batchId, b1.id));
+    expect(b1Movements).toHaveLength(1);
+    expect(b1Movements[0]).toMatchObject({
+      batchId: b1.id,
+      kind: 'receipt',
+      toLocation: 'STORE',
+      quantity: 3,
+      idempotencyKey: `goods-received:${b1.id}`,
+    });
+
+    // Batch 2: 5 units @ Rs 20.15 = 10075 cents (Rs 100.75)
+    const b2Res = await vt.http.post('/api/batches').set(bearer(vOwnerToken)).send({
+      batchCode: 'B-VAL-02',
+      productId: vProductBId,
+      supplierId: vSupplierId,
+      qtyReceived: 5,
+      purchasePrice: 20.15,
+      productionDate: '2026-12-01',
+      expiryDate: '2027-06-01',
+    });
+    expect(b2Res.status).toBe(201);
+
+    // Transfer 2 units of Batch 1 from STORE to LORRY (12.34 in STORE + 24.68 in LORRY = 37.02 total, no double-counting)
+    const transferRes = await vt.http.post('/api/stock/transfers').set(bearer(vWorkerToken)).send({
+      batchId: b1.id,
+      from: 'STORE',
+      to: 'LORRY',
+      quantity: 2,
+      idempotencyKey: randomUUID(),
+    });
+    expect(transferRes.status).toBe(201);
+
+    // Batch 3: Held batch -> positive STORE balance must be excluded from sellable valuation
+    const b3Res = await vt.http.post('/api/batches').set(bearer(vOwnerToken)).send({
+      batchCode: 'B-VAL-HELD',
+      productId: vProductAId,
+      supplierId: vSupplierId,
+      qtyReceived: 10,
+      purchasePrice: 99.99,
+      productionDate: '2026-12-01',
+      expiryDate: '2027-06-01',
+    });
+    expect(b3Res.status).toBe(201);
+    const b3 = BatchResponseSchema.parse(b3Res.body);
+    const holdRes = await vt.http
+      .patch(`/api/batches/${b3.id}`)
+      .set(bearer(vOwnerToken))
+      .send({ held: true });
+    expect(holdRes.status).toBe(200);
+
+    // Batch 4: Zeroed-out STORE balance must not increment activeBatchCount
+    const b4Res = await vt.http.post('/api/batches').set(bearer(vOwnerToken)).send({
+      batchCode: 'B-VAL-ZERO',
+      productId: vProductBId,
+      supplierId: vSupplierId,
+      qtyReceived: 4,
+      purchasePrice: 50,
+      productionDate: '2026-12-01',
+      expiryDate: '2027-06-01',
+    });
+    expect(b4Res.status).toBe(201);
+    const b4 = BatchResponseSchema.parse(b4Res.body);
+    await vt.db.update(stockBalances).set({ quantity: 0 }).where(eq(stockBalances.batchId, b4.id));
+
+    // Non-sellable locations (QUARANTINE, LORRY-QUARANTINE, DISPOSED) on Batch 1 must be excluded
+    await vt.db.insert(stockBalances).values([
+      {
+        productId: vProductAId,
+        batchId: b1.id,
+        location: 'QUARANTINE',
+        quantity: 7,
+      },
+      {
+        productId: vProductAId,
+        batchId: b1.id,
+        location: 'LORRY-QUARANTINE',
+        quantity: 6,
+      },
+      {
+        productId: vProductAId,
+        batchId: b1.id,
+        location: 'DISPOSED',
+        quantity: 9,
+      },
+    ]);
+
+    const valRes = await vt.http.get('/api/batches/analytics/stock-value').set(bearer(vOwnerToken));
+    expect(valRes.status).toBe(200);
+    // Expected exact math in cents:
+    // STORE: (1 * 1234) + (5 * 2015) = 1234 + 10075 = 11309 -> 113.09
+    // LORRY: 2 * 1234 = 2468 -> 24.68
+    // Total sellable: 11309 + 2468 = 13777 -> 137.77
+    // Units: 1 + 5 + 2 = 8 across 2 unheld active batches (b1, b2)
+    expect(StockValueResponseSchema.parse(valRes.body)).toEqual({
+      sellableStockValue: 137.77,
+      storeStockValue: 113.09,
+      lorryStockValue: 24.68,
+      totalSellableUnits: 8,
+      activeBatchCount: 2,
+    });
+  });
+
+  it('rolls back batch creation when STOCK_RECEIPT_PORT.recordGoodsReceived fails', async () => {
+    const rt = await createTestApp({
+      providerOverrides: [
+        {
+          provide: STOCK_RECEIPT_PORT,
+          useValue: {
+            recordGoodsReceived: async () => {
+              throw new Error('Simulated M4 stock failure');
+            },
+          },
+        },
+      ],
+    });
+
+    try {
+      const rOwnerToken = await rt.ownerToken();
+      const [pa] = await rt.db.select().from(products).where(eq(products.sku, 'KD-250'));
+      const supRes = await rt.http
+        .post('/api/suppliers')
+        .set(bearer(rOwnerToken))
+        .send({ code: 'SUP-RB-1', name: 'Rollback Supplier', deliveryMethod: 'courier' });
+      const rSupplierId = SupplierResponseSchema.parse(supRes.body).id;
+
+      const failedCreate = await rt.http.post('/api/batches').set(bearer(rOwnerToken)).send({
+        batchCode: 'B-ROLLBACK-01',
+        productId: pa!.id,
+        supplierId: rSupplierId,
+        qtyReceived: 25,
+        purchasePrice: 45.5,
+        productionDate: '2026-12-01',
+        expiryDate: '2027-06-01',
+      });
+      expect(failedCreate.status).toBe(500);
+
+      const persistedBatches = await rt.db
+        .select()
+        .from(batches)
+        .where(eq(batches.batchCode, 'B-ROLLBACK-01'));
+      expect(persistedBatches).toHaveLength(0);
+      expect(await rt.db.select().from(stockBalances)).toHaveLength(0);
+      expect(await rt.db.select().from(stockMovements)).toHaveLength(0);
+    } finally {
+      await rt.close();
+    }
   });
 });
