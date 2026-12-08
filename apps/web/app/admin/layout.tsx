@@ -1,3 +1,4 @@
+import { OfflineBanner, ToastHost } from '@jogylink/ui';
 import type { ReactNode } from 'react';
 import { requireUser } from '../../lib/session';
 import { Sidebar } from './sidebar';
@@ -37,9 +38,17 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <div className="flex min-h-screen bg-background">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
+        {/*
+         * C13, above the header so it is the first thing read. The admin has no outbox: when
+         * the network is gone, an edit here is lost rather than queued, so the owner needs to
+         * know before they type, not after they press Save.
+         */}
+        <OfflineBanner />
         <TopHeader user={{ name: user.name, role: user.role }} signOut={<SignOutButton />} />
         <main className="flex-1 overflow-x-hidden">{children}</main>
       </div>
+      {/* C11. Mounted once for the whole group; without a host every toast() is dropped. */}
+      <ToastHost />
     </div>
   );
 }
