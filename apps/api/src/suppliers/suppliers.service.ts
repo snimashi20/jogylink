@@ -72,6 +72,7 @@ export class SuppliersService {
           ilike(suppliers.name, pattern),
           ilike(suppliers.code, pattern),
           ilike(suppliers.contactPerson, pattern),
+          ilike(suppliers.phone, pattern),
         )!,
       );
     }

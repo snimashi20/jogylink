@@ -5,12 +5,14 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Package,
+  PackageCheck,
   RotateCcw,
   Boxes,
   BellRing,
   ClipboardList,
   ShoppingBag,
   Store,
+  Truck,
   Route as RouteIcon,
   BarChart3,
   Users,
@@ -38,6 +40,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Credit', icon: Wallet, href: '/credit' },
 
   { label: 'Products', icon: Package, href: '/products', section: 'Inventory' },
+  { label: 'Goods received', icon: PackageCheck, href: '/batches' },
+  { label: 'Suppliers', icon: Truck, href: '/suppliers' },
   { label: 'Returns', icon: RotateCcw, href: '/returns' },
   { label: 'Stock', icon: Boxes, href: '/inventory' },
   { label: 'Expiry alerts', icon: BellRing, href: '/alerts/expiry' },

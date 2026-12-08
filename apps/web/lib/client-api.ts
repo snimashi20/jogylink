@@ -9,15 +9,16 @@ export class ApiError extends Error {
 }
 
 export async function callApi<T = unknown>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const sendJsonHeader = body !== undefined || method !== 'GET';
   let res: Response;
   try {
     res = await fetch(`/backend${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: sendJsonHeader ? { 'Content-Type': 'application/json' } : undefined,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
