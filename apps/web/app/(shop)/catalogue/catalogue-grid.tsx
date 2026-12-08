@@ -1,33 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import type { WebProduct } from '@jogylink/shared';
 import { ProductCard } from '@jogylink/ui';
-import type { ShopProduct } from '../../../lib/shop-products';
-import {
-  addItem,
-  countItems,
-  MAX_LINES,
-  MAX_QUANTITY,
-  readCart,
-  writeCart,
-} from '../../../lib/cart';
+import { addToCart } from '../../../lib/cart';
+import { productHref, type ShopProduct } from '../../../lib/shop-products';
 
 export function CatalogueGrid({ products }: { products: ShopProduct[] }) {
   const [message, setMessage] = useState('');
-
-  function add(product: WebProduct) {
-    const before = readCart();
-    const after = addItem(before, product.id);
-    writeCart(after);
-    setMessage(
-      countItems(after) > countItems(before)
-        ? `Added ${product.name} to your cart.`
-        : before.some((i) => i.productId === product.id)
-          ? `You already have the most of ${product.name} one order can take (${MAX_QUANTITY}).`
-          : `Your cart is full (${MAX_LINES} different products). Go to your cart to change it.`,
-    );
-  }
 
   return (
     <>
@@ -45,7 +24,9 @@ export function CatalogueGrid({ products }: { products: ShopProduct[] }) {
               price={p.retailPrice}
               // A real photo when the shop added one, otherwise ProductCard draws the sweet.
               imageUrl={p.imageUrl}
-              onAddToCart={() => add(p)}
+              // The name and the picture open the product page (W3); Add to cart stays here.
+              href={productHref(p.sku)}
+              onAddToCart={() => setMessage(addToCart(p))}
             />
           </li>
         ))}
