@@ -134,8 +134,8 @@ export class PayHereService {
     }
     /*
      * PayHere requires an email and sends the card receipt to it, so there is nothing sensible to
-     * invent here. M8's checkout currently allows a null email with paymentMethod 'card', which
-     * makes an order that cannot be paid; raised with them rather than worked around.
+     * invent here. M8's checkout now requires one for paymentMethod 'card' (#61), but orders
+     * placed before that can still hold a null email, so the guard stays.
      */
     if (order.email === null || order.email.trim() === '') {
       throw new BadRequestException(
