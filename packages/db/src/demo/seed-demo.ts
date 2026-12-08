@@ -5,6 +5,7 @@ import {
   batches,
   creditEntries,
   productStockPolicies,
+  productSuppliers,
   products,
   purchaseOrderLines,
   purchaseOrderReceipts,
@@ -54,7 +55,7 @@ export interface DemoSeedSummary {
 const RESET_SQL = sql`truncate
   stock_alert, purchase_order_receipt, purchase_order_line, purchase_order,
   credit_entry, sale_line, sale, web_order_line, web_order,
-  product_stock_policy, batch, supplier, shop, route
+  product_stock_policy, product_supplier, batch, supplier, shop, route
   cascade`;
 
 export class DemoDataPresentError extends Error {
@@ -127,6 +128,7 @@ export async function seedDemo(db: Db, options: DemoSeedOptions): Promise<DemoSe
     await insertAll(tx, routes, data.routes);
     await insertAll(tx, shops, data.shops);
     await insertAll(tx, suppliers, data.suppliers);
+    await insertAll(tx, productSuppliers, data.productSuppliers);
     await insertAll(tx, batches, data.batches);
     await insertAll(tx, productStockPolicies, data.productStockPolicies);
     await insertAll(tx, sales, data.sales);

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { z } from 'zod';
 import { WebProductSchema } from '@jogylink/shared';
 import { publicGet } from '../../../lib/public-api';
+import { withPhotos } from '../../../lib/shop-images';
 import { sellableOnline } from '../../../lib/shop-products';
 import { CatalogueGrid } from './catalogue-grid';
 
@@ -21,16 +22,16 @@ export default async function CataloguePage() {
   const result = await publicGet('/shop/products', z.array(WebProductSchema).parse, {
     revalidateSeconds: 60,
   }).then(sellableOnline);
-  const products = result.kind === 'ok' ? result.data : [];
+  const products = result.kind === 'ok' ? withPhotos(result.data) : [];
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Our products</h1>
-      <p className="mt-1 text-body text-stone">
+      <h1 className="text-h1 font-bold text-foreground">Our products</h1>
+      <p className="mt-1 text-body text-muted-foreground">
         Prices include the product only. Delivery is added at checkout.
       </p>
       {products.length === 0 ? (
-        <p className="mt-8 text-body text-stone">
+        <p className="mt-8 text-body text-muted-foreground">
           No products are available online right now. Please check back soon.
         </p>
       ) : (

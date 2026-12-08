@@ -6,12 +6,14 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  batches,
   productStockPolicies,
   products,
   purchaseOrderLines,
   purchaseOrderReceipts,
   purchaseOrders,
   stockAlerts,
+  suppliers,
   users,
 } from '../src';
 
@@ -23,6 +25,15 @@ let ownerId: string;
 let productId: string;
 let otherProductId: string;
 let poCounter = 0;
+let supplierId: string;
+let batchIds: string[] = [];
+
+/** A batch no other test has used (orders, receipts and alerts must name a real one). */
+function nextBatch(): string {
+  const id = batchIds.pop();
+  if (!id) throw new Error('Add more test batches');
+  return id;
+}
 
 /**
  * Expects the statement to fail on the named constraint (or unique index), so a test cannot pass
@@ -49,7 +60,7 @@ function nextPoNumber(): string {
 function draftPo(overrides: Partial<typeof purchaseOrders.$inferInsert> = {}) {
   return {
     poNumber: nextPoNumber(),
-    supplierId: randomUUID(),
+    supplierId,
     createdBy: ownerId,
     ...overrides,
   };
@@ -83,7 +94,7 @@ async function insertLine(
 }
 
 function expiryAlert(overrides: Partial<typeof stockAlerts.$inferInsert> = {}) {
-  const batchId = overrides.batchId ?? randomUUID();
+  const batchId = overrides.batchId ?? nextBatch();
   const stage = overrides.stage ?? 'watch';
   return {
     type: 'expiry' as const,
@@ -120,6 +131,26 @@ beforeAll(async () => {
     .returning({ id: products.id });
   productId = rows[0]!.id;
   otherProductId = rows[1]!.id;
+  const [supplier] = await db
+    .insert(suppliers)
+    .values({ code: 'SUP-TEST', name: 'Lanka Sweets', deliveryMethod: 'doorstep' })
+    .returning({ id: suppliers.id });
+  supplierId = supplier!.id;
+  const made = await db
+    .insert(batches)
+    .values(
+      Array.from({ length: 60 }, (_, i) => ({
+        batchCode: `T-${i + 1}`,
+        productId,
+        supplierId,
+        qtyReceived: 100,
+        purchasePrice: '100.00',
+        productionDate: '2026-11-01',
+        expiryDate: '2027-11-01',
+      })),
+    )
+    .returning({ id: batches.id });
+  batchIds = made.map((b) => b.id);
 });
 
 describe('product_stock_policy', () => {
@@ -183,6 +214,30 @@ describe('product_stock_policy', () => {
   });
 });
 
+describe("links to M2's supplier and batch tables", () => {
+  it('refuses a supplier or batch that does not exist', async () => {
+    await expectViolation(
+      db.insert(purchaseOrders).values(draftPo({ supplierId: randomUUID() })),
+      'purchase_order_supplier_id_supplier_id_fk',
+    );
+    await expectViolation(
+      db.insert(stockAlerts).values(reorderAlert({ supplierId: randomUUID() })),
+      'stock_alert_supplier_id_supplier_id_fk',
+    );
+    await expectViolation(
+      db.insert(stockAlerts).values(expiryAlert({ batchId: randomUUID() })),
+      'stock_alert_batch_id_batch_id_fk',
+    );
+    const lineId = await insertLine(await insertPo());
+    await expectViolation(
+      db
+        .insert(purchaseOrderReceipts)
+        .values({ poLineId: lineId, batchId: randomUUID(), qty: 1, recordedBy: ownerId }),
+      'purchase_order_receipt_batch_id_batch_id_fk',
+    );
+  });
+});
+
 describe('purchase_order', () => {
   it('starts as a draft', async () => {
     const id = await insertPo(draftPo());
@@ -198,7 +253,7 @@ describe('purchase_order', () => {
     const values = draftPo();
     await db.insert(purchaseOrders).values(values);
     await expectViolation(
-      db.insert(purchaseOrders).values({ ...values, supplierId: randomUUID() }),
+      db.insert(purchaseOrders).values({ ...values }),
       'purchase_order_po_number_unique',
     );
   });
@@ -350,7 +405,7 @@ describe('purchase_order_line', () => {
 describe('purchase_order_receipt', () => {
   it('records one batch against one line once — a retried receipt inserts nothing new', async () => {
     const poLineId = await insertLine(await insertPo());
-    const batchId = randomUUID();
+    const batchId = nextBatch();
     await db
       .insert(purchaseOrderReceipts)
       .values({ poLineId, batchId, qty: 40, recordedBy: ownerId });
@@ -371,13 +426,13 @@ describe('purchase_order_receipt', () => {
     await expectViolation(
       db
         .insert(purchaseOrderReceipts)
-        .values({ poLineId, batchId: randomUUID(), qty: 0, recordedBy: ownerId }),
+        .values({ poLineId, batchId: nextBatch(), qty: 0, recordedBy: ownerId }),
       'purchase_order_receipt_qty_positive',
     );
     await expectViolation(
       db.insert(purchaseOrderReceipts).values({
         poLineId,
-        batchId: randomUUID(),
+        batchId: nextBatch(),
         qty: 5,
         overReceivedQty: 6,
         recordedBy: ownerId,
@@ -392,7 +447,7 @@ describe('purchase_order_receipt', () => {
       .insert(purchaseOrderReceipts)
       .values({
         poLineId,
-        batchId: randomUUID(),
+        batchId: nextBatch(),
         qty: 110,
         overReceivedQty: 10,
         recordedBy: ownerId,
@@ -442,7 +497,7 @@ describe('stock_alert', () => {
   });
 
   it('a superseded alert points at the alert that replaced it', async () => {
-    const batchId = randomUUID();
+    const batchId = nextBatch();
     const [newer] = await db
       .insert(stockAlerts)
       .values(expiryAlert({ batchId, stage: 'act_now' }))
@@ -478,7 +533,7 @@ describe('stock_alert', () => {
       'stock_alert_shape_matches_type',
     );
     await expectViolation(
-      db.insert(stockAlerts).values(reorderAlert({ batchId: randomUUID() })),
+      db.insert(stockAlerts).values(reorderAlert({ batchId: nextBatch() })),
       'stock_alert_shape_matches_type',
     );
   });

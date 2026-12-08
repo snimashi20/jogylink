@@ -32,6 +32,7 @@ import {
 import { DB, type Db } from '../db/db.module';
 import { TooManyRequests } from './public-rate-limiter';
 import { SettingsService } from '../settings/settings.service';
+import { OrderSms } from './order-sms';
 
 type OrderRow = typeof webOrders.$inferSelect;
 type LineRow = typeof webOrderLines.$inferSelect;
@@ -68,7 +69,9 @@ const newTrackingToken = (): string => randomBytes(32).toString('base64url');
  * - The order status only moves along WEB_ORDER_TRANSITIONS from @jogylink/shared.
  * - Tracking is by a random token, never by order number alone (V2, section 5.1).
  *
- * Not yet: stock reservation at checkout (needs M4's stock tables) and SMS (next M8 PR).
+ * - The customer gets an SMS after the order is saved and at key steps (see order-sms.ts).
+ *
+ * Not yet: stock reservation at checkout (needs M4's stock tables).
  */
 @Injectable()
 export class WebOrdersService {
@@ -77,6 +80,7 @@ export class WebOrdersService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(OrderSms) private readonly sms: OrderSms,
   ) {}
 
   async create(input: WebOrderCreate): Promise<WebOrderCreatedResponse> {
@@ -146,6 +150,8 @@ export class WebOrdersService {
         .returning();
       return { row: row!, lineRows };
     });
+    // After the commit, and without waiting: a slow SMS gateway must not slow checkout.
+    void this.sms.notify(order.row);
     return {
       ...this.toTrack(order.row),
       trackingToken: order.row.trackingToken,
@@ -233,6 +239,7 @@ export class WebOrdersService {
       .where(and(eq(webOrders.id, id), eq(webOrders.status, current.status)))
       .returning();
     if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+    void this.sms.notify(row);
 
     const lines = await this.linesFor([id]);
     return this.toResponse(row, lines.get(id) ?? []);
@@ -261,6 +268,9 @@ export class WebOrdersService {
       .where(and(eq(webOrders.id, id), inArray(webOrders.status, [...DISPATCHED_STATUSES])))
       .returning();
     if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+    // The customer was texted the old details; send the corrected ones (deliberate, see
+    // courierChangedSmsText).
+    void this.sms.notifyCourierChanged(row);
 
     const lines = await this.linesFor([id]);
     return this.toResponse(row, lines.get(id) ?? []);
@@ -279,7 +289,7 @@ export class WebOrdersService {
    * business day, the same day boundary nextOrderNumber uses for the year.
    */
   private async enforceDailyCeiling(tx: Pick<Db, 'select'>): Promise<void> {
-    const tz = sql.raw(`'${BUSINESS_TIMEZONE}'`);
+    const tz = BUSINESS_TIMEZONE; // bound as a parameter, not pasted into the SQL
     const [today] = await tx
       .select({
         n: sql<number>`count(*)::int`,
@@ -294,7 +304,7 @@ export class WebOrdersService {
       this.logger.warn(
         `Daily web-order ceiling (${MAX_WEB_ORDERS_A_DAY}) reached; refusing checkouts until midnight Colombo time`,
       );
-      throw new TooManyRequests(Math.max(1, today!.secondsLeft));
+      throw new TooManyRequests(Math.max(1, today!.secondsLeft), true);
     }
   }
 
@@ -318,7 +328,7 @@ export class WebOrdersService {
     await tx.execute(sql`select pg_advisory_xact_lock(${ORDER_NUMBER_LOCK})`);
     const [clock] = await tx
       .select({
-        year: sql<number>`extract(year from now() at time zone ${sql.raw(`'${BUSINESS_TIMEZONE}'`)})::int`,
+        year: sql<number>`extract(year from now() at time zone ${BUSINESS_TIMEZONE})::int`,
       })
       .from(sql`(select 1) as clock`);
     const prefix = `WO-${clock!.year}-`;

@@ -1,5 +1,5 @@
 {
-  "id": "a8c59587-77a2-4f87-a1b3-65eb376c0500",
+  "id": "7b5f5699-ff5b-4004-a74e-5c6cfc013d12",
   "prevId": "925d4c7d-ac52-406d-8184-819adf559459",
   "version": "7",
   "dialect": "postgresql",
@@ -1489,6 +1489,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "purchase_order_receipt_batch_id_batch_id_fk": {
+          "name": "purchase_order_receipt_batch_id_batch_id_fk",
+          "tableFrom": "purchase_order_receipt",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "purchase_order_receipt_recorded_by_user_id_fk": {
           "name": "purchase_order_receipt_recorded_by_user_id_fk",
           "tableFrom": "purchase_order_receipt",
@@ -1646,6 +1659,19 @@
         }
       },
       "foreignKeys": {
+        "purchase_order_supplier_id_supplier_id_fk": {
+          "name": "purchase_order_supplier_id_supplier_id_fk",
+          "tableFrom": "purchase_order",
+          "tableTo": "supplier",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "purchase_order_alert_id_stock_alert_id_fk": {
           "name": "purchase_order_alert_id_stock_alert_id_fk",
           "tableFrom": "purchase_order",
@@ -1909,6 +1935,32 @@
           "tableTo": "product",
           "columnsFrom": [
             "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stock_alert_batch_id_batch_id_fk": {
+          "name": "stock_alert_batch_id_batch_id_fk",
+          "tableFrom": "stock_alert",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stock_alert_supplier_id_supplier_id_fk": {
+          "name": "stock_alert_supplier_id_supplier_id_fk",
+          "tableFrom": "stock_alert",
+          "tableTo": "supplier",
+          "columnsFrom": [
+            "supplier_id"
           ],
           "columnsTo": [
             "id"
@@ -2584,497 +2636,6 @@
         "product_supplier_moq_positive": {
           "name": "product_supplier_moq_positive",
           "value": "\"product_supplier\".\"moq\" is null or \"product_supplier\".\"moq\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.stock_balance": {
-      "name": "stock_balance",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "batch_id": {
-          "name": "batch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "location": {
-          "name": "location",
-          "type": "stock_location",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "stock_balance_batch_location_unique": {
-          "name": "stock_balance_batch_location_unique",
-          "columns": [
-            {
-              "expression": "batch_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "location",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "stock_balance_product_location_idx": {
-          "name": "stock_balance_product_location_idx",
-          "columns": [
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "location",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "stock_balance_product_id_product_id_fk": {
-          "name": "stock_balance_product_id_product_id_fk",
-          "tableFrom": "stock_balance",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_balance_batch_id_batch_id_fk": {
-          "name": "stock_balance_batch_id_batch_id_fk",
-          "tableFrom": "stock_balance",
-          "tableTo": "batch",
-          "columnsFrom": [
-            "batch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "stock_balance_quantity_non_negative": {
-          "name": "stock_balance_quantity_non_negative",
-          "value": "\"stock_balance\".\"quantity\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.stock_movement": {
-      "name": "stock_movement",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "stock_movement_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "batch_id": {
-          "name": "batch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "from_location": {
-          "name": "from_location",
-          "type": "stock_location",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "to_location": {
-          "name": "to_location",
-          "type": "stock_location",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "stock_movement_batch_created_idx": {
-          "name": "stock_movement_batch_created_idx",
-          "columns": [
-            {
-              "expression": "batch_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "stock_movement_product_created_idx": {
-          "name": "stock_movement_product_created_idx",
-          "columns": [
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "stock_movement_product_id_product_id_fk": {
-          "name": "stock_movement_product_id_product_id_fk",
-          "tableFrom": "stock_movement",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_movement_batch_id_batch_id_fk": {
-          "name": "stock_movement_batch_id_batch_id_fk",
-          "tableFrom": "stock_movement",
-          "tableTo": "batch",
-          "columnsFrom": [
-            "batch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_movement_recorded_by_user_id_fk": {
-          "name": "stock_movement_recorded_by_user_id_fk",
-          "tableFrom": "stock_movement",
-          "tableTo": "user",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "stock_movement_idempotency_key_unique": {
-          "name": "stock_movement_idempotency_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "idempotency_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "stock_movement_quantity_positive": {
-          "name": "stock_movement_quantity_positive",
-          "value": "\"stock_movement\".\"quantity\" > 0"
-        },
-        "stock_movement_direction_valid": {
-          "name": "stock_movement_direction_valid",
-          "value": "(\"stock_movement\".\"kind\" = 'receipt' and \"stock_movement\".\"from_location\" is null and \"stock_movement\".\"to_location\" = 'STORE')\n          or (\"stock_movement\".\"kind\" = 'transfer' and \"stock_movement\".\"from_location\" is not null and \"stock_movement\".\"to_location\" is not null and \"stock_movement\".\"from_location\" <> \"stock_movement\".\"to_location\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.stock_quarantine": {
-      "name": "stock_quarantine",
-      "schema": "",
-      "columns": {
-        "return_id": {
-          "name": "return_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "batch_id": {
-          "name": "batch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "return_unit": {
-          "name": "return_unit",
-          "type": "unit_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_partial": {
-          "name": "is_partial",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "claim_id": {
-          "name": "claim_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "exited_at": {
-          "name": "exited_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "stock_quarantine_active_idx": {
-          "name": "stock_quarantine_active_idx",
-          "columns": [
-            {
-              "expression": "exited_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "received_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "stock_quarantine_return_id_return_id_fk": {
-          "name": "stock_quarantine_return_id_return_id_fk",
-          "tableFrom": "stock_quarantine",
-          "tableTo": "return",
-          "columnsFrom": [
-            "return_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_quarantine_product_id_product_id_fk": {
-          "name": "stock_quarantine_product_id_product_id_fk",
-          "tableFrom": "stock_quarantine",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_quarantine_batch_id_batch_id_fk": {
-          "name": "stock_quarantine_batch_id_batch_id_fk",
-          "tableFrom": "stock_quarantine",
-          "tableTo": "batch",
-          "columnsFrom": [
-            "batch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "stock_quarantine_recorded_by_user_id_fk": {
-          "name": "stock_quarantine_recorded_by_user_id_fk",
-          "tableFrom": "stock_quarantine",
-          "tableTo": "user",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "stock_quarantine_claim_id_supplier_claim_id_fk": {
-          "name": "stock_quarantine_claim_id_supplier_claim_id_fk",
-          "tableFrom": "stock_quarantine",
-          "tableTo": "supplier_claim",
-          "columnsFrom": [
-            "claim_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "stock_quarantine_quantity_positive": {
-          "name": "stock_quarantine_quantity_positive",
-          "value": "\"stock_quarantine\".\"quantity\" > 0"
-        },
-        "stock_quarantine_exit_fields_consistent": {
-          "name": "stock_quarantine_exit_fields_consistent",
-          "value": "(\"stock_quarantine\".\"claim_id\" is null and \"stock_quarantine\".\"outcome\" is null and \"stock_quarantine\".\"exited_at\" is null)\n          or (\"stock_quarantine\".\"claim_id\" is not null and \"stock_quarantine\".\"outcome\" in ('recovered', 'partial', 'rejected') and \"stock_quarantine\".\"exited_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -4108,25 +3669,6 @@
       "values": [
         "doorstep",
         "courier"
-      ]
-    },
-    "public.stock_location": {
-      "name": "stock_location",
-      "schema": "public",
-      "values": [
-        "STORE",
-        "LORRY",
-        "LORRY-QUARANTINE",
-        "QUARANTINE",
-        "DISPOSED"
-      ]
-    },
-    "public.stock_movement_kind": {
-      "name": "stock_movement_kind",
-      "schema": "public",
-      "values": [
-        "receipt",
-        "transfer"
       ]
     },
     "public.payment_type": {

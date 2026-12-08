@@ -50,6 +50,19 @@ describe('ProductCard (C18)', () => {
     expect(screen.getByText('Offer')).toHaveClass('bg-gold');
   });
 
+  it('draws the sweet instead of a broken image when there is no photo', () => {
+    render(<ProductCard {...base} imageUrl={null} />);
+    const art = screen.getByRole('img', { name: 'Illustration of Kalu Dodol' });
+    expect(art.tagName.toLowerCase()).toBe('svg');
+    expect(art).toHaveAttribute('data-sweet', 'dodol');
+  });
+
+  it('lifts slightly on hover, but not for reduced motion', () => {
+    render(<ProductCard {...base} />);
+    const card = screen.getByRole('article');
+    expect(card).toHaveClass('hover:-translate-y-1', 'motion-reduce:hover:translate-y-0');
+  });
+
   it('disables the button when out of stock and says why', async () => {
     const onAddToCart = vi.fn();
     render(<ProductCard {...base} outOfStock onAddToCart={onAddToCart} />);

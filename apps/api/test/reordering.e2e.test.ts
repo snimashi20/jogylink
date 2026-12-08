@@ -19,6 +19,7 @@ import {
   users,
   webOrderLines,
   webOrders,
+  suppliers,
 } from '@jogylink/db';
 import {
   PurchaseOrderListResponseSchema,
@@ -34,7 +35,7 @@ import {
   type BatchStockRow,
 } from '../src/expiry/batch-stock.source';
 import { ExpiryClock } from '../src/expiry/expiry-policy.service';
-import { StubSupplierSource } from '../src/reordering/supplier.source';
+import { insertBatches, insertProductSuppliers, insertSuppliers } from './helpers/m2-fixtures';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
@@ -175,6 +176,21 @@ beforeAll(async () => {
     { productId: tg, reorderLevel: 30 },
   ]);
 
+  // M2's rows: two suppliers, who sells what, and the batches that deliveries and alerts name.
+  await insertSuppliers(t, [
+    { id: S1, name: 'Lanka Sweets' },
+    { id: S2, name: 'Ruhuna Foods' },
+  ]);
+  await insertProductSuppliers(t, [
+    { productId: kd, supplierId: S1, price: 120, leadTimeDays: 5, moq: 10, isPreferred: true },
+    { productId: kd, supplierId: S2, price: 110, leadTimeDays: 7, moq: null, isPreferred: false },
+    { productId: al, supplierId: S2, price: 150, leadTimeDays: 3, moq: null, isPreferred: true },
+  ]);
+  await insertBatches(t, S1, [
+    ...[1, 50, 51, 60, 61, 62, 63, 64, 65].map((n) => ({ id: uuid(n), productId: kd })),
+    { id: uuid(70), productId: al },
+  ]);
+
   // Sales history. The window is the 28 complete Colombo days before today: Feb 10 – Mar 9.
   const [shop] = await t.db
     .insert(shops)
@@ -203,43 +219,6 @@ beforeEach(async () => {
     batch(3, kd, -2, 100), // expired — not eligible
     batch(4, kd, 100, 50, { location: 'QUARANTINE' }), // quarantined — not eligible
     batch(5, al, 120, 40),
-  ];
-  const suppliers = t.moduleRef.get(StubSupplierSource);
-  suppliers.supplierRows = [
-    { id: S1, name: 'Lanka Sweets' },
-    { id: S2, name: 'Ruhuna Foods' },
-  ];
-  suppliers.optionRows = [
-    {
-      productId: kd,
-      supplierId: S1,
-      name: 'Lanka Sweets',
-      price: 120,
-      leadTimeDays: 5,
-      qualityRating: 4,
-      moq: 10,
-      isPreferred: true,
-    },
-    {
-      productId: kd,
-      supplierId: S2,
-      name: 'Ruhuna Foods',
-      price: 110,
-      leadTimeDays: 7,
-      qualityRating: null,
-      moq: null,
-      isPreferred: false,
-    },
-    {
-      productId: al,
-      supplierId: S2,
-      name: 'Ruhuna Foods',
-      price: 150,
-      leadTimeDays: 3,
-      qualityRating: 3,
-      moq: null,
-      isPreferred: true,
-    },
   ];
 });
 
@@ -478,6 +457,25 @@ describe('POST /api/purchase-orders', () => {
     expect(dup.status).toBe(400);
   });
 
+  it('refuses a switched-off supplier, and keeps showing the POs it already has', async () => {
+    const before = await createPo();
+    await t.db.update(suppliers).set({ isActive: false }).where(eq(suppliers.id, S1));
+    try {
+      const res = await postAs('/purchase-orders', {
+        supplierId: S1,
+        lines: [{ productId: kd, orderedQty: 1 }],
+      });
+      expect(res.status).toBe(422);
+      expect(res.body.message).toBe('Lanka Sweets is switched off. Choose another supplier.');
+
+      const list = (await getAs('/purchase-orders')).body;
+      expect(list.total).toBe(1); // nothing was created
+      expect(list.items[0]).toMatchObject({ id: before.id, supplierName: 'Lanka Sweets' });
+    } finally {
+      await t.db.update(suppliers).set({ isActive: true }).where(eq(suppliers.id, S1));
+    }
+  });
+
   it('answers an open reorder alert for one of its products only', async () => {
     const alertId = await insertReorderAlert(kd);
     expect((await createPo(undefined, { alertId })).alertId).toBe(alertId);
@@ -597,6 +595,33 @@ describe('PATCH /api/purchase-orders/:id/call-log', () => {
     const retry = await createPo(undefined, { alertId, supplierId: S2 });
     expect(retry.supplierName).toBe('Ruhuna Foods');
   });
+
+  it('a supplier switched off after the draft cannot confirm it, only be recorded as unable', async () => {
+    const alertId = await insertReorderAlert(kd);
+    const po = await createPo(undefined, { alertId });
+    const path = `/purchase-orders/${po.id}/call-log`;
+    const lines = [{ poLineId: po.lines[0]!.id, orderedQty: 10, agreedUnitPrice: 120 }];
+    await t.db.update(suppliers).set({ isActive: false }).where(eq(suppliers.id, S1));
+    try {
+      for (const outcome of ['agreed', 'partly_available']) {
+        const res = await patchAs(path, { outcome, expectedDate: inDays(4), lines });
+        expect(res.status).toBe(422);
+        expect(res.body.message).toBe(
+          'Lanka Sweets is switched off. This order cannot be confirmed.',
+        );
+      }
+      const untouched = (await getAs(`/purchase-orders/${po.id}`)).body;
+      expect(untouched).toMatchObject({ status: 'draft', callLoggedAt: null });
+      const [alert] = await t.db.select().from(stockAlerts).where(eq(stockAlerts.id, alertId));
+      expect(alert).toMatchObject({ status: 'open', poId: null });
+
+      const closed = await patchAs(path, { outcome: 'cannot_supply' });
+      expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+      expect(closed.body.status).toBe('cancelled');
+    } finally {
+      await t.db.update(suppliers).set({ isActive: true }).where(eq(suppliers.id, S1));
+    }
+  });
 });
 
 describe('POST /api/purchase-orders/:id/receipts', () => {
@@ -635,6 +660,24 @@ describe('POST /api/purchase-orders/:id/receipts', () => {
       status: 'received',
     });
     expect(r2.overReceipts).toEqual([{ poLineId: lineId, overReceivedQty: 5 }]);
+  });
+
+  it('refuses a batch M2 does not know, or one holding a different product', async () => {
+    const po = await confirmedPo([{ productId: kd, orderedQty: 20, agreedUnitPrice: 120 }]);
+    const deliver = (batchId: string) =>
+      postAs(`/purchase-orders/${po.id}/receipts`, {
+        lines: [{ poLineId: po.lines[0]!.id, receivedQty: 5, batchId }],
+      });
+
+    const unknown = await deliver(uuid(999));
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.message).toMatch(/Unknown batch/);
+
+    const aluwa = await deliver(uuid(70));
+    expect(aluwa.status).toBe(422);
+    expect(aluwa.body.message).toMatch(/different product/);
+
+    expect((await getAs(`/purchase-orders/${po.id}`)).body.lines[0].receivedQty).toBe(0);
   });
 
   it('a retried delivery changes nothing; the same batch with another quantity is refused', async () => {
