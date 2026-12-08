@@ -139,7 +139,7 @@ export function ShopFooter() {
               </li>
               <li className="flex items-start gap-2">
                 <Banknote className="mt-0.5 h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
-                <span>Cash on Delivery: pay the courier when it arrives</span>
+                <span>Pay by card online, or in cash to the courier when it arrives</span>
               </li>
             </ul>
           </section>
