@@ -169,10 +169,22 @@ describe('POST /api/payments/payhere/checkout', () => {
   });
 
   it('refuses an order with no email, because PayHere requires one for the receipt', async () => {
-    const order = await placeCardOrder({ email: null });
+    // Checkout itself now requires an email for card orders (#61), so a card order without one can
+    // only be an older row. Make one directly: the PayHere guard must still refuse it.
+    const order = await placeCardOrder();
+    await t.db
+      .update(webOrders)
+      .set({ email: null })
+      .where(eq(webOrders.orderNumber, order.orderNumber));
     const res = await t.http.post('/api/payments/payhere/checkout').send({ token: order.token });
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/email/i);
+  });
+
+  it('never creates a card order without an email in the first place', async () => {
+    const res = await checkout(cart({ email: null }));
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/to pay by card/);
   });
 
   it('refuses a bad token rather than saying whether the order exists', async () => {

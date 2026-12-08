@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { products, webOrders } from '@jogylink/db';
 import {
   WEB_DELIVERY_CHARGE,
@@ -8,6 +8,8 @@ import {
   WebOrderResponseSchema,
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
+import { ProductsService } from '../src/products/products.service';
+import { LogSmsSender, SMS_SENDER } from '../src/sms/sms-sender';
 import { PUBLIC_LIMITS, PublicRateLimiter } from '../src/web-orders/public-rate-limiter';
 import { MAX_WEB_ORDERS_A_DAY } from '../src/web-orders/web-orders.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
@@ -88,9 +90,20 @@ describe('POST /api/web-orders (checkout, public)', () => {
     expect(res.body.lines[0].unitPrice).toBe(165);
   });
 
+  it('refuses a card order with no email (PayHere needs one for the receipt)', async () => {
+    const res = await checkout(
+      cart([{ productId: kalu.id, quantity: 1 }], { paymentMethod: 'card', email: null }),
+    );
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/to pay by card/);
+  });
+
   it('starts a card payment as pending', async () => {
     const res = await checkout(
-      cart([{ productId: kalu.id, quantity: 1 }], { paymentMethod: 'card' }),
+      cart([{ productId: kalu.id, quantity: 1 }], {
+        paymentMethod: 'card',
+        email: 'nimali@example.com',
+      }),
     );
     expect(res.status).toBe(201);
     expect(res.body.paymentStatus).toBe('pending');
@@ -330,7 +343,20 @@ describe('rate limits on the public routes', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
-  it('counts a malformed checkout against the per-caller limit, before parsing it', async () => {
+  it('never marks a failed catalogue read as cacheable', async () => {
+    limiter().clear();
+    const products = t.moduleRef.get(ProductsService);
+    const spy = vi.spyOn(products, 'listForWeb').mockRejectedValueOnce(new Error('db blip'));
+    try {
+      const res = await t.http.get('/api/shop/products');
+      expect(res.status).toBe(500);
+      expect(res.headers['cache-control'] ?? '').not.toMatch(/max-age/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('counts a malformed checkout against the per-caller limit, before validating it', async () => {
     for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++)
       limiter().hit('checkout', '::ffff:127.0.0.1');
     for (let i = 0; i < PUBLIC_LIMITS.checkout.limit; i++) limiter().hit('checkout', '127.0.0.1');
@@ -373,8 +399,42 @@ describe('rate limits on the public routes', () => {
       const res = await checkout(cart([{ productId: kalu.id, quantity: 1 }]));
       expect(res.status).toBe(429);
       expect(res.body.message).toMatch(/call or WhatsApp us/);
+      // Thrown by the service, not the guard: the filter still adds both headers.
+      expect(Number(res.headers['retry-after'])).toBe(res.body.retryAfterSeconds);
+      expect(res.headers['cache-control']).toBe('no-store');
     } finally {
       await t.db.delete(webOrders).where(eq(webOrders.customerName, 'Filler'));
     }
+  });
+});
+
+describe('order SMS (sent after the change is saved)', () => {
+  const sms = () => t.moduleRef.get<LogSmsSender>(SMS_SENDER, { strict: false });
+
+  it('texts the tracking link when an order is placed, and the courier when it leaves', async () => {
+    const { id, token } = await placeOrder();
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes(`/track/${token}`))).toBe(true),
+    );
+    expect(sms().sent.at(-1)?.to).toBe('0771234567');
+
+    await move(id, { status: 'confirmed' });
+    await move(id, { status: 'packed' });
+    await move(id, { status: 'handed_to_courier', courierName: 'Pronto', trackingNumber: 'PR9' });
+    await vi.waitFor(() =>
+      expect(sms().sent.some((m) => m.message.includes('with Pronto (PR9)'))).toBe(true),
+    );
+
+    // A correction re-sends the details, because the first SMS had the wrong ones.
+    await t.http
+      .patch(`/api/web-orders/${id}/courier`)
+      .set(bearer(owner))
+      .send({ trackingNumber: 'PR90' })
+      .expect(200);
+    await vi.waitFor(() =>
+      expect(
+        sms().sent.some((m) => m.message.includes('courier details changed: Pronto (PR90)')),
+      ).toBe(true),
+    );
   });
 });

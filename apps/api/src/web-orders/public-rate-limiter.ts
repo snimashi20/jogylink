@@ -1,6 +1,9 @@
 import {
+  type ArgumentsHost,
   CanActivate,
+  Catch,
   ExecutionContext,
+  type ExceptionFilter,
   HttpException,
   HttpStatus,
   Inject,
@@ -16,10 +19,13 @@ import type { Request, Response } from 'express';
  * Fixed window per (route, caller IP), in memory: fine for the single API instance this project
  * runs (the same approach as the login lockout).
  *
- * The shop's checkout reaches the API from the web server, so every customer arrives from that
- * one address here. The per-caller limits are therefore generous: they stop a script hammering
- * the API, not a customer. The per-customer checkout limit belongs in the web app's checkout
- * action (it comes with the W5 checkout PR).
+ * The shop's checkout reaches the API from the web server, not from the visitor. On Vercel
+ * (docs/hosting.md) that server's functions leave from a pool of changing addresses, so here
+ * "per caller" means per Vercel address: NOT a shop-wide cap, and the real total is an unknown
+ * multiple of these numbers. What these limits do guarantee is that a script calling the API
+ * directly is capped on its own address. What protects one customer from another is the
+ * per-customer checkout limit in the web app (apps/web/lib/checkout-limit.ts). The only true
+ * shop-wide cap is the daily ceiling below.
  *
  * The daily ceiling on web orders is NOT here: it counts orders that exist in the database
  * (WebOrdersService), so junk requests cannot spend it and a restart cannot reset it.
@@ -35,14 +41,22 @@ export const PUBLIC_LIMITS = {
 
 export type PublicRoute = keyof typeof PUBLIC_LIMITS;
 
-/** Thrown when a window is full. Carries the wait so the guard can send Retry-After. */
+/** Thrown when a window or the daily ceiling is full. TooManyRequestsFilter adds the headers. */
 export class TooManyRequests extends HttpException {
-  constructor(readonly retryAfterSeconds: number) {
+  /**
+   * `dailyCeiling`: the shop's order limit for the day is reached. Then the customer is always
+   * told to call or WhatsApp, however close midnight is: waiting is not a real option for them.
+   */
+  constructor(
+    readonly retryAfterSeconds: number,
+    dailyCeiling = false,
+  ) {
     const minutes = Math.ceil(retryAfterSeconds / 60);
     super(
       {
-        message:
-          retryAfterSeconds < 120
+        message: dailyCeiling
+          ? 'Too many orders right now. Please call or WhatsApp us to place your order.'
+          : retryAfterSeconds < 120
             ? 'Too many requests. Please wait a minute and try again.'
             : retryAfterSeconds < 3600
               ? `Too many requests. Please try again in about ${minutes} minutes.`
@@ -64,6 +78,7 @@ export class PublicRateLimiter {
     const key = `${route}:${caller}`;
     let window = this.windows.get(key);
     if (!window || window.resetAt <= now) {
+      // A trigger, not a cap: past 10 000 windows, expired ones are swept when a new one opens.
       if (this.windows.size > 10_000) this.sweep(now);
       window = { count: 0, resetAt: now + windowSeconds * 1000 };
       this.windows.set(key, window);
@@ -92,9 +107,8 @@ const RATE_LIMIT_KEY = 'publicRateLimits';
 export const RateLimit = (...routes: PublicRoute[]) => SetMetadata(RATE_LIMIT_KEY, routes);
 
 /**
- * Applies the limits BEFORE anything else runs: before the body is parsed and validated, and
- * before @Header() is applied, so a 429 never carries a route's Cache-Control and cannot be
- * stored by a shared cache. A 429 says `Cache-Control: no-store` and `Retry-After`.
+ * Applies the limits before validation (ZodValidationPipe) and before @Header() run. (Express
+ * has already parsed the JSON body by then; its 100 kb limit, not this guard, bounds that cost.)
  */
 @Injectable()
 export class PublicRateLimitGuard implements CanActivate {
@@ -109,20 +123,29 @@ export class PublicRateLimitGuard implements CanActivate {
         context.getHandler(),
         context.getClass(),
       ]) ?? [];
-    const req = context.switchToHttp().getRequest<Request>();
-    const caller = req.ip ?? 'unknown';
-    try {
-      for (const route of routes) {
-        this.limiter.hit(route, caller);
-      }
-    } catch (err) {
-      if (err instanceof TooManyRequests) {
-        const res = context.switchToHttp().getResponse<Response>();
-        res.setHeader('Retry-After', String(err.retryAfterSeconds));
-        res.setHeader('Cache-Control', 'no-store');
-      }
-      throw err;
-    }
+    const caller = context.switchToHttp().getRequest<Request>().ip ?? 'unknown';
+    for (const route of routes) this.limiter.hit(route, caller);
     return true;
+  }
+}
+
+/**
+ * Adds `Retry-After` and `Cache-Control: no-store` to a TooManyRequests 429, wherever on the
+ * route it was thrown (the guard's window or the service's daily ceiling).
+ *
+ * Registered once, globally, in configureApp (bootstrap.ts), so a new public route that mounts
+ * PublicRateLimitGuard is covered without doing anything. The login lockout's 429
+ * (auth/login-attempt-limiter.ts, M1) is a different class and is not covered.
+ */
+@Catch(TooManyRequests)
+export class TooManyRequestsFilter implements ExceptionFilter {
+  catch(err: TooManyRequests, host: ArgumentsHost): void {
+    host
+      .switchToHttp()
+      .getResponse<Response>()
+      .status(err.getStatus())
+      .setHeader('Retry-After', String(err.retryAfterSeconds))
+      .setHeader('Cache-Control', 'no-store')
+      .json(err.getResponse());
   }
 }

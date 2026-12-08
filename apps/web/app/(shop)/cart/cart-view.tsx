@@ -21,7 +21,8 @@ export function CartView({ products }: { products: WebProduct[] }) {
 
   useEffect(() => setItems(readCart()), []);
 
-  if (items === null) return <p className="mt-6 text-body text-stone">Loading your cart…</p>;
+  if (items === null)
+    return <p className="mt-6 text-body text-muted-foreground">Loading your cart…</p>;
 
   // A product that was switched off since it was added cannot be bought.
   const available = items.filter((i) => byId.has(i.productId));
@@ -35,11 +36,11 @@ export function CartView({ products }: { products: WebProduct[] }) {
 
   if (available.length === 0) {
     return (
-      <div className="mt-6 rounded-card border border-sand bg-white p-6">
-        <p className="text-body text-charcoal">Your cart is empty.</p>
+      <div className="mt-6 rounded-card border border-border bg-card p-6">
+        <p className="text-body text-foreground">Your cart is empty.</p>
         <Link
           href="/catalogue"
-          className="mt-3 inline-block font-semibold text-brand-deep underline"
+          className="mt-3 inline-block font-semibold text-accent-foreground underline"
         >
           Browse our products
         </Link>
@@ -64,11 +65,11 @@ export function CartView({ products }: { products: WebProduct[] }) {
           return (
             <li
               key={item.productId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-sand bg-white p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card p-4"
             >
               <div>
-                <p className="text-body font-semibold text-charcoal">{p.name}</p>
-                <p className="text-caption text-stone tabular-nums">
+                <p className="text-body font-semibold text-foreground">{p.name}</p>
+                <p className="text-caption text-muted-foreground tabular-nums">
                   {formatRs(p.retailPrice)} each
                 </p>
               </div>
@@ -120,7 +121,7 @@ export function CartView({ products }: { products: WebProduct[] }) {
         })}
       </ul>
 
-      <dl className="rounded-card border border-sand bg-white p-4 text-body">
+      <dl className="rounded-card border border-border bg-card p-4 text-body">
         <div className="flex justify-between">
           <dt>Subtotal</dt>
           <dd className="tabular-nums">{formatRs(subtotal)}</dd>
@@ -129,7 +130,7 @@ export function CartView({ products }: { products: WebProduct[] }) {
           <dt>Delivery (courier)</dt>
           <dd className="tabular-nums">{formatRs(WEB_DELIVERY_CHARGE)}</dd>
         </div>
-        <div className="mt-2 flex justify-between border-t border-sand pt-2 font-semibold">
+        <div className="mt-2 flex justify-between border-t border-border pt-2 font-semibold">
           <dt>Total</dt>
           <dd className="tabular-nums">{formatRs(subtotal + WEB_DELIVERY_CHARGE)}</dd>
         </div>
@@ -137,7 +138,7 @@ export function CartView({ products }: { products: WebProduct[] }) {
 
       <Link
         href="/checkout"
-        className="inline-flex h-12 items-center justify-center rounded-control bg-brand px-5 text-body font-semibold text-white hover:bg-brand-deep"
+        className="inline-flex h-12 items-center justify-center rounded-control bg-primary px-5 text-body font-semibold text-primary-foreground hover:bg-accent-foreground"
       >
         Continue to checkout
       </Link>

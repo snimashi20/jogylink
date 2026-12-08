@@ -1,5 +1,6 @@
 import { Star } from 'lucide-react';
 import { Button } from './button';
+import { ProductIllustration } from './product-illustration';
 
 /**
  * C18 — Product Card (UI Design Guide, sections 5 and 6.7; public website W1, W2, W9).
@@ -15,6 +16,9 @@ import { Button } from './button';
  *  - The price shown is always the RETAIL price; wholesale prices never appear on the website.
  *  - "★ Offer" badge (Golden Crumb, dark text) for festival and gift packs.
  *  - Out of stock: the button is disabled and says why.
+ *  - No photo yet: a friendly illustration of the sweet (ProductIllustration), never a broken
+ *    image or "photo coming soon".
+ *  - Lifts slightly on hover (not when the visitor asks for reduced motion).
  *  - Lay cards out with `grid grid-cols-2 gap-4 lg:grid-cols-4` (2 columns on mobile, 4 on desktop).
  */
 export type ProductCardProps = {
@@ -23,8 +27,12 @@ export type ProductCardProps = {
   weight: string;
   /** Retail price in rupees, e.g. 165 or 1250.5. */
   price: number;
-  imageUrl: string;
-  /** Describes the photo for screen readers and slow connections. Defaults to the name. */
+  /** The product photo. Leave it out (or null) to show the illustration instead. */
+  imageUrl?: string | null;
+  /**
+   * Describes the photo for screen readers and slow connections. Defaults to the name for a
+   * photo and "Illustration of <name>" for the illustration.
+   */
   imageAlt?: string;
   /** Link to the product page (W3). */
   href?: string;
@@ -69,16 +77,26 @@ export function ProductCard({
     <article
       className={[
         'flex flex-col overflow-hidden rounded-card border border-sand bg-white p-3 shadow-level-1',
+        'transition duration-200 ease-out hover:-translate-y-1 hover:shadow-level-2',
+        'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
         className ?? '',
       ].join(' ')}
     >
       <div className="relative">
-        <img
-          src={imageUrl}
-          alt={imageAlt ?? name}
-          loading="lazy"
-          className="aspect-square w-full rounded-card object-cover"
-        />
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={imageAlt ?? name}
+            loading="lazy"
+            className="aspect-square w-full rounded-card object-cover"
+          />
+        ) : (
+          <ProductIllustration
+            name={name}
+            label={imageAlt}
+            className="aspect-square w-full rounded-card"
+          />
+        )}
         {offer && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-caption font-semibold text-charcoal">
             <Star className="h-3 w-3 fill-charcoal" aria-hidden="true" />
