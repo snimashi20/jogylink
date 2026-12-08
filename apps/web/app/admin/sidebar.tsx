@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Package,
   PackageCheck,
+  ReceiptText,
   RotateCcw,
   Boxes,
   BellRing,
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
 
   { label: 'Website orders', icon: ShoppingBag, href: '/admin/web-orders', section: 'Sales' },
   { label: 'Customers', icon: UserRound, href: '/admin/customers' },
+  { label: 'Sales & receipts', icon: ReceiptText, href: '/admin/sales' },
   { label: 'Credit', icon: Wallet, href: '/admin/credit' },
 
   { label: 'Products', icon: Package, href: '/admin/products', section: 'Inventory' },
