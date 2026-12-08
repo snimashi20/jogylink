@@ -2,9 +2,24 @@ import type { ReactElement } from 'react';
 import Link from 'next/link';
 import { PayHereCheckoutFormSchema } from '@jogylink/shared';
 import { publicPost } from '../../../../../lib/public-api';
+import { formatRs } from '../../../../../lib/format';
+import { shopContact } from '../../../../../lib/shop-contact';
 import { PayHereHandoff } from './payhere-handoff';
 
-export const metadata = { title: 'Paying by card · Jogy Foods' };
+export const metadata = { title: 'Paying by card · Jogy Products' };
+
+/**
+ * How to reach a person, when a number is configured.
+ *
+ * Deliberately does not offer to pay the courier instead: A8 cannot move a card order to cash
+ * on delivery, and the shop does not ring customers, so both were promises it could not keep.
+ * The number comes from SHOP_PHONE, never written in (see lib/shop-contact.ts).
+ */
+function reachUs(): string {
+  const { phone, whatsapp } = shopContact();
+  const number = phone ?? whatsapp;
+  return number ? ` Need a hand? Call or WhatsApp us on ${number.display}.` : '';
+}
 
 /**
  * The hand-off to PayHere (M6).
@@ -41,13 +56,7 @@ export default async function PayPage({
       <h1 className="text-h1 font-bold text-charcoal">Taking you to PayHere</h1>
       <p className="mt-2 text-body text-charcoal">
         Order <strong>{checkout.fields.order_id}</strong> ·{' '}
-        <strong>
-          Rs{' '}
-          {Number(checkout.fields.amount).toLocaleString('en-US', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </strong>
+        <strong>{formatRs(Number(checkout.fields.amount))}</strong>
       </p>
       <p className="mt-2 text-body text-muted-foreground">
         You pay on PayHere&rsquo;s own secure page. We never see or store your card number.
@@ -65,7 +74,7 @@ export default async function PayPage({
         <Link href={`/track/${token}`} className="font-semibold text-brand-deep underline">
           Go to your order
         </Link>{' '}
-        — it is saved, and you can pay cash to the courier instead by telling us when we call.
+        — it is saved, and you can start the card payment again whenever you like.{reachUs()}
       </p>
     </main>
   );
@@ -92,7 +101,7 @@ function CannotPay({
         {message ??
           (status === 404
             ? 'We could not find that order. Check the link in your confirmation message.'
-            : 'Card payment is not available right now. Your order is saved and you can pay the courier on delivery.')}
+            : 'Card payment is not available right now. Your order is saved, and the owner can see it waiting.')}
       </p>
       <p className="mt-4 text-body">
         <Link href={`/track/${token}`} className="font-semibold text-brand-deep underline">

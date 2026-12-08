@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { PaymentOutcome } from '../payment-outcome';
 
-export const metadata = { title: 'Payment received · Jogy Foods' };
+export const metadata = { title: 'Payment received · Jogy Products' };
 
 /**
  * Where PayHere sends the customer after a payment (`PAYHERE_RETURN_URL`).

@@ -117,8 +117,11 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
        * by card belongs in "My orders on this device" just as much as a cash one.
        */
       if (paymentMethod === 'card') {
-        // Kept for this browser tab only, so the page PayHere returns to can show this order
-        // without the token sitting in an address bar or a history entry.
+        /*
+         * Kept for this browser tab only. The token is in the address below as well, but
+         * PayHere's return_url is one fixed address with no order id in it, so the page the
+         * customer lands on afterwards has nothing to go on unless the tab remembered it.
+         */
         rememberOrderToken(result.trackingToken);
         router.push(`/checkout/pay/${result.trackingToken}`);
         return;

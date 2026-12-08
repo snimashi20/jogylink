@@ -13,7 +13,7 @@ const FIELDS = {
   cancel_url: 'https://jogy.example/checkout/payment-cancelled',
   notify_url: 'https://api.jogy.example/payments/payhere/notify',
   order_id: 'WO-2026-00042',
-  items: 'Jogy Foods order WO-2026-00042',
+  items: 'Jogy Products order WO-2026-00042',
   currency: 'LKR',
   amount: '2450.00',
   first_name: 'Nimal',
