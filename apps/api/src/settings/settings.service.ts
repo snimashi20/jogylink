@@ -49,8 +49,11 @@ export class SettingsService implements OnModuleInit {
     }
   }
 
-  async get<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
-    const [row] = await this.db.select().from(settings).where(eq(settings.key, key)).limit(1);
+  async get<K extends SettingKey>(
+    key: K,
+    executor: Pick<Db, 'select'> = this.db,
+  ): Promise<SettingValue<K>> {
+    const [row] = await executor.select().from(settings).where(eq(settings.key, key)).limit(1);
     if (!row) return SETTING_DEFINITIONS[key].default as SettingValue<K>;
     // A corrupt stored value should fail loudly, not silently fall back to a default.
     return parseSettingValue(key, row.value) as SettingValue<K>;

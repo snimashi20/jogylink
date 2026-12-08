@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DB, type Db } from '../db/db.module';
 import { SettingsModule } from '../settings/settings.module';
+import { StockModule } from '../stock/stock.module';
+import { StockService } from '../stock/stock.service';
 import { ClaimsService } from './claims.service';
 import {
   CLOUDINARY_CONFIG,
@@ -23,7 +25,7 @@ import {
 import { ReturnsService } from './returns.service';
 
 @Module({
-  imports: [SettingsModule],
+  imports: [SettingsModule, StockModule],
   controllers: [ReturnsController],
   providers: [
     {
@@ -45,7 +47,7 @@ import { ReturnsService } from './returns.service';
       inject: [DB],
       useFactory: (db: Db) => new DrizzleReturnSaleLineLookupAdapter(db),
     },
-    { provide: RETURN_QUARANTINE_STOCK, useValue: undefined },
+    { provide: RETURN_QUARANTINE_STOCK, useExisting: StockService },
     CloudinaryService,
     ReturnsService,
     ClaimsService,

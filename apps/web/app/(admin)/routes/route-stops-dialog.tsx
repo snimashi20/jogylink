@@ -150,17 +150,17 @@ export function RouteStopsDialog({
       description="The order below becomes the complete route membership. A shop moved here is removed from its previous route."
     >
       {loading ? (
-        <p role="status" className="text-body text-stone">
+        <p role="status" className="text-body text-muted-foreground">
           Loading route stops…
         </p>
       ) : detail ? (
         <div className="flex flex-col gap-4">
           {!route?.isActive ? (
-            <p className="rounded-control bg-cream p-3 text-body text-stone">
+            <p className="rounded-control bg-muted p-3 text-body text-muted-foreground">
               This route is switched off. Activate it before changing its shop assignments.
             </p>
           ) : null}
-          <div className="flex flex-col gap-3 rounded-card border border-sand bg-cream p-4">
+          <div className="flex flex-col gap-3 rounded-card border border-border bg-muted p-4">
             <FormField
               label="Find active shops"
               type="search"
@@ -169,13 +169,17 @@ export function RouteStopsDialog({
               placeholder="Shop name or code"
             />
             <div className="flex flex-wrap items-end gap-2">
-              <label className="flex min-w-56 flex-1 flex-col gap-1 text-body font-semibold">
+              <label
+                htmlFor="route-stop-candidate"
+                className="flex min-w-56 flex-1 flex-col gap-1 text-body font-semibold"
+              >
                 Add a shop
                 <select
+                  id="route-stop-candidate"
                   value={candidateId}
                   onChange={(event) => setCandidateId(event.target.value)}
                   disabled={!route?.isActive || candidateLoading || available.length === 0}
-                  className="h-11 rounded-control border border-sand bg-white px-3 text-body text-charcoal disabled:bg-sand"
+                  className="h-11 rounded-control border border-border bg-card px-3 text-body text-foreground disabled:bg-muted"
                 >
                   <option value="">
                     {candidateLoading
@@ -197,7 +201,7 @@ export function RouteStopsDialog({
               </Button>
             </div>
             {candidateTotal > candidates.length ? (
-              <p className="text-caption text-stone">
+              <p className="text-caption text-muted-foreground">
                 Showing {candidates.length} of {candidateTotal} matches. Refine your search to find
                 other shops.
               </p>
@@ -210,14 +214,14 @@ export function RouteStopsDialog({
                 {stops.map((shop, index) => (
                   <li
                     key={shop.id}
-                    className="flex items-center gap-3 rounded-control border border-sand bg-white p-3"
+                    className="flex items-center gap-3 rounded-control border border-border bg-card p-3"
                   >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-cream font-semibold tabular-nums">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums">
                       {index + 1}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{shop.name}</span>
-                      <span className="block text-caption text-stone">
+                      <span className="block text-caption text-muted-foreground">
                         {shop.code}
                         {shop.locality ? ` · ${shop.locality}` : ''}
                         {!shop.isActive ? ' · switched off' : ''}
@@ -287,14 +291,14 @@ export function RouteStopsDialog({
                 ))}
               </ol>
             ) : (
-              <p className="rounded-control border border-dashed border-sand p-5 text-center text-body text-stone">
+              <p className="rounded-control border border-dashed border-border p-5 text-center text-body text-muted-foreground">
                 No shops assigned. Add active shops above.
               </p>
             )}
           </section>
 
           {inactiveStop ? (
-            <p className="rounded-control bg-cream p-3 text-body text-stone">
+            <p className="rounded-control bg-muted p-3 text-body text-muted-foreground">
               Remove switched-off shop {inactiveStop.name} before saving this assignment.
             </p>
           ) : null}

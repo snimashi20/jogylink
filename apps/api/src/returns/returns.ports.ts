@@ -62,7 +62,7 @@ export interface ReturnSaleLineLookupPort {
   ): Promise<Cents | null>;
 }
 
-/** Optional port onto M4's stock-location movement service once M4's `stock` table lands. */
+/** M4 stock-location operations for return quarantine; all writes share the caller's transaction. */
 export interface ReturnQuarantineStockPort {
   recordReturnToVanQuarantine(
     params: {
@@ -75,6 +75,8 @@ export interface ReturnQuarantineStockPort {
     },
     tx: DbClient,
   ): Promise<void>;
+
+  moveReturnsToQuarantine(returnIds: readonly string[], tx: DbClient): Promise<void>;
 
   exitQuarantineOnClaimResolution(
     params: {

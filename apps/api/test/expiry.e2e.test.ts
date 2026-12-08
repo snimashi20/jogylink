@@ -9,11 +9,16 @@ import {
   LoadingPrioritySchema,
   WebEligibilityResponseSchema,
 } from '@jogylink/shared';
-import { StubBatchStockSource, type BatchStockRow } from '../src/expiry/batch-stock.source';
+import {
+  BATCH_STOCK_SOURCE,
+  StubBatchStockSource,
+  type BatchStockRow,
+} from '../src/expiry/batch-stock.source';
 import { ExpiryClock } from '../src/expiry/expiry-policy.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
 let t: TestApp;
+let batchStockSource: StubBatchStockSource;
 let owner: string;
 let worker: string;
 let kd: string; // Kalu Dodol 250g
@@ -75,7 +80,10 @@ function fixtures(): BatchStockRow[] {
 }
 
 beforeAll(async () => {
-  t = await createTestApp();
+  batchStockSource = new StubBatchStockSource();
+  t = await createTestApp({
+    providerOverrides: [{ provide: BATCH_STOCK_SOURCE, useValue: batchStockSource }],
+  });
   owner = await t.ownerToken();
   worker = await t.workerToken();
   const rows = await t.db
@@ -89,7 +97,7 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 beforeEach(async () => {
-  t.moduleRef.get(StubBatchStockSource).rows = fixtures();
+  batchStockSource.rows = fixtures();
   await t.db.delete(productStockPolicies);
 });
 
@@ -229,7 +237,7 @@ describe('GET /api/expiry/batches', () => {
   });
 
   it('is empty, not an error, while M2/M4 have no batches yet', async () => {
-    t.moduleRef.get(StubBatchStockSource).rows = [];
+    batchStockSource.rows = [];
     const body = ExpiryBatchListResponseSchema.parse((await getAs('/expiry/batches')).body);
     expect(body).toMatchObject({ total: 0, items: [] });
   });
@@ -394,7 +402,7 @@ describe('GET /api/web-eligibility', () => {
   });
 
   it('a held batch becoming un-held changes the answer on the next request (nothing cached)', async () => {
-    const source = t.moduleRef.get(StubBatchStockSource);
+    const source = batchStockSource;
     source.rows = source.rows.map((r) => (r.batchId === batchId(6) ? { ...r, held: false } : r));
     const body = WebEligibilityResponseSchema.parse(
       (await getAs(`/web-eligibility?productIds=${kd}`)).body,
