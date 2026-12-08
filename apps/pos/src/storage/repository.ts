@@ -6,6 +6,7 @@ import {
   type CachedShop,
   type PaymentInput,
   type ReturnInput,
+  type RouteListShop,
   type RouteShop,
   type SaleInput,
   type StoredSale,
@@ -29,6 +30,11 @@ export interface PosRepository {
   savePayment(payment: PaymentInput): Promise<void>;
   /** Today's route in visit order, each shop with the balance to show the worker. */
   getRouteShops(routeId: string): Promise<RouteShop[]>;
+  /**
+   * Every cached shop for the route list, by route then visit order, each marked with whether
+   * this device has billed it since `since`. Pass the start of the rider’s day.
+   */
+  getRouteList(since: Date): Promise<RouteListShop[]>;
   /** What the shop owes, including what this device has not managed to send yet. */
   getBalance(shopId: string): Promise<Cents>;
   /** For the reprint on A7. Returns null if this device has no such sale. */
@@ -192,6 +198,30 @@ export class SqlitePosRepository implements PosRepository {
       [routeId],
     );
     return rows.map(toRouteShop);
+  }
+
+  /**
+   * The route list screen.
+   *
+   * Shops with no route come last rather than being dropped: the owner can add a shop without
+   * putting it on a round yet, and a rider standing in front of it still needs to bill it.
+   */
+  async getRouteList(since: Date): Promise<RouteListShop[]> {
+    const rows = await this.db.all<ShopRow & { billed_today: number }>(
+      `WITH pending AS (${PENDING_BALANCE_DELTA})
+       SELECT s.id, s.code, s.name, s.phone, s.address, s.locality, s.credit_limit_cents,
+              s.route_id, s.visit_order, s.is_active, s.server_balance_cents,
+              s.server_balance_cents
+                + COALESCE((SELECT SUM(delta) FROM pending WHERE pending.shop_id = s.id), 0)
+                AS balance_cents,
+              EXISTS (SELECT 1 FROM sale sa WHERE sa.shop_id = s.id AND sa.sold_at >= ?)
+                AS billed_today
+         FROM shop s
+        WHERE s.is_active = 1
+        ORDER BY s.route_id IS NULL, s.route_id, s.visit_order, s.name;`,
+      [since.getTime()],
+    );
+    return rows.map((row) => ({ ...toRouteShop(row), billedToday: row.billed_today === 1 }));
   }
 
   async getBalance(shopId: string): Promise<Cents> {

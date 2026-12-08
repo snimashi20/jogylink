@@ -116,6 +116,16 @@ export interface RouteShop extends CachedShop {
   balanceCents: Cents;
 }
 
+/**
+ * A route-list row: a cached shop, plus whether this device has already billed it today.
+ *
+ * `billedToday` is answered from the device's own `sale` table, not the server's. On a round
+ * with no signal that is the only truthful answer available, and it is the one the rider needs:
+ * "have I been here yet today".
+ */
+export interface RouteListShop extends RouteShop {
+  billedToday: boolean;
+}
 /** A server product row as the device last saw it. The POS never sees the retail price. */
 export interface CachedProduct {
   id: string;
