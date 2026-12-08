@@ -7,6 +7,13 @@ import { WEB_DELIVERY_CHARGE, type WebProduct } from '@jogylink/shared';
 import { Button, FormField } from '@jogylink/ui';
 import { readCart, subtotalCents, writeCart, type CartItem } from '../../../lib/cart';
 import { formatRs } from '../../../lib/format';
+import {
+  forgetDetails,
+  readDetails,
+  rememberOrder,
+  saveDetails,
+  type SavedDetails,
+} from '../../../lib/my-orders';
 import { placeOrder, type PlaceOrderResult } from './actions';
 
 /** The fields this form renders, so an error elsewhere is not lost (see submit). */
@@ -18,9 +25,15 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Delivery details this device was asked to remember (W8); null until read, or none saved.
+  const [saved, setSaved] = useState<SavedDetails | null>(null);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  useEffect(() => setItems(readCart().filter((i) => byId.has(i.productId))), [byId]);
+  useEffect(() => {
+    // Read before the cart, so the fields first appear already filled in.
+    setSaved(readDetails());
+    setItems(readCart().filter((i) => byId.has(i.productId)));
+  }, [byId]);
 
   if (items === null)
     return <p className="mt-6 text-body text-muted-foreground">Loading your cart…</p>;
@@ -71,6 +84,20 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
     if (result.ok) {
       writeCart([]);
+      // W8: this device remembers the order (token, number, date) for "My orders".
+      rememberOrder({ trackingToken: result.trackingToken, orderNumber: result.orderNumber });
+      // Details are kept only with the customer's tick; unticking forgets them.
+      if (data.get('rememberDetails') === 'on') {
+        saveDetails({
+          customerName: value('customerName'),
+          phone: value('phone'),
+          email: value('email'),
+          addressLine: value('addressLine'),
+          city: value('city'),
+        });
+      } else {
+        forgetDetails();
+      }
       router.push(`/track/${result.trackingToken}?placed=1`);
       return;
     }
@@ -126,6 +153,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         </h2>
         <FormField
           name="customerName"
+          defaultValue={saved?.customerName}
           label="Full name"
           required
           autoComplete="name"
@@ -133,6 +161,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="phone"
+          defaultValue={saved?.phone}
           label="Mobile number"
           required
           type="tel"
@@ -142,6 +171,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="email"
+          defaultValue={saved?.email}
           label="Email"
           type="email"
           autoComplete="email"
@@ -149,6 +179,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="addressLine"
+          defaultValue={saved?.addressLine}
           label="Address"
           required
           autoComplete="street-address"
@@ -156,12 +187,29 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="city"
+          defaultValue={saved?.city}
           label="City"
           required
           autoComplete="address-level2"
           error={errors.city}
         />
         <FormField name="note" label="Note for the courier" error={errors.note} />
+        <label className="flex items-start gap-3 text-body text-foreground">
+          <input
+            type="checkbox"
+            name="rememberDetails"
+            // Off unless this device already remembers them (then unticking forgets them).
+            defaultChecked={saved !== null}
+            className="mt-1 h-5 w-5 accent-primary"
+          />
+          <span>
+            Remember my details on this device
+            <span className="block text-caption text-muted-foreground">
+              Your name, phone, email and address are kept only in this browser, to fill in this
+              form next time. Do not tick this on a shared phone or computer.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section

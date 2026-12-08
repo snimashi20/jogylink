@@ -11,7 +11,7 @@ import {
 import { publicPost } from '../../../lib/public-api';
 
 export type PlaceOrderResult =
-  | { ok: true; trackingToken: string }
+  | { ok: true; trackingToken: string; orderNumber: string }
   | { ok: false; fieldErrors: Record<string, string>; message?: string };
 
 /**
@@ -59,7 +59,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   if (visitor && (res.ok || res.status === 429)) recordCheckout(visitor);
   if (res.ok) {
     const order = WebOrderCreatedResponseSchema.parse(res.body);
-    return { ok: true, trackingToken: order.trackingToken };
+    return { ok: true, trackingToken: order.trackingToken, orderNumber: order.orderNumber };
   }
   if (res.status === 429) {
     const body = (res.body ?? {}) as { retryAfterSeconds?: number; message?: string };
