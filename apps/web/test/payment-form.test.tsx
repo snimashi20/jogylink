@@ -2,7 +2,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaymentForm } from '../app/(admin)/credit/[shopId]/payment-form';
+import { PaymentForm } from '../app/admin/credit/[shopId]/payment-form';
 
 const SHOP_ID = '11111111-1111-4111-8111-111111111111';
 

@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BatchResponse } from '@jogylink/shared';
-import { BatchDetailView } from '../app/(admin)/batches/[id]/batch-detail-view';
+import { BatchDetailView } from '../app/admin/batches/[id]/batch-detail-view';
 import * as clientApi from '../lib/client-api';
 
 vi.mock('../lib/client-api', async () => {

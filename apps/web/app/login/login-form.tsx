@@ -33,7 +33,7 @@ export function LoginForm() {
         body: JSON.stringify({ username, password }),
       });
       if (res.ok) {
-        router.replace('/');
+        router.replace('/admin');
         router.refresh();
         return;
       }

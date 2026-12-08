@@ -232,7 +232,7 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
           </p>
         </div>
         <Link
-          href="/returns"
+          href="/admin/returns"
           className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-4 text-body font-semibold text-charcoal hover:bg-cream"
         >
           Back to returns

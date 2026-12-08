@@ -39,7 +39,7 @@ describe('LoginForm', () => {
     const user = await fillIn();
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/admin'));
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
       username: 'owner',
       password: 'secret-pass',
