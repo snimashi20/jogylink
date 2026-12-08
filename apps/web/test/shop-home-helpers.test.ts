@@ -51,6 +51,7 @@ describe('parseContactNumber', () => {
     expect(shopContact({ SHOP_PHONE: '0771234567', SHOP_ADDRESS: '  12 Sample Road  ' })).toEqual({
       phone: { display: '0771234567', international: '94771234567' },
       whatsapp: null,
+      email: null,
       address: '12 Sample Road',
     });
     expect(shopContact({ SHOP_ADDRESS: '   ' }).address).toBeNull();
