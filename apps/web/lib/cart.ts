@@ -59,6 +59,28 @@ export function addItem(items: CartItem[], productId: string, quantity = 1): Car
   return [...items, { productId, quantity: Math.min(MAX_QUANTITY, quantity) }];
 }
 
+/**
+ * Adds a product to the saved cart and returns an honest sentence for a screen reader's live
+ * region: what was really added, or why nothing was (shared by the catalogue and product pages).
+ */
+export function addToCart(product: { id: string; name: string }, quantity = 1): string {
+  const before = readCart();
+  const after = addItem(before, product.id, quantity);
+  writeCart(after);
+  const added = countItems(after) - countItems(before);
+  if (added === quantity) {
+    return quantity === 1
+      ? `Added ${product.name} to your cart.`
+      : `Added ${quantity} × ${product.name} to your cart.`;
+  }
+  if (added > 0) {
+    return `Added ${added} × ${product.name} to your cart: one order can take at most ${MAX_QUANTITY}.`;
+  }
+  return before.some((i) => i.productId === product.id)
+    ? `You already have the most of ${product.name} one order can take (${MAX_QUANTITY}).`
+    : `Your cart is full (${MAX_LINES} different products). Go to your cart to change it.`;
+}
+
 /** Sets a quantity; 0 or less removes the line. */
 export function setQuantity(items: CartItem[], productId: string, quantity: number): CartItem[] {
   if (quantity <= 0) return items.filter((i) => i.productId !== productId);

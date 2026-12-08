@@ -45,6 +45,17 @@ describe('ProductCard (C18)', () => {
     );
   });
 
+  it('lets the picture open the product page too, without a second link for screen readers', () => {
+    const { container } = render(<ProductCard {...base} href="/products/kalu-dodol" />);
+    // One link for assistive technology (the name) ...
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    // ... and the photo keeps its description.
+    expect(screen.getByRole('img', { name: 'Kalu Dodol' })).toBeInTheDocument();
+    const pictureLink = container.querySelector('a[aria-hidden="true"]');
+    expect(pictureLink).toHaveAttribute('href', '/products/kalu-dodol');
+    expect(pictureLink).toHaveAttribute('tabindex', '-1');
+  });
+
   it('shows an Offer badge with an icon and text, not colour alone', () => {
     render(<ProductCard {...base} offer />);
     expect(screen.getByText('Offer')).toHaveClass('bg-gold');
