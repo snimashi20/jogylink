@@ -9,6 +9,7 @@ import { CART_EVENT, countItems, readCart } from '../../lib/cart';
 const NAV_LINKS = [
   { href: '/shop', label: 'Home' },
   { href: '/catalogue', label: 'Products' },
+  { href: '/my-orders', label: 'My orders' },
   { href: '/gift-packs', label: 'Gift packs' },
   { href: '/our-story', label: 'Our story' },
   { href: '/contact', label: 'Contact' },
