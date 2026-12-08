@@ -1,25 +1,25 @@
 import type { ExpiryStage } from '@jogylink/shared';
+import { StatusChip, type StatusChipTone } from '@jogylink/ui';
 
 /**
- * M3 — the expiry stage chip (spec §12): never colour alone, always colour + icon + text.
+ * M3 — the expiry stage chip: M2's C2 Status Chip with the words and symbols spec §12 asks for.
+ * Never colour alone, always colour + icon + text.
  *
- *   safe     Fresh Green    ●  Safe
- *   watch    Watch Amber    △  Watch      (dark text only — amber fails contrast with white)
- *   act_now  Act Orange     ▲  Act now
- *   blocked  Danger Crimson ✖  Blocked
+ *   safe     ●  Safe
+ *   watch    △  Watch
+ *   act_now  ▲  Act now
+ *   blocked  ✖  Blocked
  *
- * TODO(M2): contract needed — C2 Status Chip belongs to M2 (`indu/m2-ui-components`, not on
- * main yet). When it lands, render it here instead and keep this component's props, so no screen
- * changes. Until then this is the only place the stage colours are decided.
+ * C2 owns the look; this is the only place a stage is matched to its tone.
  */
 
-export const STAGE_STYLE: Readonly<
-  Record<ExpiryStage, { icon: string; label: string; className: string }>
-> = {
-  safe: { icon: '●', label: 'Safe', className: 'bg-safe text-white' },
-  watch: { icon: '△', label: 'Watch', className: 'bg-watch text-charcoal' },
-  act_now: { icon: '▲', label: 'Act now', className: 'bg-act text-white' },
-  blocked: { icon: '✖', label: 'Blocked', className: 'bg-alarm text-white' },
+type ChipStyle = { icon: string; label: string; tone: StatusChipTone };
+
+export const STAGE_STYLE: Readonly<Record<ExpiryStage, ChipStyle>> = {
+  safe: { icon: '●', label: 'Safe', tone: 'safe' },
+  watch: { icon: '△', label: 'Watch', tone: 'watch' },
+  act_now: { icon: '▲', label: 'Act now', tone: 'act' },
+  blocked: { icon: '✖', label: 'Blocked', tone: 'alarm' },
 };
 
 /** "84 days left", "1 day left", "expires today", "expired", "expired 3 days ago". */
@@ -31,14 +31,8 @@ export function daysLeftText(daysRemaining: number): string {
   return `expired ${-daysRemaining} days ago`;
 }
 
-type ChipTone = { icon: string; label: string; className: string };
-
 /** For things that are not an expiry stage but sit in the same list (a reorder alert). */
-export const LOW_STOCK_STYLE: ChipTone = {
-  icon: '▼',
-  label: 'Low stock',
-  className: 'bg-act text-white',
-};
+export const LOW_STOCK_STYLE: ChipStyle = { icon: '▼', label: 'Low stock', tone: 'act' };
 
 export function StageChip({
   stage,
@@ -49,19 +43,10 @@ export function StageChip({
   stage?: ExpiryStage;
   /** Adds "— 38 days left" after the label. */
   daysRemaining?: number;
-  tone?: ChipTone;
+  tone?: ChipStyle;
 }) {
   const style = tone ?? (stage ? STAGE_STYLE[stage] : null);
   if (!style) return null;
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-caption font-semibold ${style.className}`}
-    >
-      <span aria-hidden="true">{style.icon}</span>
-      <span>
-        {style.label}
-        {daysRemaining !== undefined ? ` — ${daysLeftText(daysRemaining)}` : ''}
-      </span>
-    </span>
-  );
+  const days = daysRemaining !== undefined ? ` — ${daysLeftText(daysRemaining)}` : '';
+  return <StatusChip tone={style.tone} icon={style.icon} label={`${style.label}${days}`} />;
 }

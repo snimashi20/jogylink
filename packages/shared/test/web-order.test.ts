@@ -204,3 +204,28 @@ describe('checkout messages say how to fix the field (C9)', () => {
     for (const m of Object.values(byField)) expect(m).not.toMatch(/Too small|Invalid/);
   });
 });
+
+describe('card orders need an email (PayHere sends the receipt there)', () => {
+  const base = {
+    customerName: 'Nimali Perera',
+    phone: '0771234567',
+    addressLine: '12 Temple Road',
+    city: 'Horana',
+    items: [{ productId: '11111111-1111-4111-8111-111111111111', quantity: 1 }],
+  };
+
+  it('refuses a card order with no email, on the email field', () => {
+    const r = WebOrderCreateSchema.safeParse({ ...base, paymentMethod: 'card', email: null });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(['email']);
+    expect(r.error?.issues[0]?.message).toMatch(/to pay by card/);
+  });
+
+  it('accepts a card order with an email, and a COD order without one', () => {
+    expect(
+      WebOrderCreateSchema.safeParse({ ...base, paymentMethod: 'card', email: 'n@example.com' })
+        .success,
+    ).toBe(true);
+    expect(WebOrderCreateSchema.safeParse({ ...base, paymentMethod: 'cod' }).success).toBe(true);
+  });
+});

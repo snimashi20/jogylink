@@ -45,4 +45,11 @@ describe('PublicRateLimiter', () => {
     expect(msg(600)).toMatch(/about 10 minutes/);
     expect(msg(86_400)).toMatch(/call or WhatsApp us/);
   });
+
+  it('always offers call or WhatsApp at the daily ceiling, even a few minutes before midnight', () => {
+    const err = new TooManyRequests(180, true);
+    expect(err.getStatus()).toBe(429);
+    expect((err.getResponse() as { message: string }).message).toMatch(/call or WhatsApp us/);
+    expect(err.getResponse()).toMatchObject({ retryAfterSeconds: 180 });
+  });
 });

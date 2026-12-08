@@ -117,6 +117,14 @@ describe('Suppliers API (M2)', () => {
     expect(searched.status).toBe(200);
     expect(SupplierListResponseSchema.parse(searched.body).items.map((x) => x.id)).toEqual([s1.id]);
 
+    const searchedByPhone = await t.http
+      .get('/api/suppliers?query=111%202222')
+      .set(bearer(ownerToken));
+    expect(searchedByPhone.status).toBe(200);
+    expect(SupplierListResponseSchema.parse(searchedByPhone.body).items.map((x) => x.id)).toEqual([
+      s1.id,
+    ]);
+
     const updated = await t.http
       .patch(`/api/suppliers/${s1.id}`)
       .set(bearer(ownerToken))

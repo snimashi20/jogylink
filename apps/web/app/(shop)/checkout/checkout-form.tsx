@@ -22,12 +22,13 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
   useEffect(() => setItems(readCart().filter((i) => byId.has(i.productId))), [byId]);
 
-  if (items === null) return <p className="mt-6 text-body text-stone">Loading your cart…</p>;
+  if (items === null)
+    return <p className="mt-6 text-body text-muted-foreground">Loading your cart…</p>;
   if (items.length === 0) {
     return (
-      <p className="mt-6 text-body text-charcoal">
+      <p className="mt-6 text-body text-foreground">
         Your cart is empty.{' '}
-        <Link href="/catalogue" className="font-semibold text-brand-deep underline">
+        <Link href="/catalogue" className="font-semibold text-accent-foreground underline">
           Browse our products
         </Link>
       </p>
@@ -91,9 +92,9 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
     <form noValidate onSubmit={submit} className="mt-6 flex flex-col gap-6">
       <section
         aria-labelledby="summary-heading"
-        className="rounded-card border border-sand bg-white p-4"
+        className="rounded-card border border-border bg-card p-4"
       >
-        <h2 id="summary-heading" className="text-h3 font-semibold text-charcoal">
+        <h2 id="summary-heading" className="text-h3 font-semibold text-foreground">
           Your order
         </h2>
         <ul className="mt-2 flex flex-col gap-1 text-body">
@@ -113,14 +114,14 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
           <span>Delivery (courier)</span>
           <span className="tabular-nums">{formatRs(WEB_DELIVERY_CHARGE)}</span>
         </p>
-        <p className="mt-2 flex justify-between border-t border-sand pt-2 text-body font-semibold">
+        <p className="mt-2 flex justify-between border-t border-border pt-2 text-body font-semibold">
           <span>Total to pay on delivery</span>
           <span className="tabular-nums">{formatRs(subtotal + WEB_DELIVERY_CHARGE)}</span>
         </p>
       </section>
 
       <section aria-labelledby="delivery-heading" className="flex flex-col gap-4">
-        <h2 id="delivery-heading" className="text-h3 font-semibold text-charcoal">
+        <h2 id="delivery-heading" className="text-h3 font-semibold text-foreground">
           Delivery details
         </h2>
         <FormField
@@ -165,15 +166,15 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
       <section
         aria-labelledby="payment-heading"
-        className="rounded-card border border-sand bg-white p-4"
+        className="rounded-card border border-border bg-card p-4"
       >
-        <h2 id="payment-heading" className="text-h3 font-semibold text-charcoal">
+        <h2 id="payment-heading" className="text-h3 font-semibold text-foreground">
           Payment
         </h2>
-        <p className="mt-1 text-body text-charcoal">
+        <p className="mt-1 text-body text-foreground">
           <strong>Cash on delivery.</strong> Pay the courier when your parcel arrives.
         </p>
-        <p className="mt-1 text-caption text-stone">Card payment is coming soon.</p>
+        <p className="mt-1 text-caption text-muted-foreground">Card payment is coming soon.</p>
       </section>
 
       {message && (
@@ -194,7 +195,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
       >
         Place order
       </Button>
-      <p className="text-caption text-stone">
+      <p className="text-caption text-muted-foreground">
         By placing the order you agree that we use your details only to deliver it and to send you
         order updates.
       </p>

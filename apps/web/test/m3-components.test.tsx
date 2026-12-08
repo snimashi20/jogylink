@@ -31,7 +31,7 @@ describe('StageChip', () => {
 
   it('uses dark text on amber (white on amber fails contrast)', () => {
     render(<StageChip stage="watch" />);
-    expect(screen.getByText('Watch').parentElement).toHaveClass('bg-watch', 'text-charcoal');
+    expect(screen.getByText('Watch').parentElement).toHaveClass('bg-watch/20', 'text-charcoal');
   });
 
   it('says the days in words', () => {

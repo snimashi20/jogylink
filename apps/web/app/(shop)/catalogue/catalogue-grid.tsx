@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { WebProduct } from '@jogylink/shared';
 import { ProductCard } from '@jogylink/ui';
+import type { ShopProduct } from '../../../lib/shop-products';
 import {
   addItem,
   countItems,
@@ -12,7 +13,7 @@ import {
   writeCart,
 } from '../../../lib/cart';
 
-export function CatalogueGrid({ products }: { products: WebProduct[] }) {
+export function CatalogueGrid({ products }: { products: ShopProduct[] }) {
   const [message, setMessage] = useState('');
 
   function add(product: WebProduct) {
@@ -30,7 +31,7 @@ export function CatalogueGrid({ products }: { products: WebProduct[] }) {
 
   return (
     <>
-      <p role="status" aria-live="polite" className="mt-4 min-h-6 text-body text-charcoal">
+      <p role="status" aria-live="polite" className="mt-4 min-h-6 text-body text-foreground">
         {message}
       </p>
       <ul className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -42,8 +43,8 @@ export function CatalogueGrid({ products }: { products: WebProduct[] }) {
               // have a unit and pack size to show.
               weight="Per pack"
               price={p.retailPrice}
-              imageUrl="/product-placeholder.svg"
-              imageAlt={`${p.name}: photo coming soon`}
+              // A real photo when the shop added one, otherwise ProductCard draws the sweet.
+              imageUrl={p.imageUrl}
               onAddToCart={() => add(p)}
             />
           </li>
