@@ -6,11 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, count, desc, eq, gte, inArray, like, lte, sql } from 'drizzle-orm';
-import { products, routes, saleLines, sales, shops, users } from '@jogylink/db';
+import { batches, products, routes, saleLines, sales, shops, users } from '@jogylink/db';
 import {
   calculateSaleTotalsCents,
+  classify,
   DEFAULT_ESTIMATED_COST_RATIO,
   DEFAULT_ROUTE_CYCLE_DAYS,
+  expiryToday,
   formatThermalReceipt,
   fromCents,
   resolveSaleLineUnitPriceCents,
@@ -26,6 +28,7 @@ import {
   type SalesSummaryResponse,
 } from '@jogylink/shared';
 import { isUniqueViolation } from '../common/db-errors';
+import { ExpiryPolicyService } from '../expiry/expiry-policy.service';
 import { DB, type Db } from '../db/db.module';
 import { SettingsService } from '../settings/settings.service';
 
@@ -47,6 +50,7 @@ export class SalesService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(ExpiryPolicyService) private readonly expiryPolicy: ExpiryPolicyService,
   ) {}
 
   /**
@@ -82,26 +86,84 @@ export class SalesService {
     }
     const productById = new Map(productRows.map((p) => [p.id, p]));
     const defaultMarkup = await this.settings.get('retail_markup');
+    const soldAt = input.soldAt ?? new Date();
+    const saleDay = expiryToday(soldAt);
+
+    // Load referenced M2 batches (by batchId or batchCode) for real landed cost & M3 expiry checks
+    const requestedBatchIds = [
+      ...new Set(input.lines.map((l) => l.batchId).filter((id): id is string => Boolean(id))),
+    ];
+    const requestedBatchCodes = [...new Set(input.lines.map((l) => l.batchCode))];
+
+    const [batchRowsById, batchRowsByCode, policyFor] = await Promise.all([
+      requestedBatchIds.length > 0
+        ? this.db.select().from(batches).where(inArray(batches.id, requestedBatchIds))
+        : Promise.resolve([]),
+      requestedBatchCodes.length > 0
+        ? this.db.select().from(batches).where(inArray(batches.batchCode, requestedBatchCodes))
+        : Promise.resolve([]),
+      this.expiryPolicy.policyFor(productIds),
+    ]);
+
+    const batchById = new Map(batchRowsById.map((b) => [b.id, b]));
+    const batchByCode = new Map(batchRowsByCode.map((b) => [b.batchCode, b]));
 
     const preparedLines = input.lines.map((line) => {
       const product = productById.get(line.productId)!;
+      const batch =
+        (line.batchId ? batchById.get(line.batchId) : undefined) ?? batchByCode.get(line.batchCode);
+
+      // If a real M2 batch exists, verify it belongs to this product and is not held/blocked on saleDay
+      if (batch) {
+        if (batch.productId !== product.id) {
+          throw new BadRequestException(
+            `Batch ${batch.batchCode} does not belong to product ${product.sku}`,
+          );
+        }
+        const stage = classify({
+          expiryDate: batch.expiryDate,
+          today: saleDay,
+          policy: policyFor(product.id),
+          held: batch.held,
+        });
+        if (stage.stage === 'blocked') {
+          throw new BadRequestException(
+            `Batch ${batch.batchCode} (${product.name}) is blocked from sale (${stage.reason ?? 'expired'})`,
+          );
+        }
+      }
+
       const wholesaleCents = toCents(Number(product.wholesalePrice));
-      const unitPriceCents = resolveSaleLineUnitPriceCents({
-        wholesalePriceCents: wholesaleCents,
-        priceType: line.priceType,
-        defaultMarkup,
-        markupOverride: product.retailMarkupOverride,
-      });
-      const lineTotalCents = unitPriceCents * line.qty;
+      // Issue #57: honour caller-provided printed price snapshot when given (offline POS sync)
+      const unitPriceCents =
+        line.unitPriceCents !== undefined
+          ? line.unitPriceCents
+          : resolveSaleLineUnitPriceCents({
+              wholesalePriceCents: wholesaleCents,
+              priceType: line.priceType,
+              defaultMarkup,
+              markupOverride: product.retailMarkupOverride,
+            });
+
+      // Issue #57: weight products pass grams against price per kg; piece products pass packs
+      const unitType = line.unitType ?? product.unitType;
+      const lineTotalCents =
+        unitType === 'weight'
+          ? Math.round((unitPriceCents * line.qty) / 1000)
+          : unitPriceCents * line.qty;
+
+      // Prefer explicit cost > real M2 batch purchasePrice > fallback estimate
       const unitCostCents =
         line.unitCost !== undefined
           ? toCents(line.unitCost)
-          : Math.round(wholesaleCents * DEFAULT_ESTIMATED_COST_RATIO);
+          : batch
+            ? toCents(Number(batch.purchasePrice))
+            : Math.round(wholesaleCents * DEFAULT_ESTIMATED_COST_RATIO);
 
       return {
         productId: product.id,
-        batchId: line.batchId ?? null,
-        batchCode: line.batchCode,
+        batchId: line.batchId ?? batch?.id ?? null,
+        batchCode: batch?.batchCode ?? line.batchCode,
         qty: line.qty,
         priceType: line.priceType,
         unitPriceCents,
@@ -127,7 +189,6 @@ export class SalesService {
       throw new BadRequestException((err as Error).message);
     }
 
-    const soldAt = input.soldAt ?? new Date();
     const dueDate =
       input.dueDate !== undefined
         ? input.dueDate
@@ -195,7 +256,6 @@ export class SalesService {
               lineTotal: moneyString(line.lineTotalCents),
             })),
           );
-
           return insertedSale!.id;
         });
 
