@@ -11,12 +11,15 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  businessDay,
   CreateSupplierSchema,
   SupplierListQuerySchema,
+  SupplierPurchaseCostsQuerySchema,
   UpdateSupplierRatingSchema,
   UpdateSupplierSchema,
   type CreateSupplier,
   type SupplierListQuery,
+  type SupplierPurchaseCostsQuery,
   type UpdateSupplier,
   type UpdateSupplierRating,
 } from '@jogylink/shared';
@@ -32,6 +35,17 @@ export class SuppliersController {
   @Get()
   list(@Query(new ZodValidationPipe(SupplierListQuerySchema)) query: SupplierListQuery) {
     return this.suppliers.list(query);
+  }
+
+  @Get('analytics/purchase-costs')
+  purchaseCosts(
+    @Query(new ZodValidationPipe(SupplierPurchaseCostsQuerySchema))
+    query: SupplierPurchaseCostsQuery,
+  ) {
+    const today = businessDay(new Date());
+    const from = query.from ?? query.to ?? today;
+    const to = query.to ?? (query.from && query.from > today ? query.from : today);
+    return this.suppliers.getPurchaseCostReport(from, to);
   }
 
   @Get(':id')

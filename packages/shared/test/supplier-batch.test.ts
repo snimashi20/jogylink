@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   CreateBatchSchema,
   CreateSupplierSchema,
+  SupplierPurchaseCostsQuerySchema,
+  SupplierPurchaseCostsReportResponseSchema,
   UpdateSupplierRatingSchema,
   UpdateSupplierSchema,
   formatBatchCode,
@@ -102,5 +104,61 @@ describe('batch schemas', () => {
     expect(formatBatchCode('2026-12-06', 42)).toBe('B-20261206-042');
     expect(() => formatBatchCode('2026-02-31', 1)).toThrow(RangeError);
     expect(() => formatBatchCode('2026-12-06', 0)).toThrow(RangeError);
+  });
+});
+
+describe('supplier purchase cost report schemas', () => {
+  it('validates optional from/to calendar dates and rejects reversed or malformed ranges', () => {
+    expect(SupplierPurchaseCostsQuerySchema.parse({})).toEqual({});
+    expect(
+      SupplierPurchaseCostsQuerySchema.parse({ from: '2026-11-01', to: '2026-12-01' }),
+    ).toEqual({
+      from: '2026-11-01',
+      to: '2026-12-01',
+    });
+
+    expect(
+      SupplierPurchaseCostsQuerySchema.safeParse({ from: '2026-12-10', to: '2026-12-01' }).success,
+    ).toBe(false);
+    expect(SupplierPurchaseCostsQuerySchema.safeParse({ from: '2026-02-30' }).success).toBe(false);
+    expect(SupplierPurchaseCostsQuerySchema.safeParse({ to: '12-01-2026' }).success).toBe(false);
+  });
+
+  it('validates purchase-cost report response payloads with exact 2-decimal money', () => {
+    const parsed = SupplierPurchaseCostsReportResponseSchema.parse({
+      from: '2026-11-01',
+      to: '2026-12-01',
+      rows: [
+        {
+          supplierId: UUID_A,
+          supplierCode: 'SUP-RUHUNU',
+          supplierName: 'Ruhunu Sweets (Matara)',
+          isActive: true,
+          batchCount: 2,
+          heldBatchCount: 1,
+          totalUnitsReceived: 100,
+          totalPurchaseCost: 14550.5,
+          avgUnitCost: 145.51,
+        },
+      ],
+      totalBatches: 2,
+      totalHeldBatches: 1,
+      totalUnitsReceived: 100,
+      totalPurchaseCost: 14550.5,
+    });
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.totalPurchaseCost).toBe(14550.5);
+
+    expect(
+      SupplierPurchaseCostsReportResponseSchema.safeParse({
+        from: '2026-11-01',
+        to: '2026-12-01',
+        rows: [],
+        totalBatches: 0,
+        totalHeldBatches: 0,
+        totalUnitsReceived: 0,
+        totalPurchaseCost: 12.345,
+      }).success,
+    ).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { WidgetCard } from '../components/widget-card';
 import { CreditAgeingSection } from './credit-widgets';
 import type { DateRange } from './date-range';
+import { PurchaseBySupplierSection } from '../components/m2-report-section';
 import { SellersAndProfitSection } from '../components/m5-report-section';
 import { UnrecoveredClaimsSection } from '../components/returns-widgets';
 
@@ -21,7 +22,12 @@ const comingSoon = (id: string, title: string, owner: string): ReportSection => 
 });
 
 export const REPORT_SECTIONS: ReportSection[] = [
-  comingSoon('purchase-by-supplier', 'Purchase cost by supplier', 'M2'),
+  {
+    id: 'purchase-by-supplier',
+    title: 'Purchase cost by supplier',
+    owner: 'M2',
+    render: (range) => <PurchaseBySupplierSection range={range} />,
+  },
   comingSoon('wastage', 'Wastage and seasonal comparison', 'M3'),
   comingSoon('route-performance', 'Route performance', 'M4'),
   {
