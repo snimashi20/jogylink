@@ -51,7 +51,7 @@ export function CreditView({ report, overdueOnly }: Props): ReactElement {
       sortValue: (shop) => shop.name,
       cell: (shop) => (
         <div>
-          <Link href={`/credit/${shop.shopId}`} className="font-semibold text-brand-deep">
+          <Link href={`/admin/credit/${shop.shopId}`} className="font-semibold text-brand-deep">
             {shop.name}
           </Link>
           <span className="block font-mono text-caption text-stone">{shop.code}</span>
@@ -99,7 +99,9 @@ export function CreditView({ report, overdueOnly }: Props): ReactElement {
       <SideNavigation
         label="Credit and payments"
         heading="Credit"
-        items={[{ href: '/credit', label: 'Shops owing', icon: <Wallet className="size-5" /> }]}
+        items={[
+          { href: '/admin/credit', label: 'Shops owing', icon: <Wallet className="size-5" /> },
+        ]}
       />
       <section className="min-w-0 flex-1" aria-labelledby="credit-heading">
         <h1 id="credit-heading" className="text-h1 font-bold">

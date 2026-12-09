@@ -4,14 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const LINKS = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/products', label: 'Products' },
-  { href: '/credit', label: 'Credit' },
-  { href: '/returns', label: 'Returns' },
-  { href: '/web-orders', label: 'Website orders' },
-  { href: '/reports', label: 'Reports' },
-  { href: '/users', label: 'Users' },
-  { href: '/settings', label: 'Settings' },
+  { href: '/admin', label: 'Dashboard' },
+  { href: '/admin/products', label: 'Products' },
+  { href: '/admin/credit', label: 'Credit' },
+  { href: '/admin/returns', label: 'Returns' },
+  { href: '/admin/web-orders', label: 'Website orders' },
+  { href: '/admin/reports', label: 'Reports' },
+  { href: '/admin/users', label: 'Users' },
+  { href: '/admin/settings', label: 'Settings' },
 ] as const;
 
 export function AdminNav() {
@@ -19,7 +19,7 @@ export function AdminNav() {
   return (
     <nav aria-label="Main" className="flex gap-1">
       {LINKS.map(({ href, label }) => {
-        const current = href === '/' ? pathname === '/' : pathname.startsWith(href);
+        const current = href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
         return (
           <Link
             key={href}

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Setting } from '@jogylink/shared';
 import { inOrder, type ExpiryDays } from '../lib/settings-form';
-import { SettingsView } from '../app/(admin)/settings/settings-view';
+import { SettingsView } from '../app/admin/settings/settings-view';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));

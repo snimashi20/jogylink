@@ -93,7 +93,7 @@ export function WebOrdersView({ orders, total, status }: Props) {
           return (
             <Link
               key={s ?? 'all'}
-              href={s ? `/web-orders?status=${s}` : '/web-orders'}
+              href={s ? `/admin/web-orders?status=${s}` : '/admin/web-orders'}
               aria-current={current ? 'page' : undefined}
               className={[
                 'rounded-full border px-3 py-1 text-caption font-semibold',

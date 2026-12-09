@@ -12,10 +12,10 @@ import type {
   ReorderListResponse,
   StockAlertResponse,
 } from '@jogylink/shared';
-import { ExpiryAlertsView } from '../app/(admin)/alerts/expiry/expiry-alerts-view';
-import { InventoryView } from '../app/(admin)/inventory/inventory-view';
-import { PurchaseOrdersView } from '../app/(admin)/purchase-orders/purchase-orders-view';
-import { ReorderView } from '../app/(admin)/purchase-orders/reorder/reorder-view';
+import { ExpiryAlertsView } from '../app/admin/alerts/expiry/expiry-alerts-view';
+import { InventoryView } from '../app/admin/inventory/inventory-view';
+import { PurchaseOrdersView } from '../app/admin/purchase-orders/purchase-orders-view';
+import { ReorderView } from '../app/admin/purchase-orders/reorder/reorder-view';
 import * as clientApi from '../lib/client-api';
 import { CallFlowError, placeOrderFromCall } from '../lib/reorder-flow';
 

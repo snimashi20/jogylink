@@ -8,7 +8,7 @@ import type {
   SupplierPriceHistoryResponse,
   SupplierResponse,
 } from '@jogylink/shared';
-import { SupplierDetailView } from '../app/(admin)/suppliers/[id]/supplier-detail-view';
+import { SupplierDetailView } from '../app/admin/suppliers/[id]/supplier-detail-view';
 import * as clientApi from '../lib/client-api';
 
 vi.mock('../lib/client-api', async () => {

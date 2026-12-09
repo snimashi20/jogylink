@@ -15,7 +15,7 @@ the team decision that **retail shops and suppliers use no digital channel at al
 | POS (van) | **React Native + Expo dev build** | Needs native modules for the thermal printer and camera, so Expo Go is not enough |
 | POS local store | **expo-sqlite + Drizzle** | The offline source of truth on the device |
 | POS sync | Custom **outbox pattern** + expo-task-manager + NetInfo | Written by hand, not with a sync library — see `docs/sync.md` |
-| Admin + public website | **Next.js 15 (App Router)** | One app, two route groups: `(admin)` and `(shop)`. Server rendering matters for the SEO work in Lecture 5.4 |
+| Admin + public website | **Next.js 15 (App Router)** | One app, the owner admin under `/admin` and the public shop under `/` (`(shop)` route group). Server rendering matters for the SEO work in Lecture 5.4 |
 | UI | **Tailwind CSS + shadcn/ui** | The 24 shared components map onto shadcn primitives |
 | Card payments | **PayHere** | Sri Lankan gateway, local cards. Server-side `md5sig` verification on every callback |
 | Cash payments | **Cash on Delivery** via courier | Removes the trust barrier for first-time online buyers (Lecture 2.2) |

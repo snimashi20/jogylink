@@ -57,7 +57,7 @@ main revenue — *partial, non-competing disintermediation* (Lecture 2.2).
 apps/
   api/        NestJS backend — one module per team member
   pos/        React Native + Expo, offline-first POS for the van
-  web/        Next.js — (admin) and (shop) route groups
+  web/        Next.js — admin (at /admin) and (shop) route group
 packages/
   shared/     Zod schemas = the frozen API contract
   db/         Drizzle schema, used for both Postgres and device SQLite
