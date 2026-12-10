@@ -57,7 +57,7 @@ const NAV_ITEMS: NavItem[] = [
 
   { label: 'Users', icon: Users, href: '/admin/users', section: 'System' },
   { label: 'Settings', icon: Settings, href: '/admin/settings' },
-  { label: 'System guide', icon: BookOpenText, href: '/system-guide' },
+  { label: 'Admin features', icon: BookOpenText, href: '/admin-features' },
 ];
 
 export function Sidebar() {

@@ -12,6 +12,7 @@ import {
   PackageCheck,
   Percent,
   RotateCcw,
+  Sparkles,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
@@ -20,12 +21,11 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react';
-import { SweetBadge } from './sweet-badge';
-import { getSession } from '../../lib/session';
+import { ExpirySimulator, FloatingSweets, PriceSimulator, Reveal } from './interactive';
 
 export const metadata = {
-  title: 'How the system works · JogyLink',
-  description: 'A guided tour of the JogyLink business system for Jogy Products admins.',
+  title: 'Admin features · JogyLink',
+  description: 'See what the JogyLink admin can do: stock, expiry, prices, credit and orders for Jogy Products.',
 };
 
 /* ---------- content (edit here) ---------- */
@@ -104,24 +104,38 @@ function Heading({ eyebrow, title, text, light = false }: { eyebrow: string; tit
 function Section({ id, className = '', children }: { id?: string; className?: string; children: ReactNode }) {
   return (
     <section id={id} className={`scroll-mt-20 px-4 py-16 sm:py-20 ${className}`}>
-      <div className="mx-auto max-w-6xl">{children}</div>
+      <div className="mx-auto max-w-6xl">
+        <Reveal>{children}</Reveal>
+      </div>
     </section>
   );
 }
 
 /* ---------- page ---------- */
-export default async function SystemGuidePage() {
-  const user = await getSession();
-  const cta = user
-    ? { href: '/admin', label: 'Open dashboard', Icon: LayoutDashboard }
-    : { href: '/login', label: 'Sign in', Icon: LogIn };
+const CSS = `
+@keyframes af-sprinkle{0%{transform:translateY(0) rotate(0);opacity:0}10%{opacity:.9}100%{transform:translateY(-620px) rotate(360deg);opacity:0}}
+.af-sprinkle{position:absolute;bottom:-12px;border-radius:9999px;animation:af-sprinkle linear infinite}
+@keyframes af-blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.af-blink{transform-box:fill-box;transform-origin:center;animation:af-blink 4s infinite}
+@keyframes af-shake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-3px) rotate(-2deg)}75%{transform:translateX(3px) rotate(2deg)}}
+.af-shake{transform-box:fill-box;transform-origin:center bottom;animation:af-shake .35s infinite}
+@keyframes af-drop{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(26px);opacity:0}}
+.af-drop{animation:af-drop 1.4s infinite}
+@keyframes af-pulse{0%,35%,100%{box-shadow:0 0 0 0 rgba(228,0,43,0);transform:none}12%{box-shadow:0 0 0 6px rgba(228,0,43,.22);transform:translateY(-4px)}}
+.af-pulse{animation:af-pulse 6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.af-sprinkle,.af-blink,.af-shake,.af-drop,.af-pulse{animation:none}}
+`;
+
+export default function AdminFeaturesPage() {
+  const cta = { href: '/login', label: 'Sign in to admin', Icon: LogIn };
 
   return (
     <div className="bg-cream text-charcoal">
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {/* Top bar */}
       <header className="sticky top-0 z-40 border-b border-sand bg-cream/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/system-guide" className="flex items-center gap-2">
+          <Link href="/admin-features" className="flex items-center gap-2">
             <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-control bg-brand font-bold text-white">J</span>
             <span className="text-h3 font-bold tracking-tight uppercase">JogyLink</span>
           </Link>
@@ -140,35 +154,27 @@ export default async function SystemGuidePage() {
 
       <main>
         {/* Hero */}
-        <section className="relative overflow-hidden bg-linear-to-b from-brand/15 via-cream to-cream px-4 pt-14 pb-20 text-center">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            <div className="absolute -top-24 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-gold/25 blur-3xl" />
-          </div>
-          <div className="relative mx-auto flex max-w-3xl justify-center gap-3 sm:gap-5">
-            {SWEETS.map((name, i) => (
-              <div
-                key={name}
-                style={{ animationDelay: `${i * 140}ms` }}
-                className="animate-float size-20 overflow-hidden rounded-full border-4 border-white shadow-level-3 sm:size-32 motion-reduce:animate-none"
-              >
-                <SweetBadge name={name} />
-              </div>
-            ))}
-          </div>
-          <h1 className="animate-rise relative mx-auto mt-10 max-w-3xl text-[44px] leading-[1.05] font-bold tracking-tight sm:text-[60px] motion-reduce:animate-none">
-            Where every sweet is <span className="text-brand">counted</span>
-          </h1>
-          <p className="relative mx-auto mt-5 max-w-2xl text-h3 text-stone">
-            A guided tour of how the Jogy Products business system works: stock, prices, credit and
-            orders, in one place for the owner.
-          </p>
-          <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-            <a href="#modules" className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-h3 font-semibold text-white shadow-level-2 transition-colors hover:bg-brand-deep">
-              Explore the system <ArrowRight aria-hidden className="size-5" />
-            </a>
-            <Link href={cta.href} className="inline-flex h-12 items-center gap-2 rounded-full border border-charcoal bg-white px-7 text-h3 font-semibold transition-colors hover:bg-cream">
-              {cta.label}
-            </Link>
+        <section className="relative isolate overflow-hidden bg-linear-to-b from-brand/20 via-cream to-cream px-4 pt-20 pb-32 text-center">
+          <FloatingSweets />
+          <div className="relative mx-auto max-w-3xl">
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-1.5 text-caption font-semibold tracking-widest text-brand uppercase shadow-level-1 backdrop-blur">
+              <Sparkles aria-hidden className="size-4" /> Admin features
+            </p>
+            <h1 className="animate-rise mt-6 text-[44px] leading-[1.05] font-bold tracking-tight sm:text-[68px] motion-reduce:animate-none">
+              Run every sweet from <span className="text-brand">one screen</span>
+            </h1>
+            <p className="mx-auto mt-5 max-w-2xl text-h3 text-stone">
+              Stock, expiry, prices, credit and orders for Jogy Products. Scroll down, play with the
+              sweets, and see what the admin can do before you sign in.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <Link href={cta.href} className="inline-flex h-13 items-center gap-2 rounded-full bg-brand px-8 text-h3 font-semibold text-white shadow-level-3 transition-all hover:-translate-y-0.5 hover:bg-brand-deep">
+                <cta.Icon aria-hidden className="size-5" /> {cta.label}
+              </Link>
+              <a href="#expiry" className="inline-flex h-13 items-center gap-2 rounded-full border border-charcoal bg-white px-8 text-h3 font-semibold transition-colors hover:bg-cream">
+                Watch it work <ArrowRight aria-hidden className="size-5" />
+              </a>
+            </div>
           </div>
         </section>
 
@@ -192,20 +198,8 @@ export default async function SystemGuidePage() {
         {/* Star feature: expiry */}
         <Scallop colour="var(--color-brand-deep)" />
         <Section id="expiry" className="bg-brand-deep text-cream">
-          <Heading light eyebrow="Our star feature" title="Nothing expires by surprise" text="Every batch carries an expiry date, and the system sorts it into four stages. The oldest stock is always sold first (first expiry, first out)." />
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {STAGES.map((s, i) => (
-              <div key={s.name} className="rounded-card bg-white p-6 text-charcoal shadow-level-3">
-                <span className={`grid size-12 place-items-center rounded-full text-h3 font-bold text-white ${s.bg} ${s.name === 'Watch' ? 'text-charcoal' : ''}`} aria-hidden="true">{i + 1}</span>
-                <h3 className="mt-4 text-h2 font-bold">{s.name}</h3>
-                <p className="text-body font-semibold">{s.days}</p>
-                <p className="mt-2 text-body text-stone">{s.note}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mx-auto mt-8 flex max-w-2xl items-center justify-center gap-2 text-center text-body text-cream/80">
-            <BellRing aria-hidden className="size-5 shrink-0 text-gold" /> An alert stays visible until you log what you did about it.
-          </p>
+          <Heading light eyebrow="Our star feature" title="Nothing expires by surprise" text="Drag the slider, or press play, and watch how a sweet feels as its expiry date gets closer. The system sorts every batch the same way and always sells the oldest first." />
+          <ExpirySimulator />
         </Section>
         <Scallop colour="var(--color-brand-deep)" flip />
 
@@ -214,7 +208,7 @@ export default async function SystemGuidePage() {
           <Heading eyebrow="Where stock lives" title="Five places, one clear trail" text="Only the store and the lorry hold stock that can be sold. Returned goods never go back on sale by accident." />
           <ol className="mt-10 grid gap-3 md:grid-cols-5">
             {PLACES.map((p, i) => (
-              <li key={p.name} className={`relative rounded-card border p-5 ${p.sellable ? 'border-safe/40 bg-safe/5' : 'border-sand bg-white'}`}>
+              <li key={p.name} style={{ animationDelay: `${i * 1.1}s` }} className={`af-pulse relative rounded-card border p-5 ${p.sellable ? 'border-safe/40 bg-safe/5' : 'border-sand bg-white'}`}>
                 <span aria-hidden="true" className="text-caption font-bold text-stone">0{i + 1}</span>
                 <h3 className="text-h3 font-bold">{p.name}</h3>
                 <p className="mt-1 text-body text-stone">{p.text}</p>
@@ -241,14 +235,7 @@ export default async function SystemGuidePage() {
                 ))}
               </ul>
             </div>
-            <div className="rounded-modal bg-linear-to-br from-gold/30 to-brand/10 p-8">
-              <div className="flex items-center justify-around gap-2 text-center">
-                <div><p className="text-caption font-semibold text-stone">Wholesale</p><p className="text-h1 font-bold tabular-nums">Rs 100.00</p></div>
-                <span aria-hidden="true" className="text-h2 font-bold text-brand">× 1.10</span>
-                <div><p className="text-caption font-semibold text-stone">Website</p><p className="text-h1 font-bold text-brand-deep tabular-nums">Rs 110.00</p></div>
-              </div>
-              <p className="mt-6 rounded-card bg-white/70 p-4 text-center text-body">With its own markup of 1.25, the same product is <strong>Rs 125.00</strong> online.</p>
-            </div>
+            <PriceSimulator />
           </div>
         </Section>
 
@@ -296,7 +283,7 @@ export default async function SystemGuidePage() {
         <Section className="text-center">
           <Users aria-hidden className="mx-auto size-10 text-brand" />
           <h2 className="mt-3 text-display font-bold tracking-tight">Ready to run the day?</h2>
-          <p className="mt-2 text-h3 text-stone">Head to the admin website and start with the dashboard.</p>
+          <p className="mt-2 text-h3 text-stone">Sign in and start with the dashboard.</p>
           <Link href={cta.href} className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-brand px-8 text-h3 font-semibold text-white shadow-level-2 transition-colors hover:bg-brand-deep">
             <cta.Icon aria-hidden className="size-5" /> {cta.label}
           </Link>
@@ -304,7 +291,7 @@ export default async function SystemGuidePage() {
       </main>
 
       <footer className="border-t border-sand bg-white px-4 py-8 text-center text-caption text-stone">
-        © Jogy Products · JogyLink business system
+        © Jogy Products · JogyLink
       </footer>
     </div>
   );
