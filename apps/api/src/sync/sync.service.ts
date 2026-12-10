@@ -16,6 +16,7 @@ import { DB, type Db } from '../db/db.module';
 import type { ReturnsSyncHandler } from '../returns/returns.ports';
 import { ReturnsService } from '../returns/returns.service';
 import { SalesService } from '../sales/sales.service';
+import { ShopSms } from '../shop-sms/shop-sms';
 
 /**
  * M6 — the server half of `POST /sync`.
@@ -64,6 +65,8 @@ export class SyncService {
      * needs is `handleReturnEvent`, and saying so keeps the dependency one method wide.
      */
     @Inject(ReturnsService) private readonly returns: ReturnsSyncHandler,
+    /** M8: texts the shop once an event is stored for the first time. */
+    @Inject(ShopSms) private readonly shopSms: ShopSms,
   ) {}
 
   async ingest(request: SyncRequest, uploader: Uploader): Promise<SyncResponse> {
@@ -231,8 +234,9 @@ export class SyncService {
      * rejected, and the reason says the sale is stored, because that is what a person has to
      * know to fix it.
      */
+    let firstTime: boolean;
     try {
-      await this.credit.recordSale({
+      const posted = await this.credit.recordSale({
         shopId: sale.shopId,
         amountCents: sale.totalCents,
         sourceUuid: sale.uuid,
@@ -241,6 +245,7 @@ export class SyncService {
         recordedBy: sale.userId,
         note: sale.note ?? null,
       });
+      firstTime = posted.created;
     } catch (error) {
       if (error instanceof LedgerKeyConflict) {
         return reject(
@@ -252,6 +257,8 @@ export class SyncService {
     }
 
     this.log.log(`Ingested sale ${sale.uuid} as receipt ${created.receiptNo}`);
+    // The shop is charged now, and only the FIRST upload texts it: a retried event posts nothing.
+    if (firstTime) void this.shopSms.saleRecorded(sale.shopId, created.receiptNo, sale.totalCents);
     return ACCEPTED;
   }
 
@@ -276,7 +283,7 @@ export class SyncService {
       return reject('That shop is not on the server. Someone has to look at this payment.');
     }
 
-    await this.credit.recordPayment({
+    const posted = await this.credit.recordPayment({
       shopId: payment.shopId,
       amountCents: payment.amountCents,
       sourceUuid: payment.uuid,
@@ -286,6 +293,7 @@ export class SyncService {
       note: `${payment.method === 'payhere' ? 'PayHere' : 'Cash'} collected in the van`,
     });
 
+    if (posted.created) void this.shopSms.paymentReceived(payment.shopId, payment.amountCents);
     return ACCEPTED;
   }
 
@@ -324,9 +332,16 @@ export class SyncService {
       return reject('The return payload carries a different uuid from the event.');
     }
 
-    await this.db.transaction((tx) =>
+    const result = await this.db.transaction((tx) =>
       this.returns.handleReturnEvent(event.payload, uploaderId, tx),
     );
+
+    // M8: after the transaction has committed, and only for a return stored for the first time.
+    // M7 has already validated the payload, so its shop and credit are the ones it stored.
+    if (result.inserted) {
+      const { shopId, creditCents } = event.payload as { shopId: string; creditCents: number };
+      void this.shopSms.returnCredited(shopId, creditCents);
+    }
 
     /*
      * `accepted` is true for an insert and for a return already stored: both mean the server

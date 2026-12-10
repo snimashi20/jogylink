@@ -7,6 +7,7 @@ import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import type { LedgerRow, ShopLedgerResponse } from '@jogylink/shared';
 import { Button, DataTable } from '@jogylink/ui';
 import type { DataTableColumn } from '@jogylink/ui';
+import { ApiError, callApi } from '../../../../lib/client-api';
 import { formatRs } from '../../../../lib/format';
 import {
   AGEING_BUCKET_LABELS,
@@ -33,6 +34,30 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
   const router = useRouter();
   const [paying, setPaying] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reminding, setReminding] = useState(false);
+
+  /** M8: text the shop what it owes now. The API says why when it sends nothing. */
+  async function sendReminder() {
+    if (reminding) return;
+    setReminding(true);
+    try {
+      const result = await callApi<{ sent: boolean; to?: string; reason?: string }>(
+        'POST',
+        `/shop-sms/${ledger.shopId}/balance-reminder`,
+      );
+      setNotice(
+        result.sent ? `Balance SMS sent to ${result.to}.` : `No SMS sent. ${result.reason ?? ''}`,
+      );
+    } catch (err) {
+      setNotice(
+        err instanceof ApiError && err.status === 0
+          ? err.message
+          : 'The balance SMS could not be sent. Try again.',
+      );
+    } finally {
+      setReminding(false);
+    }
+  }
 
   const columns: DataTableColumn<LedgerRow>[] = [
     {
@@ -89,7 +114,17 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
           <h1 className="text-h1 font-bold">{ledger.name}</h1>
           <p className="mt-1 font-mono text-body text-stone">{ledger.code}</p>
         </div>
-        <Button onClick={() => setPaying(true)}>Record payment</Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            onClick={sendReminder}
+            loading={reminding}
+            loadingLabel="Sending…"
+          >
+            Send balance SMS
+          </Button>
+          <Button onClick={() => setPaying(true)}>Record payment</Button>
+        </div>
       </div>
 
       {ledger.overLimit ? (

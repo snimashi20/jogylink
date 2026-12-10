@@ -181,3 +181,43 @@ function entryWire() {
     note: null,
   };
 }
+
+describe('ShopLedgerView: balance SMS (M8)', () => {
+  it('sends the balance SMS and says where it went', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ sent: true, to: '0771234567', message: 'x' }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ShopLedgerView ledger={ledger()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send balance SMS' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Balance SMS sent to 0771234567.');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/backend/shop-sms/${SHOP_ID}/balance-reminder`);
+    expect(init.method).toBe('POST');
+  });
+
+  it('says why nothing was sent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ sent: false, reason: 'This shop has no phone number on its record.' }),
+            { status: 200 },
+          ),
+        ),
+    );
+    render(<ShopLedgerView ledger={ledger()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Send balance SMS' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No SMS sent. This shop has no phone number on its record.',
+      ),
+    );
+  });
+});
