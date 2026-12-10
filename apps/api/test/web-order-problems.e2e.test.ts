@@ -1,7 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { products } from '@jogylink/db';
-import { WEB_DELIVERY_CHARGE, WebOrderProblemListSchema } from '@jogylink/shared';
+import {
+  CustomerProblemListSchema,
+  WEB_DELIVERY_CHARGE,
+  WebOrderProblemListSchema,
+} from '@jogylink/shared';
 import { problemDoneSmsText } from '../src/web-orders/order-sms';
 import { LogSmsSender, SMS_SENDER } from '../src/sms/sms-sender';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
@@ -46,7 +50,13 @@ async function placeOrder() {
         (o) => o.orderNumber === res.body.orderNumber,
       ),
     );
-  return { id: order!.id, orderNumber: order!.orderNumber, kdLine: kd, alLine: al };
+  return {
+    id: order!.id,
+    orderNumber: order!.orderNumber,
+    token: res.body.trackingToken as string,
+    kdLine: kd,
+    alLine: al,
+  };
 }
 
 async function deliver(id: string) {
@@ -236,5 +246,44 @@ describe('record a problem', () => {
     expect((await t.http.get(`/api/web-orders/${o.id}/problems`).set(bearer(worker))).status).toBe(
       403,
     );
+  });
+});
+
+describe('GET /api/web-orders/track/problems (customer, by tracking token)', () => {
+  const mine = (token: string) => t.http.get('/api/web-orders/track/problems').query({ token });
+
+  it('shows the customer their problem and its outcome, without the owner note or reference', async () => {
+    const o = await placeOrder();
+    await deliver(o.id);
+    expect((await mine(o.token)).body).toEqual([]);
+
+    const res = await record(o.id, {
+      reason: 'damaged',
+      lines: [{ productId: o.kdLine, quantity: 1 }],
+      note: 'Owner only: customer sounded upset',
+      resolution: 'refund',
+      refundAmount: 165,
+    });
+    const open = CustomerProblemListSchema.parse((await mine(o.token)).body);
+    expect(open).toEqual([
+      {
+        reason: 'damaged',
+        lines: [{ productName: expect.any(String), quantity: 1 }],
+        resolution: 'refund',
+        refundAmount: 165,
+        status: 'open',
+        createdAt: expect.any(Date),
+      },
+    ]);
+
+    await done(res.body.id, { reference: 'BOC 999' });
+    const raw = (await mine(o.token)).body;
+    expect(raw[0].status).toBe('done');
+    expect(JSON.stringify(raw)).not.toMatch(/Owner only|BOC 999|webOrderId|createdBy/);
+  });
+
+  it('says nothing about a token it does not know', async () => {
+    expect((await mine('A'.repeat(43))).status).toBe(404);
+    expect((await mine('short')).status).toBe(400);
   });
 });

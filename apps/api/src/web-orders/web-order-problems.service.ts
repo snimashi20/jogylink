@@ -10,6 +10,7 @@ import { webOrderLines, webOrderProblems, webOrders } from '@jogylink/db';
 import {
   fromCents,
   toCents,
+  type CustomerProblem,
   type WebOrderProblem,
   type WebOrderProblemCreate,
   type WebOrderProblemDone,
@@ -159,6 +160,32 @@ export class WebOrderProblemsService {
     const order = await this.order(row.webOrderId);
     void this.sms.notifyProblemDone(order, problem);
     return problem;
+  }
+
+  /**
+   * W7 — the customer's own problems, by the private tracking token. Only what the customer
+   * needs: never the owner's note or the refund reference. An unknown token is 404.
+   */
+  async forCustomer(token: string): Promise<CustomerProblem[]> {
+    const [order] = await this.db
+      .select({ id: webOrders.id })
+      .from(webOrders)
+      .where(eq(webOrders.trackingToken, token))
+      .limit(1);
+    if (!order) throw new NotFoundException('Order not found');
+    const rows = await this.db
+      .select()
+      .from(webOrderProblems)
+      .where(eq(webOrderProblems.webOrderId, order.id))
+      .orderBy(asc(webOrderProblems.createdAt));
+    return rows.map((r) => ({
+      reason: r.reason,
+      lines: r.lines.map((l) => ({ productName: l.productName, quantity: l.quantity })),
+      resolution: r.resolution,
+      refundAmount: r.refundAmount === null ? null : Number(r.refundAmount),
+      status: r.status,
+      createdAt: r.createdAt,
+    }));
   }
 
   private async order(id: string) {

@@ -102,3 +102,18 @@ export const WebOrderProblemSchema = z.object({
 export type WebOrderProblem = z.infer<typeof WebOrderProblemSchema>;
 
 export const WebOrderProblemListSchema = z.array(WebOrderProblemSchema);
+
+/**
+ * What the CUSTOMER sees about their own reported problems on the tracking page (W7), by the
+ * private tracking token. Leaves out the owner's note, the refund reference and who recorded it.
+ */
+export const CustomerProblemSchema = z.object({
+  reason: ProblemReasonSchema,
+  lines: z.array(WebOrderProblemLineSchema.pick({ productName: true, quantity: true })),
+  resolution: ProblemResolutionSchema,
+  refundAmount: MoneySchema.nullable(),
+  status: z.enum(PROBLEM_STATUSES),
+  createdAt: z.coerce.date(),
+});
+export type CustomerProblem = z.infer<typeof CustomerProblemSchema>;
+export const CustomerProblemListSchema = z.array(CustomerProblemSchema);
