@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebProduct } from '@jogylink/shared';
 import { CheckoutForm } from '../app/(shop)/checkout/checkout-form';
+import { MY_ORDERS_KEY, listOrders } from '../lib/my-orders';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -25,7 +26,11 @@ const CART = [{ productId: product.id, quantity: 2 }];
 beforeEach(() => {
   push.mockClear();
   placeOrder.mockReset();
-  placeOrder.mockResolvedValue({ ok: true, trackingToken: 'a'.repeat(48) });
+  placeOrder.mockResolvedValue({
+    ok: true,
+    trackingToken: 'a'.repeat(48),
+    orderNumber: 'WO-2026-00042',
+  });
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.localStorage.setItem('jogylink_cart', JSON.stringify(CART));
@@ -40,6 +45,30 @@ async function fillDetails(user: ReturnType<typeof userEvent.setup>, withEmail =
   await user.type(screen.getByLabelText(/City/), 'Horana');
 }
 
+/*
+ * W8 ("My orders on this device", #92) and the card hand-off both changed what happens after a
+ * successful placeOrder. They were merged by hand, so this pins the thing that merge could have
+ * broken quietly: a card order must still be remembered on the device.
+ */
+describe('a card order and "My orders" together', () => {
+  it('remembers a card order on this device, and still goes to PayHere', async () => {
+    const user = userEvent.setup();
+    render(<CheckoutForm products={[product]} />);
+    await waitFor(() => screen.getByRole('radio', { name: /Card payment/ }));
+
+    await user.click(screen.getByRole('radio', { name: /Card payment/ }));
+    await fillDetails(user);
+    await user.click(screen.getByRole('button', { name: /Place order/i }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/checkout/pay/${'a'.repeat(48)}`));
+
+    // The order is in "My orders", not only in the tab-scoped token.
+    const remembered = listOrders();
+    expect(remembered).toHaveLength(1);
+    expect(remembered[0]?.orderNumber).toBe('WO-2026-00042');
+    expect(window.localStorage.getItem(MY_ORDERS_KEY)).not.toBeNull();
+  });
+});
 describe('CheckoutForm payment selection', () => {
   it('offers both ways to pay, with cash on delivery chosen to begin with', async () => {
     render(<CheckoutForm products={[product]} />);
