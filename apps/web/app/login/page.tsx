@@ -3,6 +3,7 @@ import { ArrowRight, Globe } from 'lucide-react';
 import { getSession } from '../../lib/session';
 import { SignOutButton } from '../admin/sign-out-button';
 import { LoginForm } from './login-form';
+import { AdminFeaturesLink } from './admin-features-link';
 import { LoginScene } from './login-scene';
 import styles from './login.module.css';
 
@@ -64,6 +65,10 @@ export default async function LoginPage() {
               <LoginForm />
             </>
           )}
+        </div>
+
+        <div className="w-full max-w-md">
+          <AdminFeaturesLink />
         </div>
 
         <Link

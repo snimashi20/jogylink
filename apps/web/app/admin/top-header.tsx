@@ -55,7 +55,7 @@ export function TopHeader({
     .toUpperCase();
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6 print:hidden">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-6 print:hidden">
       <h1 className="text-h2 font-bold text-foreground">{titleFor(pathname)}</h1>
 
       <div className="flex items-center gap-3">
