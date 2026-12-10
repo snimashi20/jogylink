@@ -5,6 +5,7 @@ import { publicGet } from '../../../lib/public-api';
 import { withPhotos } from '../../../lib/shop-images';
 import { sellableOnline } from '../../../lib/shop-products';
 import { CatalogueGrid } from './catalogue-grid';
+import { pageMetadata } from '../../../lib/seo';
 
 // Rendered per request (it needs the live API). The product list is still reused for 60 s
 // ONLY because publicGet passes an explicit `next: { revalidate: 60 }`: force-dynamic turns a
@@ -12,10 +13,13 @@ import { CatalogueGrid } from './catalogue-grid';
 // whole product table, with no test or build failure to warn you.
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Traditional Sri Lankan sweets · Jogy Products',
-  description: 'Order Jogy Products traditional sweets online, delivered by courier.',
-};
+  description:
+    'Browse traditional Sri Lankan sweets from trusted local makers: kalu dodol, aluwa, kavum, ' +
+    'athirasa and more. Order online and have them delivered by courier.',
+  path: '/catalogue',
+});
 
 /** W2 — Catalogue. Retail prices only; the wholesale price is never sent to this page. */
 export default async function CataloguePage() {
