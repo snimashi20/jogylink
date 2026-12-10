@@ -11,16 +11,22 @@ export function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: n
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (typeof IntersectionObserver === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       setSeen(true);
       return;
     }
-    const io = new IntersectionObserver(([e]) => {
-      if (e?.isIntersecting) {
-        setSeen(true);
-        io.disconnect();
-      }
-    }, { threshold: 0.12 });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.12 },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -84,18 +90,35 @@ export function FloatingSweets() {
         <span
           key={i}
           className="af-sprinkle"
-          style={{ left: p.left, width: p.size, height: p.size, background: p.colour, animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s` }}
+          style={{
+            left: p.left,
+            width: p.size,
+            height: p.size,
+            background: p.colour,
+            animationDuration: `${p.dur}s`,
+            animationDelay: `${p.delay}s`,
+          }}
         />
       ))}
       {FLOATERS.map((f, i) => (
         <div
           key={f.n}
           className={`absolute ${f.cls}`}
-          style={{ left: f.x, top: f.y, transform: `translate3d(calc(var(--mx) * ${f.d}px), calc(var(--my) * ${f.d}px), 0)`, transition: 'transform 0.3s ease-out' }}
+          style={{
+            left: f.x,
+            top: f.y,
+            transform: `translate3d(calc(var(--mx) * ${f.d}px), calc(var(--my) * ${f.d}px), 0)`,
+            transition: 'transform 0.3s ease-out',
+          }}
         >
           <div
             className="animate-float scale-75 overflow-hidden rounded-full border-4 border-white shadow-level-3 sm:scale-100 motion-reduce:animate-none"
-            style={{ width: f.s, height: f.s, rotate: `${f.rot}deg`, animationDelay: `${i * 0.7}s` }}
+            style={{
+              width: f.s,
+              height: f.s,
+              rotate: `${f.rot}deg`,
+              animationDelay: `${i * 0.7}s`,
+            }}
           >
             <ProductIllustration name={f.n} label={f.n} className="size-full" />
           </div>
@@ -107,10 +130,42 @@ export function FloatingSweets() {
 
 /* ---------- Expiry simulator: a sweet with feelings ---------- */
 const STAGES = [
-  { key: 'fresh', name: 'Fresh', min: 46, range: '46+ days', ring: '#2e7d4f', sat: 1, note: 'Feeling great. Sell as normal.' },
-  { key: 'watch', name: 'Watch', min: 22, range: '45 to 22 days', ring: '#e8b931', sat: 0.85, note: 'A little nervous. Push it on the next route.' },
-  { key: 'act', name: 'Act', min: 8, range: '21 to 8 days', ring: '#e07b39', sat: 0.6, note: 'Sweating! Discount it or move it now.' },
-  { key: 'danger', name: 'Danger', min: 0, range: 'Under 7 days', ring: '#8b0010', sat: 0.35, note: 'Panic! Pull it from sale and plan the return.' },
+  {
+    key: 'fresh',
+    name: 'Fresh',
+    min: 46,
+    range: '46+ days',
+    ring: '#2e7d4f',
+    sat: 1,
+    note: 'Feeling great. Sell as normal.',
+  },
+  {
+    key: 'watch',
+    name: 'Watch',
+    min: 22,
+    range: '45 to 22 days',
+    ring: '#e8b931',
+    sat: 0.85,
+    note: 'A little nervous. Push it on the next route.',
+  },
+  {
+    key: 'act',
+    name: 'Act',
+    min: 8,
+    range: '21 to 8 days',
+    ring: '#e07b39',
+    sat: 0.6,
+    note: 'Sweating! Discount it or move it now.',
+  },
+  {
+    key: 'danger',
+    name: 'Danger',
+    min: 0,
+    range: 'Under 7 days',
+    ring: '#8b0010',
+    sat: 0.35,
+    note: 'Panic! Pull it from sale and plan the return.',
+  },
 ] as const;
 type Stage = (typeof STAGES)[number];
 const stageOf = (days: number): Stage => STAGES.find((s) => days >= s.min) ?? STAGES[3];
@@ -133,14 +188,53 @@ function SweetCharacter({ stage }: { stage: Stage }) {
   const brows = BROWS[k];
   const scared = k === 'danger';
   return (
-    <svg viewBox="0 0 200 200" role="img" aria-label={`A sweet looking ${stage.name.toLowerCase()}`} className="size-full">
-      <circle cx="100" cy="104" r="92" fill={stage.ring} opacity="0.16" style={{ transition: 'fill 0.4s' }} />
+    <svg
+      viewBox="0 0 200 200"
+      role="img"
+      aria-label={`A sweet looking ${stage.name.toLowerCase()}`}
+      className="size-full"
+    >
+      <circle
+        cx="100"
+        cy="104"
+        r="92"
+        fill={stage.ring}
+        opacity="0.16"
+        style={{ transition: 'fill 0.4s' }}
+      />
       <ellipse cx="100" cy="176" rx="58" ry="9" fill="#231f20" opacity="0.12" />
       <g className={scared ? 'af-shake' : ''}>
-        <g style={{ filter: `saturate(${stage.sat}) brightness(${0.75 + stage.sat * 0.25})`, transition: 'filter 0.4s' }}>
-          <rect x="38" y="48" width="124" height="118" rx="42" fill="#d98c2f" stroke="#8a4f12" strokeWidth="4" />
-          <ellipse cx="72" cy="70" rx="22" ry="9" fill="#fff" opacity="0.35" transform="rotate(-20 72 70)" />
-          {k === 'fresh' && (<><circle cx="62" cy="122" r="8" fill="#e4002b" opacity="0.25" /><circle cx="138" cy="122" r="8" fill="#e4002b" opacity="0.25" /></>)}
+        <g
+          style={{
+            filter: `saturate(${stage.sat}) brightness(${0.75 + stage.sat * 0.25})`,
+            transition: 'filter 0.4s',
+          }}
+        >
+          <rect
+            x="38"
+            y="48"
+            width="124"
+            height="118"
+            rx="42"
+            fill="#d98c2f"
+            stroke="#8a4f12"
+            strokeWidth="4"
+          />
+          <ellipse
+            cx="72"
+            cy="70"
+            rx="22"
+            ry="9"
+            fill="#fff"
+            opacity="0.35"
+            transform="rotate(-20 72 70)"
+          />
+          {k === 'fresh' && (
+            <>
+              <circle cx="62" cy="122" r="8" fill="#e4002b" opacity="0.25" />
+              <circle cx="138" cy="122" r="8" fill="#e4002b" opacity="0.25" />
+            </>
+          )}
         </g>
         <g className={k === 'fresh' ? 'af-blink' : ''}>
           <ellipse cx="80" cy="102" rx="12" ry={scared ? 15 : 13} fill="#fff" />
@@ -148,13 +242,59 @@ function SweetCharacter({ stage }: { stage: Stage }) {
           <circle cx={k === 'act' ? 84 : 80} cy="104" r={scared ? 3 : 5.5} fill="#231f20" />
           <circle cx={k === 'act' ? 124 : 120} cy="104" r={scared ? 3 : 5.5} fill="#231f20" />
         </g>
-        {brows && brows.map((d) => <path key={d} d={d} fill="none" stroke="#231f20" strokeWidth="4" strokeLinecap="round" />)}
-        <path d={MOUTHS[k].d} fill={MOUTHS[k].fill} stroke="#5a2d08" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'd 0.3s' }} />
-        {(k === 'act' || scared) && <path className="af-drop" d="M152 64 Q161 78 152 86 Q143 78 152 64Z" fill="#7cc4ff" />}
-        {scared && <path className="af-drop" style={{ animationDelay: '0.6s' }} d="M44 70 Q51 80 44 86 Q37 80 44 70Z" fill="#7cc4ff" />}
-        {scared && (<g><circle cx="168" cy="38" r="16" fill="#8b0010" /><text x="168" y="46" textAnchor="middle" fontSize="24" fontWeight="700" fill="#fff">!</text></g>)}
+        {brows &&
+          brows.map((d) => (
+            <path
+              key={d}
+              d={d}
+              fill="none"
+              stroke="#231f20"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+          ))}
+        <path
+          d={MOUTHS[k].d}
+          fill={MOUTHS[k].fill}
+          stroke="#5a2d08"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ transition: 'd 0.3s' }}
+        />
+        {(k === 'act' || scared) && (
+          <path className="af-drop" d="M152 64 Q161 78 152 86 Q143 78 152 64Z" fill="#7cc4ff" />
+        )}
+        {scared && (
+          <path
+            className="af-drop"
+            style={{ animationDelay: '0.6s' }}
+            d="M44 70 Q51 80 44 86 Q37 80 44 70Z"
+            fill="#7cc4ff"
+          />
+        )}
+        {scared && (
+          <g>
+            <circle cx="168" cy="38" r="16" fill="#8b0010" />
+            <text x="168" y="46" textAnchor="middle" fontSize="24" fontWeight="700" fill="#fff">
+              !
+            </text>
+          </g>
+        )}
       </g>
-      {k === 'fresh' && (<><circle className="animate-pulse" cx="34" cy="48" r="4" fill="#f2a900" /><circle className="animate-pulse" cx="170" cy="86" r="3" fill="#f2a900" style={{ animationDelay: '0.5s' }} /></>)}
+      {k === 'fresh' && (
+        <>
+          <circle className="animate-pulse" cx="34" cy="48" r="4" fill="#f2a900" />
+          <circle
+            className="animate-pulse"
+            cx="170"
+            cy="86"
+            r="3"
+            fill="#f2a900"
+            style={{ animationDelay: '0.5s' }}
+          />
+        </>
+      )}
     </svg>
   );
 }
@@ -191,45 +331,91 @@ export function ExpirySimulator() {
         </div>
       </div>
       <div>
-        <p className="text-caption font-semibold tracking-widest text-stone uppercase">Days until expiry</p>
+        <p className="text-caption font-semibold tracking-widest text-stone uppercase">
+          Days until expiry
+        </p>
         <p className="flex items-baseline gap-3">
           <span className="text-[64px] leading-none font-bold tabular-nums">{days}</span>
-          <span className="rounded-full px-3 py-1 text-body font-bold text-white" style={{ background: stage.ring, color: stage.key === 'watch' ? '#231f20' : '#fff' }}>
+          <span
+            className="rounded-full px-3 py-1 text-body font-bold text-white"
+            style={{ background: stage.ring, color: stage.key === 'watch' ? '#231f20' : '#fff' }}
+          >
             {stage.name}
           </span>
         </p>
-        <p className="mt-2 min-h-[3rem] text-h3 text-stone" aria-live="polite">{stage.note} <span className="text-body">({stage.range})</span></p>
+        <p className="mt-2 min-h-[3rem] text-h3 text-stone" aria-live="polite">
+          {stage.note} <span className="text-body">({stage.range})</span>
+        </p>
 
         <div className="mt-4">
           <input
-            type="range" min={0} max={60} value={days}
-            onChange={(e) => { setPlaying(false); setDays(Number(e.target.value)); }}
+            type="range"
+            min={0}
+            max={60}
+            value={days}
+            onChange={(e) => {
+              setPlaying(false);
+              setDays(Number(e.target.value));
+            }}
             aria-label="Days until expiry"
             className="h-2 w-full cursor-pointer appearance-none rounded-full accent-charcoal"
-            style={{ background: 'linear-gradient(to right,#8b0010 0 13%,#e07b39 13% 37%,#e8b931 37% 77%,#2e7d4f 77% 100%)' }}
+            style={{
+              background:
+                'linear-gradient(to right,#8b0010 0 13%,#e07b39 13% 37%,#e8b931 37% 77%,#2e7d4f 77% 100%)',
+            }}
           />
-          <div className="mt-1 flex justify-between text-caption text-stone"><span>Expires today</span><span>60 days</span></div>
+          <div className="mt-1 flex justify-between text-caption text-stone">
+            <span>Expires today</span>
+            <span>60 days</span>
+          </div>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={toggle} className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-5 text-body font-semibold text-white transition-colors hover:bg-brand-deep">
-            {playing ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
+          <button
+            type="button"
+            onClick={toggle}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-5 text-body font-semibold text-white transition-colors hover:bg-brand-deep"
+          >
+            {playing ? (
+              <Pause aria-hidden className="size-4" />
+            ) : (
+              <Play aria-hidden className="size-4" />
+            )}
             {playing ? 'Pause' : 'Watch it age'}
           </button>
-          {([['Fresh batch', 55], ['Getting close', 30], ['Act now', 14], ['Last days', 4]] as const).map(([label, v]) => (
-            <button key={label} type="button" onClick={() => { setPlaying(false); setDays(v); }} className="h-10 rounded-full border border-sand px-4 text-body font-medium transition-colors hover:border-charcoal hover:bg-cream">
+          {(
+            [
+              ['Fresh batch', 55],
+              ['Getting close', 30],
+              ['Act now', 14],
+              ['Last days', 4],
+            ] as const
+          ).map(([label, v]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setDays(v);
+              }}
+              className="h-10 rounded-full border border-sand px-4 text-body font-medium transition-colors hover:border-charcoal hover:bg-cream"
+            >
               {label}
             </button>
           ))}
         </div>
-        <p className="mt-5 text-body text-stone">In the real system, every batch is sorted like this automatically, and the oldest stock is always picked first.</p>
+        <p className="mt-5 text-body text-stone">
+          In the real system, every batch is sorted like this automatically, and the oldest stock is
+          always picked first.
+        </p>
       </div>
     </div>
   );
 }
 
 /* ---------- Price simulator ---------- */
-const rs = (n: number) => `Rs ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const rs = (n: number) =>
+  `Rs ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function PriceSimulator() {
   const [wholesale, setWholesale] = useState(100);
@@ -258,22 +444,48 @@ export function PriceSimulator() {
       </div>
 
       <div className="mt-4 flex h-4 overflow-hidden rounded-full bg-white/70" aria-hidden="true">
-        <div className="bg-charcoal transition-all duration-300" style={{ width: `${(wholesale / website) * 100}%` }} />
-        <div className="bg-gold transition-all duration-300" style={{ width: `${100 - (wholesale / website) * 100}%` }} />
+        <div
+          className="bg-charcoal transition-all duration-300"
+          style={{ width: `${(wholesale / website) * 100}%` }}
+        />
+        <div
+          className="bg-gold transition-all duration-300"
+          style={{ width: `${100 - (wholesale / website) * 100}%` }}
+        />
       </div>
-      <p className="mt-1 text-center text-caption text-stone">{extra === 0 ? 'No markup' : `+${extra}% on top of the wholesale price`}</p>
+      <p className="mt-1 text-center text-caption text-stone">
+        {extra === 0 ? 'No markup' : `+${extra}% on top of the wholesale price`}
+      </p>
 
       <div className="mt-5 space-y-4">
         <label className="block text-body font-semibold">
           Wholesale price: {rs(wholesale)}
-          <input type="range" min={50} max={500} step={10} value={wholesale} onChange={(e) => setWholesale(Number(e.target.value))} className="mt-1 h-2 w-full cursor-pointer accent-charcoal" />
+          <input
+            type="range"
+            min={50}
+            max={500}
+            step={10}
+            value={wholesale}
+            onChange={(e) => setWholesale(Number(e.target.value))}
+            className="mt-1 h-2 w-full cursor-pointer accent-charcoal"
+          />
         </label>
         <label className="block text-body font-semibold">
           Markup: ×{markup.toFixed(2)}
-          <input type="range" min={1} max={1.5} step={0.01} value={markup} onChange={(e) => setMarkup(Number(e.target.value))} className="mt-1 h-2 w-full cursor-pointer accent-brand" />
+          <input
+            type="range"
+            min={1}
+            max={1.5}
+            step={0.01}
+            value={markup}
+            onChange={(e) => setMarkup(Number(e.target.value))}
+            className="mt-1 h-2 w-full cursor-pointer accent-brand"
+          />
         </label>
       </div>
-      <p className="mt-4 rounded-card bg-white/70 p-3 text-center text-body">The markup can never go below ×1.00, so online is never cheaper than a shop.</p>
+      <p className="mt-4 rounded-card bg-white/70 p-3 text-center text-body">
+        The markup can never go below ×1.00, so online is never cheaper than a shop.
+      </p>
     </div>
   );
 }

@@ -1,4 +1,10 @@
-import { forwardRef, useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useId,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 
 /**
  * Compact action button for table rows (Edit, Reset password, Switch on / off).
@@ -13,11 +19,11 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type MouseEvent, type Rea
 type Tone = 'neutral' | 'danger' | 'success';
 
 const TONES: Record<Tone, string> = {
-  neutral:
-    'border-sand bg-white text-charcoal hover:border-stone hover:bg-cream active:bg-sand/60',
+  neutral: 'border-sand bg-white text-charcoal hover:border-stone hover:bg-cream active:bg-sand/60',
   danger:
     'border-alarm/25 bg-alarm/5 text-alarm hover:border-alarm/50 hover:bg-alarm/10 active:bg-alarm/15',
-  success: 'border-safe/30 bg-safe/5 text-safe hover:border-safe/60 hover:bg-safe/10 active:bg-safe/15',
+  success:
+    'border-safe/30 bg-safe/5 text-safe hover:border-safe/60 hover:bg-safe/10 active:bg-safe/15',
 };
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> & {
@@ -26,7 +32,16 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> & {
 } & ({ disabled?: false; disabledReason?: never } | { disabled: true; disabledReason: string });
 
 export const RowButton = forwardRef<HTMLButtonElement, Props>(function RowButton(
-  { icon, tone = 'neutral', disabled = false, disabledReason, onClick, children, className, ...rest },
+  {
+    icon,
+    tone = 'neutral',
+    disabled = false,
+    disabledReason,
+    onClick,
+    children,
+    className,
+    ...rest
+  },
   ref,
 ) {
   const reasonId = useId();
@@ -58,7 +73,11 @@ export const RowButton = forwardRef<HTMLButtonElement, Props>(function RowButton
           .join(' ')}
         {...rest}
       >
-        {icon ? <span aria-hidden="true" className="grid place-items-center [&>svg]:size-3.5">{icon}</span> : null}
+        {icon ? (
+          <span aria-hidden="true" className="grid place-items-center [&>svg]:size-3.5">
+            {icon}
+          </span>
+        ) : null}
         {children}
       </button>
       {disabled && (

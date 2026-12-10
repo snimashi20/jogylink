@@ -20,7 +20,9 @@ export function PageHeader({
       </div>
       <div className="relative flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <p className="text-caption font-semibold tracking-widest text-gold uppercase">{eyebrow}</p>
+          <p className="text-caption font-semibold tracking-widest text-gold uppercase">
+            {eyebrow}
+          </p>
           <h1 className="mt-1 text-h1 font-bold tracking-tight">{title}</h1>
           <p className="mt-2 text-body text-cream/75">{description}</p>
         </div>
@@ -60,7 +62,13 @@ export function StatTile({
 }
 
 /** Round initials badge. Decorative: the name is always written next to it. */
-export function Avatar({ name, tone = 'brand' }: { name: string; tone?: 'brand' | 'gold' | 'ink' }) {
+export function Avatar({
+  name,
+  tone = 'brand',
+}: {
+  name: string;
+  tone?: 'brand' | 'gold' | 'ink';
+}) {
   const initials =
     name
       .split(/\s+/)

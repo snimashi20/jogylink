@@ -85,8 +85,18 @@ export function UsersView({ users, currentUserId }: { users: User[]; currentUser
           value={users.length}
           hint={offCount > 0 ? `${offCount} turned off` : 'Everyone can sign in'}
         />
-        <StatTile icon={<ShieldCheck />} label="Admin access" value={ownerCount} hint="Full access" />
-        <StatTile icon={<Smartphone />} label="POS app" value={workerCount} hint="Van and counter" />
+        <StatTile
+          icon={<ShieldCheck />}
+          label="Admin access"
+          value={ownerCount}
+          hint="Full access"
+        />
+        <StatTile
+          icon={<Smartphone />}
+          label="POS app"
+          value={workerCount}
+          hint="Van and counter"
+        />
       </div>
 
       {notice ? (
