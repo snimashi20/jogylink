@@ -4,15 +4,16 @@ import type { ReactNode } from 'react';
 import { WEB_DELIVERY_CHARGE } from '@jogylink/shared';
 import { formatRs } from '../../../lib/format';
 import { POLICY } from '../../../lib/policies';
+import { pageMetadata } from '../../../lib/seo';
 import { shopContact, telHref, whatsappHref } from '../../../lib/shop-contact';
 import { Breadcrumb } from '../shop-ui';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Delivery, returns and privacy · Jogy Products',
   description:
     'How Jogy Products delivers your sweets, how to cancel an order, what to do if an item arrives damaged or wrong, and how we use your details.',
-  alternates: { canonical: '/policies' },
-};
+  path: '/policies',
+});
 
 const SECTIONS = [
   { id: 'delivery', title: 'Delivery' },
