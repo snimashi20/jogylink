@@ -55,7 +55,7 @@ export interface PosBillingRepository {
  * Default offline-capable repository implementation used until M6 binds the SQLite outbox adapter
  * via `setPosBillingRepository()`.
  */
-class InMemoryOfflineBillingRepository implements PosBillingRepository {
+export class InMemoryOfflineBillingRepository implements PosBillingRepository {
   private shops: PosShopSummary[] = [
     {
       id: '11111111-1111-4111-8111-111111111101',
