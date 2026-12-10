@@ -20,7 +20,7 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react';
-import { ProductIllustration } from '@jogylink/ui';
+import { SweetBadge } from './sweet-badge';
 import { getSession } from '../../lib/session';
 
 export const metadata = {
@@ -151,7 +151,7 @@ export default async function SystemGuidePage() {
                 style={{ animationDelay: `${i * 140}ms` }}
                 className="animate-float size-20 overflow-hidden rounded-full border-4 border-white shadow-level-3 sm:size-32 motion-reduce:animate-none"
               >
-                <ProductIllustration name={name} label={name} className="size-full" />
+                <SweetBadge name={name} />
               </div>
             ))}
           </div>
