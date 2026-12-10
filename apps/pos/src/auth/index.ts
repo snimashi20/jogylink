@@ -1,4 +1,5 @@
 import { API_URL } from '../config';
+import { guardSignOut } from '../sync/guard';
 import { createAuthApi } from './api';
 import { AuthController } from './controller';
 import { secureSessionStorage } from './storage';
@@ -7,8 +8,9 @@ import { secureSessionStorage } from './storage';
 export const auth = new AuthController({
   storage: secureSessionStorage,
   api: createAuthApi(API_URL),
-  // M6: replace with a check for sales that are saved on the phone but not yet sent.
-  guardSignOut: async () => null,
+  // M6: blocks signing out while sales are saved on this phone but not yet sent.
+  // The reader is registered by SyncProvider once the device store is open; see sync/guard.ts.
+  guardSignOut,
 });
 
 /**
