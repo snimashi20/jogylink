@@ -33,3 +33,4 @@ export * from './lorry-loading';
 // M8 — website customers (CRM)
 export * from './web-customer';
 export * from './web-order-feedback';
+export * from './web-order-problem';
