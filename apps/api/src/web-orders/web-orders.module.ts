@@ -8,6 +8,7 @@ import { WebOrderAnalyticsService } from './web-order-analytics.service';
 import { PublicRateLimitGuard, PublicRateLimiter } from './public-rate-limiter';
 import { ShopCatalogueController } from './shop-catalogue.controller';
 import { WebOrdersController } from './web-orders.controller';
+import { WebOrderFeedbackService } from './web-order-feedback.service';
 import { WebOrdersService } from './web-orders.service';
 
 @Module({
@@ -15,6 +16,7 @@ import { WebOrdersService } from './web-orders.service';
   controllers: [WebOrdersController, ShopCatalogueController, WebOrderAnalyticsController],
   providers: [
     WebOrdersService,
+    WebOrderFeedbackService,
     WebOrderAnalyticsService,
     OrderSms,
     PublicRateLimiter,

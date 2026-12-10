@@ -40,8 +40,15 @@ export function orderSmsText(order: OrderRow, trackUrl: string): string | null {
       );
     case 'cancelled':
       return `Jogy Products: order ${n} was cancelled. Contact us if you did not expect this.`;
+    case 'delivered':
+      // About this order only (no offer), so it needs no promotional consent. The same private
+      // link opens the rating form on the tracking page.
+      return firstThatFits(
+        `Jogy Products: order ${n} delivered. Thank you! Tell us how it was: ${trackUrl}`,
+        `Jogy Products: order ${n} delivered. Rate it: ${trackUrl}`,
+      );
     default:
-      // Confirmed, packed, in transit, delivered, returned: shown on the tracking page only,
+      // Confirmed, packed, in transit, returned: shown on the tracking page only,
       // to keep SMS costs down.
       return null;
   }

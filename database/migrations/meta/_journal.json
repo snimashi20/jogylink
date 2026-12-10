@@ -106,6 +106,13 @@
       "when": 1796647197896,
       "tag": "0014_web_order_stock_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796897699317,
+      "tag": "0015_web_order_feedback",
+      "breakpoints": true
     }
   ]
 }
