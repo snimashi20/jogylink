@@ -198,46 +198,25 @@ export default function PosBillingScreen() {
           {/* Returns flow is owned by M7; disabled until M7 integrates line-backed returns */}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            disabled
+            onPress={() =>
+              router.push({
+                pathname: '/(app)/returns/add',
+                params: { shopId: shop.id, shopName: shop.name },
+              })
+            }
             style={{
               height: 72,
               paddingHorizontal: 16,
               borderRadius: 6,
               borderWidth: 1,
-              borderColor: posPalette.lightSand,
-              backgroundColor: posPalette.cream,
+              borderColor: posPalette.charcoal,
+              backgroundColor: posPalette.white,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.stone }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
               + ADD RETURN
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={summary.itemCount === 0}
-            onPress={handleProceedToPayment}
-            style={{
-              flex: 1,
-              height: 72,
-              borderRadius: 6,
-              backgroundColor:
-                summary.itemCount === 0 ? posPalette.lightSand : posPalette.bucketRed,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 20,
-                fontWeight: '700',
-                color: summary.itemCount === 0 ? posPalette.stone : posPalette.white,
-              }}
-            >
-              TAKE PAYMENT
             </Text>
           </Pressable>
         </View>
