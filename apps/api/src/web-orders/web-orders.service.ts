@@ -11,14 +11,18 @@ import { and, asc, count, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { products, webOrderLines, webOrders } from '@jogylink/db';
 import {
   canMoveWebOrder,
+  COD_CASH_FROM,
   DISPATCHED_STATUSES,
   isDispatched,
   REASON_STATUSES,
   fromCents,
   initialPaymentStatus,
+  nextCodCashStep,
   resolveRetailPriceCents,
   toCents,
   WEB_DELIVERY_CHARGE,
+  type CodCashSummaryResponse,
+  type WebOrderCodCashUpdate,
   type WebOrderCourierUpdate,
   type WebOrderCreate,
   type WebOrderCreatedResponse,
@@ -35,6 +39,13 @@ import { SettingsService } from '../settings/settings.service';
 import { OrderSms } from './order-sms';
 
 type OrderRow = typeof webOrders.$inferSelect;
+
+/** COD orders whose cash is due: with the courier, or delivered. */
+const COD_TO_COLLECT_STATUSES: readonly OrderRow['status'][] = [
+  'handed_to_courier',
+  'in_transit',
+  'delivered',
+];
 type LineRow = typeof webOrderLines.$inferSelect;
 
 const money = (cents: number): string => (cents / 100).toFixed(2);
@@ -274,6 +285,80 @@ export class WebOrdersService {
 
     const lines = await this.linesFor([id]);
     return this.toResponse(row, lines.get(id) ?? []);
+  }
+
+  /**
+   * Owner records the cash for a cash-on-delivery order (A8): collected by the courier once the
+   * order is delivered, then remitted when the courier pays Jogy. One step at a time.
+   */
+  async updateCodCash(id: string, input: WebOrderCodCashUpdate): Promise<WebOrderResponse> {
+    const current = await this.find(id);
+    if (current.paymentMethod !== 'cod') {
+      throw new ConflictException('Only a cash on delivery order has cash to collect');
+    }
+    if (nextCodCashStep(current) !== input.status) {
+      throw new ConflictException(
+        input.status === 'collected'
+          ? `Cash can be marked collected only for a delivered order whose cash is not yet collected (it is "${current.status}", payment "${current.paymentStatus}")`
+          : `Cash can be marked paid to Jogy only after it is collected (payment is "${current.paymentStatus}")`,
+      );
+    }
+
+    // "where payment status = the one it must come from" stops a double click applying twice.
+    const [row] = await this.db
+      .update(webOrders)
+      .set({ paymentStatus: input.status, updatedAt: new Date() })
+      .where(and(eq(webOrders.id, id), eq(webOrders.paymentStatus, COD_CASH_FROM[input.status])))
+      .returning();
+    if (!row) throw new ConflictException('The order was changed by someone else. Reload it.');
+
+    const lines = await this.linesFor([id]);
+    return this.toResponse(row, lines.get(id) ?? []);
+  }
+
+  /** Where the COD cash is now: still to collect, owed by the courier, or paid to Jogy. */
+  async codCashSummary(): Promise<CodCashSummaryResponse> {
+    const rows = await this.db
+      .select({
+        status: webOrders.status,
+        paymentStatus: webOrders.paymentStatus,
+        total: webOrders.total,
+      })
+      .from(webOrders)
+      .where(
+        and(
+          eq(webOrders.paymentMethod, 'cod'),
+          inArray(webOrders.paymentStatus, ['awaiting_collection', 'collected', 'remitted']),
+        ),
+      );
+
+    const sums = {
+      toCollect: { orders: 0, cents: 0 },
+      courierOwes: { orders: 0, cents: 0 },
+      remitted: { orders: 0, cents: 0 },
+    };
+    for (const r of rows) {
+      const key =
+        r.paymentStatus === 'remitted'
+          ? 'remitted'
+          : r.paymentStatus === 'collected'
+            ? 'courierOwes'
+            : COD_TO_COLLECT_STATUSES.includes(r.status)
+              ? 'toCollect'
+              : null;
+      if (!key) continue;
+      sums[key].orders += 1;
+      sums[key].cents += toCents(Number(r.total));
+    }
+    const out = (k: keyof typeof sums) => ({
+      orders: sums[k].orders,
+      amount: fromCents(sums[k].cents),
+    });
+    return {
+      toCollect: out('toCollect'),
+      courierOwes: out('courierOwes'),
+      remitted: out('remitted'),
+    };
   }
 
   // ---------- helpers ----------

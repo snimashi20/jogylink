@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   isDispatched,
+  nextCodCashStep,
+  type CodCashStatus,
+  type CodCashSummaryResponse,
   WEB_ORDER_STATUSES,
   WEB_ORDER_TRANSITIONS,
   type WebOrderResponse,
@@ -15,10 +18,46 @@ import { BUSINESS_TIMEZONE } from '../../../lib/date-range';
 import { formatRs } from '../../../lib/format';
 import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../lib/order-tracking';
 import { ACTION_LABELS, isNegative, STATUS_LABELS } from '../../../lib/web-order-labels';
+import { CodCashDialog, COD_CASH_ACTIONS } from './cod-cash-dialog';
 import { CourierEditDialog } from './courier-edit-dialog';
 import { StatusChangeDialog } from './status-change-dialog';
 
-type Props = { orders: WebOrderResponse[]; total: number; status?: WebOrderStatus };
+type Props = {
+  orders: WebOrderResponse[];
+  total: number;
+  status?: WebOrderStatus;
+  /** Where the cash-on-delivery money is. Left out when it could not be loaded. */
+  codCash?: CodCashSummaryResponse;
+};
+
+/**
+ * The owner's view of the payment. PAYMENT_LABELS is written for the customer, where collected
+ * and remitted both read "Paid in cash"; the owner needs to know whether Jogy has the cash yet.
+ */
+export function ownerPaymentLabel(o: Pick<WebOrderResponse, 'paymentStatus'>): string {
+  switch (o.paymentStatus) {
+    case 'awaiting_collection':
+      return 'Cash on delivery: not collected yet';
+    case 'collected':
+      return 'Cash collected by the courier, not yet paid to Jogy';
+    case 'remitted':
+      return 'Cash on delivery: paid to Jogy';
+    default:
+      return PAYMENT_LABELS[o.paymentStatus];
+  }
+}
+
+function CashStat({ label, orders, amount }: { label: string; orders: number; amount: number }) {
+  return (
+    <div className="rounded-card border border-sand bg-white p-4 shadow-level-1">
+      <p className="text-caption font-semibold text-stone">{label}</p>
+      <p className="mt-1 text-h3 font-bold tabular-nums text-charcoal">{formatRs(amount)}</p>
+      <p className="text-caption text-stone">
+        {orders} {orders === 1 ? 'order' : 'orders'}
+      </p>
+    </div>
+  );
+}
 
 const dateTime = (d: Date) =>
   d.toLocaleString('en-GB', {
@@ -28,11 +67,12 @@ const dateTime = (d: Date) =>
   });
 
 /** Screen A8. The list on top; the chosen order with its next steps below. */
-export function WebOrdersView({ orders, total, status }: Props) {
+export function WebOrdersView({ orders, total, status, codCash }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(orders[0]?.id ?? null);
   const [moving, setMoving] = useState<WebOrderStatus | null>(null);
   const [editingCourier, setEditingCourier] = useState(false);
+  const [cashStep, setCashStep] = useState<CodCashStatus | null>(null);
   const [notice, setNotice] = useState('');
   const selected = orders.find((o) => o.id === selectedId) ?? null;
 
@@ -70,7 +110,7 @@ export function WebOrdersView({ orders, total, status }: Props) {
       className: 'text-right tabular-nums',
       cell: (o) => formatRs(o.total),
     },
-    { id: 'payment', header: 'Payment', cell: (o) => PAYMENT_LABELS[o.paymentStatus] },
+    { id: 'payment', header: 'Payment', cell: (o) => ownerPaymentLabel(o) },
     { id: 'status', header: 'Status', cell: (o) => STATUS_LABELS[o.status] },
   ];
 
@@ -86,6 +126,26 @@ export function WebOrdersView({ orders, total, status }: Props) {
       <p role="status" className="mt-2 text-body font-semibold text-charcoal">
         {notice}
       </p>
+
+      {codCash && (
+        <section aria-label="Cash on delivery" className="mt-4 grid gap-3 sm:grid-cols-3">
+          <CashStat
+            label="COD cash to collect"
+            orders={codCash.toCollect.orders}
+            amount={codCash.toCollect.amount}
+          />
+          <CashStat
+            label="Courier owes Jogy"
+            orders={codCash.courierOwes.orders}
+            amount={codCash.courierOwes.amount}
+          />
+          <CashStat
+            label="COD cash paid to Jogy"
+            orders={codCash.remitted.orders}
+            amount={codCash.remitted.amount}
+          />
+        </section>
+      )}
 
       <nav aria-label="Filter by status" className="mt-4 flex flex-wrap gap-2">
         {[undefined, ...WEB_ORDER_STATUSES].map((s) => {
@@ -149,7 +209,7 @@ export function WebOrdersView({ orders, total, status }: Props) {
               )}
               <div>
                 <dt className="text-caption font-semibold text-stone">Payment</dt>
-                <dd>{PAYMENT_LABELS[selected.paymentStatus]}</dd>
+                <dd>{ownerPaymentLabel(selected)}</dd>
               </div>
               {selected.courierName && (
                 <div>
@@ -195,7 +255,10 @@ export function WebOrdersView({ orders, total, status }: Props) {
           <div className="mt-6 flex flex-wrap gap-3">
             {WEB_ORDER_TRANSITIONS[selected.status].length === 0 ? (
               <p className="text-body text-stone">
-                This order is {STATUS_LABELS[selected.status].toLowerCase()}. Nothing more to do.
+                This order is {STATUS_LABELS[selected.status].toLowerCase()}.
+                {nextCodCashStep(selected)
+                  ? ' Record the cash when it comes in.'
+                  : ' Nothing more to do.'}
               </p>
             ) : (
               WEB_ORDER_TRANSITIONS[selected.status].map((next) => (
@@ -208,6 +271,14 @@ export function WebOrdersView({ orders, total, status }: Props) {
                 </Button>
               ))
             )}
+            {(() => {
+              const step = nextCodCashStep(selected);
+              return step ? (
+                <Button variant="primary" onClick={() => setCashStep(step)}>
+                  {COD_CASH_ACTIONS[step]}
+                </Button>
+              ) : null;
+            })()}
             {isDispatched(selected.status) && selected.courierName && (
               <Button variant="secondary" onClick={() => setEditingCourier(true)}>
                 Edit courier details
@@ -222,6 +293,23 @@ export function WebOrdersView({ orders, total, status }: Props) {
               onDone={() => {
                 setNotice(`Courier details saved for ${selected.orderNumber}.`);
                 setEditingCourier(false);
+                router.refresh();
+              }}
+            />
+          )}
+
+          {cashStep && (
+            <CodCashDialog
+              order={selected}
+              to={cashStep}
+              onClose={() => setCashStep(null)}
+              onDone={() => {
+                setNotice(
+                  cashStep === 'collected'
+                    ? `Cash for ${selected.orderNumber} is marked as collected.`
+                    : `Cash for ${selected.orderNumber} is marked as paid to Jogy.`,
+                );
+                setCashStep(null);
                 router.refresh();
               }}
             />

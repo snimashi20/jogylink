@@ -365,3 +365,53 @@ export const WebOrderCreatedResponseSchema = WebOrderTrackResponseSchema.extend(
   lines: z.array(WebOrderLineSchema),
 });
 export type WebOrderCreatedResponse = z.infer<typeof WebOrderCreatedResponseSchema>;
+
+// ---------- COD cash (M8) ----------
+
+/**
+ * The owner follows the cash for a cash-on-delivery order:
+ *   awaiting_collection -> collected   the courier took the cash from the customer (order delivered)
+ *   collected           -> remitted    the courier paid that cash to Jogy
+ * Refunds are not moved from here: they follow the refund process.
+ */
+export const COD_CASH_STATUSES = ['collected', 'remitted'] as const;
+export type CodCashStatus = (typeof COD_CASH_STATUSES)[number];
+
+/** For each COD cash status, the payment status it must come from. */
+export const COD_CASH_FROM: Record<CodCashStatus, PaymentStatus> = {
+  collected: 'awaiting_collection',
+  remitted: 'collected',
+};
+
+/** The next COD cash step for an order, or null when there is none. */
+export function nextCodCashStep(order: {
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  status: WebOrderStatus;
+}): CodCashStatus | null {
+  if (order.paymentMethod !== 'cod') return null;
+  if (order.paymentStatus === 'awaiting_collection' && order.status === 'delivered') {
+    return 'collected';
+  }
+  if (order.paymentStatus === 'collected') return 'remitted';
+  return null;
+}
+
+export const WebOrderCodCashUpdateSchema = z.object({ status: z.enum(COD_CASH_STATUSES) });
+export type WebOrderCodCashUpdate = z.infer<typeof WebOrderCodCashUpdateSchema>;
+
+const CodCashTotalSchema = z.object({
+  orders: z.number().int().nonnegative(),
+  amount: MoneySchema,
+});
+
+/** The COD cash position, over all orders (no date range: cash owed is owed until paid). */
+export const CodCashSummaryResponseSchema = z.object({
+  /** Handed to the courier or delivered, cash not yet marked as collected. */
+  toCollect: CodCashTotalSchema,
+  /** Collected by the courier, not yet paid to Jogy: what the courier owes. */
+  courierOwes: CodCashTotalSchema,
+  /** Paid to Jogy. */
+  remitted: CodCashTotalSchema,
+});
+export type CodCashSummaryResponse = z.infer<typeof CodCashSummaryResponseSchema>;
