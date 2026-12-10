@@ -4,7 +4,6 @@ import { getSession } from '../../lib/session';
 import { SignOutButton } from '../admin/sign-out-button';
 import { LoginForm } from './login-form';
 import { AdminFeaturesLink } from './admin-features-link';
-import { AdminFeaturesCorner } from './admin-features-corner';
 import { LoginScene } from './login-scene';
 import styles from './login.module.css';
 
@@ -18,7 +17,6 @@ export default async function LoginPage() {
   const user = await getSession();
   return (
     <main className="flex min-h-screen">
-      <AdminFeaturesCorner />
       <LoginScene />
       <section
         className={`${styles.formSide} relative flex w-full flex-col items-center justify-center px-5 py-10 lg:w-[34rem] lg:shrink-0 xl:w-[38rem]`}
