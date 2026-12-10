@@ -192,10 +192,26 @@ launch:
   against the real gateway.
 - Whether `custom_1` / `custom_2` are always present on the callback.
 
+## The customer's path through it
+
+| Page | What it does |
+| --- | --- |
+| `/checkout` | Offers **Cash on delivery** or **Card payment**. A card order needs an email, because PayHere sends the receipt there and the API refuses a card order without one — so the form stops it before the order exists rather than after. |
+| `/checkout/pay/[token]` | Asks the API for the form fields and posts them to PayHere. Submitted automatically, with a real button that works without JavaScript. Says plainly when it is the sandbox. |
+| `/checkout/payment-complete` | `PAYHERE_RETURN_URL`. Says the payment was **submitted**, never that it succeeded: PayHere passes no status here and the signed callback is the only word that counts. |
+| `/checkout/payment-cancelled` | `PAYHERE_CANCEL_URL`. Nothing charged, order kept, and a way back to pay. |
+| `/track/[token]` | Shows the payment status from our own database, and offers the card payment again while the order is in a status `PAYHERE_PAYABLE_FROM` allows. |
+
+The order is placed **before** the customer is sent to the gateway. A payment that is cancelled,
+declined, or abandoned with the tab therefore leaves an order that can be paid on a second
+attempt, and that the owner can see waiting — rather than a basket that vanished.
+
+The tracking token is held in `sessionStorage` while the customer is away (`lib/order-token.ts`),
+because the return URL is one fixed address with no order in it. Session, not local: the token is
+the order's only secret and these computers get shared.
+
 ## Still to come
 
-- The checkout page itself (W5) — M8 owns the screen; this module hands it `actionUrl` and
-  `fields`, so no markup lives here.
 - **Settlement.** `settled` is still only reachable by hand. Confirming it automatically needs
   PayHere's Business / Payment Retrieval API and a live merchant account.
 - **Refunds**, which are a portal action today.
