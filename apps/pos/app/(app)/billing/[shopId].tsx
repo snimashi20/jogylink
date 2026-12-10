@@ -195,7 +195,6 @@ export default function PosBillingScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          {/* Returns flow is owned by M7; disabled until M7 integrates line-backed returns */}
           <Pressable
             accessibilityRole="button"
             onPress={() =>
@@ -217,6 +216,31 @@ export default function PosBillingScreen() {
           >
             <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
               + ADD RETURN
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={summary.itemCount === 0}
+            onPress={handleProceedToPayment}
+            style={{
+              flex: 1,
+              height: 72,
+              borderRadius: 6,
+              backgroundColor:
+                summary.itemCount === 0 ? posPalette.lightSand : posPalette.bucketRed,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 20,
+                fontWeight: '700',
+                color: summary.itemCount === 0 ? posPalette.stone : posPalette.white,
+              }}
+            >
+              TAKE PAYMENT
             </Text>
           </Pressable>
         </View>
