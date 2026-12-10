@@ -1,9 +1,13 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  ChangeOwnPasswordSchema,
   LoginRequestSchema,
+  UpdateOwnProfileSchema,
+  type ChangeOwnPassword,
   type LoginRequest,
   type LoginResponse,
+  type UpdateOwnProfile,
   type User,
 } from '@jogylink/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -28,5 +32,25 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<User> {
     return this.auth.getProfile(user.id);
+  }
+
+  /** Any signed-in user may rename themselves. */
+  @Patch('me')
+  updateMe(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(UpdateOwnProfileSchema)) body: UpdateOwnProfile,
+  ): Promise<User> {
+    return this.auth.updateOwnProfile(user.id, body);
+  }
+
+  /** Any signed-in user may change their own password, if they know the current one. */
+  @Post('me/password')
+  @HttpCode(204)
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(ChangeOwnPasswordSchema)) body: ChangeOwnPassword,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.auth.changeOwnPassword(user.id, body, req.ip ?? 'unknown');
   }
 }

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Home,
   LayoutDashboard,
   Package,
   PackageCheck,
@@ -36,7 +37,8 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard', icon: LayoutDashboard, href: '/admin' },
+  { label: 'Overview', icon: Home, href: '/admin' },
+  { label: 'Dashboard', icon: LayoutDashboard, href: '/admin/dashboard' },
 
   { label: 'Website orders', icon: ShoppingBag, href: '/admin/web-orders', section: 'Sales' },
   { label: 'Sales & receipts', icon: ReceiptText, href: '/admin/sales' },
@@ -44,12 +46,12 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Credit', icon: Wallet, href: '/admin/credit' },
 
   { label: 'Products', icon: Package, href: '/admin/products', section: 'Inventory' },
-  { label: 'Goods received', icon: PackageCheck, href: '/batches' },
-  { label: 'Suppliers', icon: Truck, href: '/suppliers' },
+  { label: 'Goods received', icon: PackageCheck, href: '/admin/batches' },
+  { label: 'Suppliers', icon: Truck, href: '/admin/suppliers' },
   { label: 'Returns', icon: RotateCcw, href: '/admin/returns' },
-  { label: 'Stock', icon: Boxes, href: '/inventory' },
-  { label: 'Expiry alerts', icon: BellRing, href: '/alerts/expiry' },
-  { label: 'Purchase orders', icon: ClipboardList, href: '/purchase-orders' },
+  { label: 'Stock', icon: Boxes, href: '/admin/inventory' },
+  { label: 'Expiry alerts', icon: BellRing, href: '/admin/alerts/expiry' },
+  { label: 'Purchase orders', icon: ClipboardList, href: '/admin/purchase-orders' },
 
   { label: 'Shops', icon: Store, href: '/admin/shops', section: 'Field' },
   { label: 'Routes', icon: RouteIcon, href: '/admin/routes' },
