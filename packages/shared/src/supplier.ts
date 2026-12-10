@@ -144,3 +144,40 @@ export const SupplierPriceHistoryResponseSchema = z.object({
   items: z.array(SupplierPriceHistoryEntrySchema),
 });
 export type SupplierPriceHistoryResponse = z.infer<typeof SupplierPriceHistoryResponseSchema>;
+
+export const SupplierPurchaseCostsQuerySchema = z
+  .object({
+    from: IsoDateStringSchema.optional(),
+    to: IsoDateStringSchema.optional(),
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    message: 'Start date must be on or before end date',
+    path: ['from'],
+  });
+export type SupplierPurchaseCostsQuery = z.infer<typeof SupplierPurchaseCostsQuerySchema>;
+
+export const SupplierPurchaseCostRowSchema = z.object({
+  supplierId: z.string().uuid(),
+  supplierCode: SupplierCodeSchema,
+  supplierName: SupplierNameSchema,
+  isActive: z.boolean(),
+  batchCount: z.number().int().positive(),
+  heldBatchCount: z.number().int().nonnegative(),
+  totalUnitsReceived: z.number().int().positive(),
+  totalPurchaseCost: MoneySchema,
+  avgUnitCost: MoneySchema,
+});
+export type SupplierPurchaseCostRow = z.infer<typeof SupplierPurchaseCostRowSchema>;
+
+export const SupplierPurchaseCostsReportResponseSchema = z.object({
+  from: IsoDateStringSchema,
+  to: IsoDateStringSchema,
+  rows: z.array(SupplierPurchaseCostRowSchema),
+  totalBatches: z.number().int().nonnegative(),
+  totalHeldBatches: z.number().int().nonnegative(),
+  totalUnitsReceived: z.number().int().nonnegative(),
+  totalPurchaseCost: MoneySchema,
+});
+export type SupplierPurchaseCostsReportResponse = z.infer<
+  typeof SupplierPurchaseCostsReportResponseSchema
+>;

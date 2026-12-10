@@ -72,7 +72,6 @@ export function ProductCard({
   ) : (
     name
   );
-
   return (
     <article
       className={[
@@ -96,6 +95,12 @@ export function ProductCard({
             label={imageAlt}
             className="aspect-square w-full rounded-card"
           />
+        )}
+        {href && (
+          // Lets mouse and touch users tap the picture. It is the same link as the name, so it
+          // is kept out of the tab order and away from screen readers; the picture itself (and
+          // its description) stays outside it.
+          <a href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0" />
         )}
         {offer && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-caption font-semibold text-charcoal">

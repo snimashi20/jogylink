@@ -207,7 +207,7 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
           </p>
         </div>
         <Link
-          href="/returns/claims"
+          href="/admin/returns/claims"
           className="inline-flex h-9 items-center rounded-control bg-brand px-4 text-body font-semibold text-white hover:bg-brand-deep"
         >
           Supplier claims

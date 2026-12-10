@@ -11,6 +11,9 @@ import { SignOutButton } from './sign-out-button';
  * Shell layout (sidebar rail + white top bar) mirrors OneShop POS so the two systems read the
  * same way; the colours stay JogyLink's.
  */
+// The owner admin is private: never list it in search results.
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
 

@@ -78,7 +78,7 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
       <Link
-        href="/credit"
+        href="/admin/credit"
         className="inline-flex items-center gap-1 text-body font-semibold text-brand-deep"
       >
         <ArrowLeft aria-hidden className="size-4" /> All shops owing

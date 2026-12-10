@@ -171,8 +171,8 @@ export function RoutesView({ initialRoutes }: RoutesViewProps): ReactElement {
         label="Stock and route management"
         heading="M4 management"
         items={[
-          { href: '/shops', label: 'Shops', icon: <Store className="size-5" /> },
-          { href: '/routes', label: 'Routes', icon: <RouteIcon className="size-5" /> },
+          { href: '/admin/shops', label: 'Shops', icon: <Store className="size-5" /> },
+          { href: '/admin/routes', label: 'Routes', icon: <RouteIcon className="size-5" /> },
         ]}
       />
       <section className="min-w-0 flex-1" aria-labelledby="routes-heading">

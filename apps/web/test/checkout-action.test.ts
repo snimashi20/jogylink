@@ -52,7 +52,11 @@ describe('placeOrder (W5 server action)', () => {
   it('posts the order without any price and returns the tracking token', async () => {
     const fetchMock = mockApi(201, created);
     const result = await placeOrder(valid);
-    expect(result).toEqual({ ok: true, trackingToken: created.trackingToken });
+    expect(result).toEqual({
+      ok: true,
+      trackingToken: created.trackingToken,
+      orderNumber: created.orderNumber,
+    });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toMatch(/\/web-orders$/);

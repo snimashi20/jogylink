@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebOrderResponse } from '@jogylink/shared';
-import { WebOrdersView } from '../app/(admin)/web-orders/web-orders-view';
+import { WebOrdersView } from '../app/admin/web-orders/web-orders-view';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));

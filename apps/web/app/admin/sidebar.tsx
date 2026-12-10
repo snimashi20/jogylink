@@ -34,32 +34,33 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard', icon: LayoutDashboard, href: '/' },
+  { label: 'Dashboard', icon: LayoutDashboard, href: '/admin' },
 
-  { label: 'Website orders', icon: ShoppingBag, href: '/web-orders', section: 'Sales' },
-  { label: 'Credit', icon: Wallet, href: '/credit' },
+  { label: 'Website orders', icon: ShoppingBag, href: '/admin/web-orders', section: 'Sales' },
+  { label: 'Credit', icon: Wallet, href: '/admin/credit' },
 
-  { label: 'Products', icon: Package, href: '/products', section: 'Inventory' },
+  { label: 'Products', icon: Package, href: '/admin/products', section: 'Inventory' },
   { label: 'Goods received', icon: PackageCheck, href: '/batches' },
   { label: 'Suppliers', icon: Truck, href: '/suppliers' },
-  { label: 'Returns', icon: RotateCcw, href: '/returns' },
+  { label: 'Returns', icon: RotateCcw, href: '/admin/returns' },
   { label: 'Stock', icon: Boxes, href: '/inventory' },
   { label: 'Expiry alerts', icon: BellRing, href: '/alerts/expiry' },
   { label: 'Purchase orders', icon: ClipboardList, href: '/purchase-orders' },
 
-  { label: 'Shops', icon: Store, href: '/shops', section: 'Field' },
-  { label: 'Routes', icon: RouteIcon, href: '/routes' },
+  { label: 'Shops', icon: Store, href: '/admin/shops', section: 'Field' },
+  { label: 'Routes', icon: RouteIcon, href: '/admin/routes' },
 
-  { label: 'Reports', icon: BarChart3, href: '/reports', section: 'Insights' },
+  { label: 'Reports', icon: BarChart3, href: '/admin/reports', section: 'Insights' },
 
-  { label: 'Users', icon: Users, href: '/users', section: 'System' },
-  { label: 'Settings', icon: Settings, href: '/settings' },
+  { label: 'Users', icon: Users, href: '/admin/users', section: 'System' },
+  { label: 'Settings', icon: Settings, href: '/admin/settings' },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
 
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+  const isActive = (href: string) =>
+    href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
 
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex print:hidden">

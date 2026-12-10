@@ -62,7 +62,10 @@ export async function OutstandingCreditWidget() {
         value={formatRs(summary.totalOutstanding)}
         caption={`owed by ${summary.shopsOwing} ${summary.shopsOwing === 1 ? 'shop' : 'shops'} · as at ${formatDay(summary.asOf)}`}
       />
-      <Link href="/credit" className="mt-3 inline-block text-body font-semibold text-brand-deep">
+      <Link
+        href="/admin/credit"
+        className="mt-3 inline-block text-body font-semibold text-brand-deep"
+      >
         See the ledger
       </Link>
     </WidgetCard>
@@ -103,7 +106,7 @@ export async function OverdueAccountsWidget() {
         overdue.
       </p>
       <Link
-        href="/credit?only=overdue"
+        href="/admin/credit?only=overdue"
         className="mt-3 inline-block text-body font-semibold text-brand-deep"
       >
         See who is overdue
@@ -165,7 +168,10 @@ export async function CreditAgeingSection() {
             {report.shops.map((shop) => (
               <tr key={shop.shopId} className="border-b border-sand/60">
                 <th scope="row" className="py-2 pr-3 text-left font-normal">
-                  <Link href={`/credit/${shop.shopId}`} className="font-semibold text-brand-deep">
+                  <Link
+                    href={`/admin/credit/${shop.shopId}`}
+                    className="font-semibold text-brand-deep"
+                  >
                     {shop.name}
                   </Link>
                   <span className="block text-caption text-stone">

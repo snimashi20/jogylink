@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupplierResponse } from '@jogylink/shared';
-import { SuppliersView } from '../app/(admin)/suppliers/suppliers-view';
+import { SuppliersView } from '../app/admin/suppliers/suppliers-view';
 import { ApiError } from '../lib/client-api';
 import * as clientApi from '../lib/client-api';
 

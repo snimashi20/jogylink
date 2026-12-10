@@ -12,23 +12,23 @@ import { useState } from 'react';
  */
 
 const PAGE_TITLES: Record<string, string> = {
-  '/': 'Dashboard',
-  '/products': 'Products',
-  '/returns': 'Returns',
-  '/returns/claims': 'Supplier claims',
-  '/credit': 'Credit',
-  '/web-orders': 'Website orders',
-  '/shops': 'Shops',
-  '/routes': 'Routes',
-  '/reports': 'Reports',
-  '/users': 'Users',
-  '/settings': 'Settings',
+  '/admin': 'Dashboard',
+  '/admin/products': 'Products',
+  '/admin/returns': 'Returns',
+  '/admin/returns/claims': 'Supplier claims',
+  '/admin/credit': 'Credit',
+  '/admin/web-orders': 'Website orders',
+  '/admin/shops': 'Shops',
+  '/admin/routes': 'Routes',
+  '/admin/reports': 'Reports',
+  '/admin/users': 'Users',
+  '/admin/settings': 'Settings',
 };
 
 function titleFor(pathname: string): string {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
   const match = Object.keys(PAGE_TITLES)
-    .filter((p) => p !== '/' && pathname.startsWith(p))
+    .filter((p) => p !== '/admin' && pathname.startsWith(p))
     .sort((a, b) => b.length - a.length)[0];
   return match ? (PAGE_TITLES[match] ?? 'JogyLink') : 'JogyLink';
 }

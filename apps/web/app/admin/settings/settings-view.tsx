@@ -16,8 +16,13 @@ import { formatMarkup, formatRs } from '../../../lib/format';
 import { checkMarkup } from '../../../lib/markup';
 import { parseRupees } from '../../../lib/product-form';
 import {
+  daysFieldError,
   inOrder,
   parseDays,
+  parseWholeDays,
+  REORDER_FIELDS,
+  WEBSITE_FRESHNESS_FIELDS,
+  type DaysField,
   planExpiryUpdates,
   validateExpiry,
   type ExpiryDays,
@@ -117,6 +122,18 @@ export function SettingsView({ settings }: { settings: Setting[] }) {
       <div className="mt-6 flex flex-col gap-6">
         <MarkupCard settings={settings} />
         <ExpiryCard settings={settings} />
+        <DaysCard
+          title="Website freshness"
+          intro="A batch appears on the website only when its days left are at least the delivery time plus the days a customer needs to use it. These are starting values: confirm them with the owner."
+          fields={WEBSITE_FRESHNESS_FIELDS}
+          settings={settings}
+        />
+        <DaysCard
+          title="Reordering"
+          intro="How the reorder suggestions are worked out from past sales. These are starting values: confirm them with the owner."
+          fields={REORDER_FIELDS}
+          settings={settings}
+        />
         <ClaimsCard settings={settings} />
       </div>
     </main>
@@ -379,6 +396,91 @@ function ClaimsCard({ settings }: { settings: Setting[] }) {
               setSaved(false);
             }}
           />
+        </div>
+        <SaveRow changed={changed} pending={pending} saved={saved} error={error} />
+      </form>
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------- whole-day number cards */
+
+function DaysCard({
+  title,
+  intro,
+  fields,
+  settings,
+}: {
+  title: string;
+  intro: string;
+  fields: DaysField[];
+  settings: Setting[];
+}) {
+  const router = useRouter();
+  const [baseline, setBaseline] = useState<Record<string, number>>(() =>
+    Object.fromEntries(fields.map((f) => [f.key, num(settings, f.key)])),
+  );
+  const [text, setText] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.key, String(baseline[f.key])])),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const changed = fields.some((f) => text[f.key]!.trim() !== String(baseline[f.key]));
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    const next: Record<string, number> = {};
+    const bad: Record<string, string> = {};
+    for (const f of fields) {
+      const n = parseWholeDays(text[f.key]!, f.min, f.max);
+      if (n === null) bad[f.key] = daysFieldError(f);
+      else next[f.key] = n;
+    }
+    setErrors(bad);
+    if (Object.keys(bad).length > 0) return;
+    setError(null);
+    setPending(true);
+    let done = { ...baseline };
+    try {
+      for (const f of fields) {
+        if (next[f.key] === baseline[f.key]) continue;
+        await callApi('PUT', `/settings/${f.key}`, { value: next[f.key] });
+        done = { ...done, [f.key]: next[f.key]! };
+      }
+      setBaseline(done);
+      setSaved(true);
+      router.refresh();
+    } catch (err) {
+      // Some numbers may already be saved: show the real state.
+      setBaseline(done);
+      setError(failure(err));
+      router.refresh();
+    }
+    setPending(false);
+  }
+
+  return (
+    <Card title={title} intro={intro} updated={updatedOf(settings, fields[0]!.key)}>
+      <form onSubmit={save} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {fields.map((f) => (
+            <FormField
+              key={f.key}
+              label={f.label}
+              inputMode="numeric"
+              value={text[f.key]}
+              error={errors[f.key]}
+              onChange={(e) => {
+                setText({ ...text, [f.key]: e.target.value });
+                setSaved(false);
+                setErrors({});
+              }}
+            />
+          ))}
         </div>
         <SaveRow changed={changed} pending={pending} saved={saved} error={error} />
       </form>

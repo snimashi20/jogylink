@@ -43,8 +43,8 @@ const HEADLINE = 'Traditional Sri Lankan sweets from trusted local makers, deliv
 
 const DESCRIPTION =
   'Jogy Products delivers traditional Sri Lankan sweets from trusted local makers: kalu dodol, ' +
-  'aluwa, kavum, athirasa, bibikkan and toffee. Order online, delivered by courier, pay cash ' +
-  'on delivery.';
+  'aluwa, kavum, athirasa, bibikkan and toffee. Order online, delivered by courier, pay by card ' +
+  'or cash on delivery.';
 
 export const metadata: Metadata = {
   title: 'Jogy Products · Traditional Sri Lankan sweets, delivered to your door',
@@ -96,8 +96,8 @@ const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
   },
   {
     icon: Banknote,
-    title: 'Pay on delivery',
-    text: 'Pay the courier in cash when your sweets arrive. Nothing to pay online.',
+    title: 'Pay your way',
+    text: 'Pay by card when you order, or in cash to the courier when your sweets arrive.',
   },
 ];
 
@@ -130,7 +130,7 @@ function storeJsonLd(contact: ReturnType<typeof shopContact>) {
       addressCountry: 'LK',
     },
     currenciesAccepted: 'LKR',
-    paymentAccepted: 'Cash',
+    paymentAccepted: 'Cash, Credit Card',
     ...(contact.phone ? { telephone: `+${contact.phone.international}` } : {}),
   };
   // The address comes from .env: escape "<" so it can never close the <script> tag.
@@ -221,7 +221,7 @@ export default async function ShopHomePage() {
             </h1>
             <p className="mt-6 max-w-xl text-h3 leading-relaxed font-normal text-foreground">
               Kalu dodol, aluwa, kavum, toffee and more, from local producers and suppliers we
-              trust. Order online and pay the courier in cash when your sweets arrive.
+              trust. Order online and pay by card, or in cash when your sweets arrive.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -248,7 +248,7 @@ export default async function ShopHomePage() {
             <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-body font-semibold text-foreground">
               <li className="flex items-center gap-2">
                 <Banknote className="h-5 w-5 text-accent-foreground" aria-hidden="true" />
-                Cash on Delivery
+                Card or Cash on Delivery
               </li>
               <li className="flex items-center gap-2">
                 <Truck className="h-5 w-5 text-accent-foreground" aria-hidden="true" />

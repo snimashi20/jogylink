@@ -60,7 +60,10 @@ describe('OutstandingCreditWidget (A1)', () => {
     expect(screen.getByText('Rs 48,250.00')).toBeInTheDocument();
     expect(screen.getByText(/owed by 37 shops/)).toBeInTheDocument();
     expect(screen.getByText(/as at 26 Nov 2026/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See the ledger' })).toHaveAttribute('href', '/credit');
+    expect(screen.getByRole('link', { name: 'See the ledger' })).toHaveAttribute(
+      'href',
+      '/admin/credit',
+    );
   });
 
   it('says so plainly when nothing is owed', async () => {
@@ -88,7 +91,7 @@ describe('OverdueAccountsWidget (A1)', () => {
     expect(screen.getByText('Rs 12,400.00')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See who is overdue' })).toHaveAttribute(
       'href',
-      '/credit?only=overdue',
+      '/admin/credit?only=overdue',
     );
   });
 
@@ -107,7 +110,7 @@ describe('CreditAgeingSection (A12)', () => {
 
     expect(screen.getByRole('link', { name: 'Nimal Stores' })).toHaveAttribute(
       'href',
-      '/credit/11111111-1111-4111-8111-111111111111',
+      '/admin/credit/11111111-1111-4111-8111-111111111111',
     );
     expect(screen.getByRole('rowheader', { name: /All shops/ })).toBeInTheDocument();
     expect(screen.getAllByText('Rs 1,350.00')).toHaveLength(4); // shop row and total, amount and bucket
