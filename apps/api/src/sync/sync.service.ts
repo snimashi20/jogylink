@@ -1,15 +1,18 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
-import { shops, users } from '@jogylink/db';
+import { asc, eq } from 'drizzle-orm';
+import { products, shops, users } from '@jogylink/db';
 import type { Role } from '@jogylink/shared';
 import {
   SyncPaymentPayloadSchema,
   SyncSalePayloadSchema,
+  toCents,
   type SyncEvent,
+  type SyncProduct,
   type SyncRejection,
   type SyncRequest,
   type SyncResponse,
   type SyncSalePayload,
+  type SyncShop,
 } from '@jogylink/shared';
 import { CreditService, LedgerKeyConflict } from '../credit/credit.service';
 import { DB, type Db } from '../db/db.module';
@@ -88,7 +91,88 @@ export class SyncService {
       }
     }
 
-    return { accepted, rejected };
+    if (!request.includeCatalogue) return { accepted, rejected };
+
+    /*
+     * Built AFTER the events above are ingested, and that order is the point: a sale uploaded in
+     * this very request has already moved its shop's balance, so the figure sent back includes
+     * it. Reading the catalogue first would hand the van a balance it had already made stale.
+     */
+    const { shops: shopList, products: productList } = await this.buildCatalogue();
+    return { accepted, rejected, shops: shopList, products: productList };
+  }
+
+  /**
+   * The shop list and the price list, as the device caches them.
+   *
+   * This is a whole snapshot, not a delta — see `includeCatalogue` on the request for why the
+   * device asks rather than the server guessing from a timestamp. The device upserts by id, so
+   * sending a row it already has is harmless.
+   *
+   * INACTIVE shops and products are included, with their flags. The device needs them: a shop
+   * the owner has switched off still has a balance and a history of bills, and leaving it out of
+   * the snapshot would not remove it from the device anyway — the cache only ever upserts — it
+   * would just freeze it at whatever it last heard, which is worse than saying "no longer
+   * active". `getRouteShops` on the device is what filters the day's calls down to active shops.
+   */
+  private async buildCatalogue(): Promise<{ shops: SyncShop[]; products: SyncProduct[] }> {
+    const [shopRows, productRows, balances] = await Promise.all([
+      this.db
+        .select({
+          id: shops.id,
+          code: shops.code,
+          name: shops.name,
+          phone: shops.phone,
+          address: shops.address,
+          locality: shops.locality,
+          creditLimit: shops.creditLimit,
+          routeId: shops.routeId,
+          visitOrder: shops.visitOrder,
+          isActive: shops.isActive,
+        })
+        .from(shops)
+        .orderBy(asc(shops.code)),
+      this.db
+        .select({
+          id: products.id,
+          sku: products.sku,
+          name: products.name,
+          unitType: products.unitType,
+          wholesalePrice: products.wholesalePrice,
+          active: products.active,
+        })
+        .from(products)
+        .orderBy(asc(products.sku)),
+      this.credit.balancesCents(),
+    ]);
+
+    return {
+      shops: shopRows.map((shop) => ({
+        id: shop.id,
+        code: shop.code,
+        name: shop.name,
+        phone: shop.phone,
+        address: shop.address,
+        locality: shop.locality,
+        creditLimitCents: toCents(Number(shop.creditLimit)),
+        routeId: shop.routeId,
+        visitOrder: shop.visitOrder,
+        isActive: shop.isActive,
+        /*
+         * A shop with no ledger history is absent from the map, and zero is the right answer for
+         * it: it has been billed nothing and has paid nothing.
+         */
+        serverBalanceCents: balances.get(shop.id) ?? 0,
+      })),
+      products: productRows.map((product) => ({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        unitType: product.unitType,
+        wholesalePriceCents: toCents(Number(product.wholesalePrice)),
+        active: product.active,
+      })),
+    };
   }
 
   private async ingestOne(event: SyncEvent, uploader: Uploader): Promise<Outcome> {

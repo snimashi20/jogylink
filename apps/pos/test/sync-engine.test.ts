@@ -5,7 +5,12 @@ import { SqlitePosRepository, type PosRepository } from '../src/storage/reposito
 import { migrateLocalDatabase } from '../src/storage/schema';
 import type { PendingEvent, SqliteDriver } from '../src/storage/types';
 import { SyncEngine } from '../src/sync/engine';
-import type { ConnectivityMonitor, SyncApi, UploadResponse } from '../src/sync/types';
+import type {
+  ConnectivityMonitor,
+  SyncApi,
+  UploadOptions,
+  UploadResponse,
+} from '../src/sync/types';
 import { memorySqlite } from './memory-sqlite';
 
 const START = Date.UTC(2026, 10, 26, 8, 0, 0);
@@ -56,12 +61,15 @@ function fakeConnectivity(initial = true) {
 /** A server the test can make behave any way it likes, recording what it was sent. */
 function fakeApi() {
   const calls: PendingEvent[][] = [];
+  /** Whether each call asked for the catalogue, in the same order as `calls`. */
+  const catalogueAsks: boolean[] = [];
   let behaviour: (events: readonly PendingEvent[]) => Promise<UploadResponse> = async (events) => ({
     accepted: events.map((event) => event.uuid),
   });
 
   return {
     calls,
+    catalogueAsks,
     set(next: typeof behaviour) {
       behaviour = next;
     },
@@ -72,8 +80,12 @@ function fakeApi() {
       };
     },
     api: {
-      async upload(events: readonly PendingEvent[]): Promise<UploadResponse> {
+      async upload(
+        events: readonly PendingEvent[],
+        options?: UploadOptions,
+      ): Promise<UploadResponse> {
         calls.push([...events]);
+        catalogueAsks.push(options?.includeCatalogue === true);
         return behaviour(events);
       },
     } satisfies SyncApi,
@@ -418,7 +430,12 @@ describe('sync engine', () => {
 
       server.calls.length = 0;
       await engine.syncNow();
-      expect(server.calls).toHaveLength(0); // left alone
+      /*
+       * No EVENT goes up — the refused one is left alone. A request itself may still go out with
+       * nothing in it, because an engine whose queue is empty is also the one that asks for the
+       * shop list; what matters here is that the rejection is not in it.
+       */
+      expect(server.calls.flat()).toHaveLength(0);
 
       // The owner fixed the shop record; the worker presses retry.
       expect(await repo.retryRejected()).toBe(1);
@@ -492,6 +509,150 @@ describe('sync engine', () => {
 
       expect(server.calls).toHaveLength(1);
       expect(first).toEqual(second);
+    });
+  });
+
+  /**
+   * The shop list and the price list coming back down.
+   *
+   * Everything else in this file is about not losing a sale on the way up. This is the other
+   * direction, and it is what makes a handheld out of the box usable at all: it has no shops and
+   * no prices, and `/sync` is the only call that can give it either.
+   */
+  describe('the catalogue coming back', () => {
+    const shop = {
+      id: 'shop-1',
+      code: 'S001',
+      name: 'Nimal Stores',
+      creditLimitCents: 50_000,
+      routeId: 'route-1',
+      visitOrder: 1,
+      isActive: true,
+      serverBalanceCents: 15_000,
+    };
+    const product = {
+      id: 'product-1',
+      sku: 'KD-250',
+      name: 'Kalu Dodol 250g',
+      unitType: 'piece' as const,
+      wholesalePriceCents: 15_000,
+      active: true,
+    };
+
+    /** A server that answers with the lists, the way the real one does. */
+    function serverWithCatalogue() {
+      server.set(async (events) => ({
+        accepted: events.map((event) => event.uuid),
+        shops: [shop],
+        products: [product],
+      }));
+    }
+
+    it('asks on the first run and caches what comes back, with nothing to upload', async () => {
+      serverWithCatalogue();
+
+      const run = await engine.syncNow();
+
+      // The one request this engine makes with an empty body: nothing to send, everything to get.
+      expect(server.calls).toEqual([[]]);
+      expect(server.catalogueAsks).toEqual([true]);
+      expect(run.uploaded).toBe(0);
+      expect(run.error).toBeNull();
+
+      // Cached, so the route list and the billing screen have something to work from.
+      const shops = await repo.getRouteShops('route-1');
+      expect(shops.map((s) => s.code)).toEqual(['S001']);
+      const products = await repo.getProducts();
+      expect(products.map((p) => p.sku)).toEqual(['KD-250']);
+    });
+
+    it('asks once per run, on the first batch, not once per batch', async () => {
+      engine = new SyncEngine({
+        repository: repo,
+        outbox,
+        api: server.api,
+        connectivity: net,
+        now: time.now,
+        batchSize: 1,
+        retryDelaysMs: RETRY_DELAYS,
+        scheduler,
+      });
+      serverWithCatalogue();
+      await repo.saveSale(sale('sale-1'));
+      await repo.saveSale(sale('sale-2'));
+      await repo.saveSale(sale('sale-3'));
+
+      await engine.syncNow();
+
+      // Three batches of one. The snapshot is about 300 shops, so it rides the first and no more.
+      expect(server.calls).toHaveLength(3);
+      expect(server.catalogueAsks).toEqual([true, false, false]);
+    });
+
+    it('does not ask again inside the refresh interval', async () => {
+      engine = new SyncEngine({
+        repository: repo,
+        outbox,
+        api: server.api,
+        connectivity: net,
+        now: time.now,
+        retryDelaysMs: RETRY_DELAYS,
+        scheduler,
+        catalogueIntervalMs: 15 * 60 * 1000,
+      });
+      serverWithCatalogue();
+      await engine.syncNow();
+
+      time.advance(14 * 60 * 1000);
+      await repo.saveSale(sale('sale-1'));
+      await engine.syncNow();
+
+      expect(server.catalogueAsks).toEqual([true, false]);
+    });
+
+    it('asks again once the interval has passed', async () => {
+      engine = new SyncEngine({
+        repository: repo,
+        outbox,
+        api: server.api,
+        connectivity: net,
+        now: time.now,
+        retryDelaysMs: RETRY_DELAYS,
+        scheduler,
+        catalogueIntervalMs: 15 * 60 * 1000,
+      });
+      serverWithCatalogue();
+      await engine.syncNow();
+
+      time.advance(15 * 60 * 1000);
+      await repo.saveSale(sale('sale-1'));
+      await engine.syncNow();
+
+      expect(server.catalogueAsks).toEqual([true, true]);
+    });
+
+    it('keeps asking if the server answered without the lists', async () => {
+      // An older build of the API: it takes the events and says nothing about shops or products.
+      // Treating that as answered would leave the van with an empty route list and no retry.
+      server.set(async (events) => ({ accepted: events.map((event) => event.uuid) }));
+
+      await engine.syncNow();
+      await engine.syncNow();
+
+      expect(server.catalogueAsks).toEqual([true, true]);
+    });
+
+    it('a failed bootstrap costs nothing: no error on the screen, no backoff', async () => {
+      server.failWith('No connection to the server.');
+
+      const run = await engine.syncNow();
+
+      // There were no events, so there is nothing to have lost and nothing to tell the worker.
+      // The next trigger asks again.
+      expect(run.error).toBeNull();
+      expect(engine.getState().lastError).toBeNull();
+      expect(scheduler.delays()).toEqual([]);
+      expect(await outbox.unsentCount()).toBe(0);
     });
   });
 
