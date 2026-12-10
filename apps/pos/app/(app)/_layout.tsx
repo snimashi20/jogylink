@@ -1,8 +1,10 @@
 import { Slot } from 'expo-router';
+import { deviceReturnsRuntime } from '../../src/returns/device-runtime';
+import { PosReturnsProvider } from '../../src/returns/runtime';
 import { SyncProvider } from '../../src/sync/runtime';
 
 /**
- * Everything behind the sign-in wall lives in this folder. M2-M6 screens go here.
+ * Everything behind the sign-in wall lives in this folder. M2-M7 screens go here.
  *
  * M6's `SyncProvider` opens the device database and starts the sync engine here rather than in
  * the root layout: uploading needs the worker's token, and a signed-out phone has nothing to
@@ -12,7 +14,9 @@ import { SyncProvider } from '../../src/sync/runtime';
 export default function AppLayout() {
   return (
     <SyncProvider>
-      <Slot />
+      <PosReturnsProvider runtime={deviceReturnsRuntime}>
+        <Slot />
+      </PosReturnsProvider>
     </SyncProvider>
   );
 }

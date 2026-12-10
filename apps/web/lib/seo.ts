@@ -24,6 +24,7 @@ export const PUBLIC_PAGES = [
   { path: '/our-story', priority: 0.5, changeFrequency: 'yearly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'yearly' },
   { path: '/trade-enquiry', priority: 0.5, changeFrequency: 'yearly' },
+  { path: '/policies', priority: 0.4, changeFrequency: 'yearly' },
 ] as const;
 
 /**

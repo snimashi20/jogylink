@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CreditModule } from '../credit/credit.module';
 import { ReturnsModule } from '../returns/returns.module';
 import { SalesModule } from '../sales/sales.module';
+import { ShopSmsModule } from '../shop-sms/shop-sms.module';
 import { SyncController } from './sync.controller';
 import { SyncService } from './sync.service';
 
@@ -14,7 +15,7 @@ import { SyncService } from './sync.service';
  * to sync.
  */
 @Module({
-  imports: [SalesModule, CreditModule, ReturnsModule],
+  imports: [SalesModule, CreditModule, ReturnsModule, ShopSmsModule],
   controllers: [SyncController],
   providers: [SyncService],
 })

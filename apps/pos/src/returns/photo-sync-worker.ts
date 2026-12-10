@@ -5,6 +5,47 @@ import {
 } from '@jogylink/shared';
 import { sha256Hex } from './photo-controller';
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Pure RFC 4648 Base64 encoder over raw binary `Uint8Array` bytes.
+ *
+ * Used to send exact verified JPEG bytes to Cloudinary as an RFC 2397 `data:image/jpeg;base64,...`
+ * Data URI inside `FormData`. Unlike `new Blob([Uint8Array])` — which throws
+ * `"Creating blobs from 'ArrayBuffer' and 'ArrayBufferView' are not supported"` on React Native's
+ * Android `NetworkingModule` — a string Data URI field works identically on Android, iOS, and Node
+ * while guaranteeing zero OS `ContentResolver` re-encoding of the hashed bytes.
+ */
+export function encodeBase64(bytes: Uint8Array): string {
+  let out = '';
+  const len = bytes.byteLength;
+  let i = 0;
+
+  for (; i + 2 < len; i += 3) {
+    const triplet = (bytes[i]! << 16) | (bytes[i + 1]! << 8) | bytes[i + 2]!;
+    out +=
+      BASE64_ALPHABET[(triplet >>> 18) & 0x3f]! +
+      BASE64_ALPHABET[(triplet >>> 12) & 0x3f]! +
+      BASE64_ALPHABET[(triplet >>> 6) & 0x3f]! +
+      BASE64_ALPHABET[triplet & 0x3f]!;
+  }
+
+  const remaining = len - i;
+  if (remaining === 1) {
+    const byte0 = bytes[i]!;
+    out += BASE64_ALPHABET[(byte0 >>> 2) & 0x3f]! + BASE64_ALPHABET[(byte0 & 0x03) << 4]! + '==';
+  } else if (remaining === 2) {
+    const pair = (bytes[i]! << 8) | bytes[i + 1]!;
+    out +=
+      BASE64_ALPHABET[(pair >>> 10) & 0x3f]! +
+      BASE64_ALPHABET[(pair >>> 4) & 0x3f]! +
+      BASE64_ALPHABET[(pair & 0x0f) << 2]! +
+      '=';
+  }
+
+  return out;
+}
+
 /**
  * Row returned by M6's `PosRepository.getReturnsAwaitingPhoto()`.
  * Only includes returns whose JSON event has ALREADY been confirmed (`accepted`) by `/sync`.
@@ -53,9 +94,7 @@ export function createReturnPhotoUploadApi(
 
     async uploadToCloudinary({ signature, bytes }) {
       const form = new FormData();
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      form.append('file', new Blob([copy], { type: 'image/jpeg' }), `${signature.publicId}.jpg`);
+      form.append('file', `data:image/jpeg;base64,${encodeBase64(bytes)}`);
       form.append('api_key', signature.apiKey);
       form.append('timestamp', String(signature.timestamp));
       form.append('folder', signature.folder);
@@ -96,6 +135,8 @@ export interface PhotoSyncWorkerOptions {
   readFileBytes: (photoPath: string) => Promise<Uint8Array>;
   getToken: () => string | null;
   onUnauthorized?: () => Promise<void>;
+  /** Optional best-effort local file cleanup once the server confirms SHA-256 and marks uploaded. */
+  onPhotoUploaded?: (photoPath: string) => Promise<void>;
 }
 
 export interface PhotoSyncBatchResult {
@@ -143,6 +184,11 @@ export class ReturnPhotoSyncWorker {
           });
           await this.options.api.attachVerifiedPhoto(item.uuid, uploadedAsset, token);
           await this.options.repository.markPhotoUploaded(item.uuid, uploadedAsset.secureUrl);
+          try {
+            await this.options.onPhotoUploaded?.(item.photoPath);
+          } catch {
+            // Best-effort cleanup: the server and SQLite record already hold the verified URL.
+          }
           uploaded.push(item.uuid);
         } catch (err) {
           if (err instanceof UnauthorizedPhotoSyncError) {
