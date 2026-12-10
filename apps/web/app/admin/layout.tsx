@@ -8,8 +8,8 @@ import { SignOutButton } from './sign-out-button';
  * Everything in this route group needs a signed-in OWNER. The web admin is the owner's tool;
  * workers use the POS app. The API enforces roles on its own too: this only decides what to show.
  *
- * Shell layout (sidebar rail + white top bar) mirrors OneShop POS so the two systems read the
- * same way; the colours stay JogyLink's.
+ * Shell: a sidebar that stays put (sticky, full height, scrolls on its own) and a top bar that
+ * stays put while the page scrolls underneath.
  */
 // The owner admin is private: never list it in search results.
 export const metadata = { robots: { index: false, follow: false } };
@@ -38,7 +38,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader user={{ name: user.name, role: user.role }} signOut={<SignOutButton />} />
-        <main className="flex-1 overflow-x-hidden">{children}</main>
+        <main className="flex-1 overflow-x-clip">{children}</main>
       </div>
     </div>
   );
