@@ -30,6 +30,7 @@ export * from './stock-alert-api';
 // M4 — stock movements and lorry loading
 export * from './stock-movement';
 export * from './lorry-loading';
+export * from './route-reconciliation';
 // M8 — website customers (CRM)
 export * from './web-customer';
 export * from './web-order-feedback';

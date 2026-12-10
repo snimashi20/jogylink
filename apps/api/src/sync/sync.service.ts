@@ -189,6 +189,8 @@ export class SyncService {
          */
         case 'return':
           return await this.ingestReturn(event, uploader.id);
+        case 'route_reconciliation':
+          return defer('Route reconciliation persistence is not available yet');
       }
     } catch (error) {
       return rejectable(error) ? reject(describe(error)) : defer(describe(error));

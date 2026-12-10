@@ -264,4 +264,27 @@ describe('Route API', () => {
       .send({ shopIds: [activeShop.id] });
     expect(disabledTarget.status).toBe(409);
   });
+  it('returns a history-only loading suggestion for an assigned route', async () => {
+    const route = await createRoute('R-LOAD');
+    const shop = await createShop('S-LOAD');
+    const assignment = await http
+      .put(`/api/routes/${route.id}/shops`)
+      .set(auth(ownerToken))
+      .send({ shopIds: [shop.id] });
+    expect(assignment.status).toBe(200);
+
+    expect((await http.get(`/api/routes/${route.id}/loading-suggestion`)).status).toBe(401);
+    const response = await http
+      .get(`/api/routes/${route.id}/loading-suggestion`)
+      .set(auth(workerToken));
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      routeId: route.id,
+      pendingOrdersIncluded: false,
+      suggestions: [],
+    });
+    expect(new Date(response.body.windowStart).getTime()).toBeLessThan(
+      new Date(response.body.windowEnd).getTime(),
+    );
+  });
 });
