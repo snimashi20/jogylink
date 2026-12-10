@@ -134,8 +134,8 @@ export class PayHereService {
     }
     /*
      * PayHere requires an email and sends the card receipt to it, so there is nothing sensible to
-     * invent here. M8's checkout currently allows a null email with paymentMethod 'card', which
-     * makes an order that cannot be paid; raised with them rather than worked around.
+     * invent here. M8's checkout now requires one for paymentMethod 'card' (#61), but orders
+     * placed before that can still hold a null email, so the guard stays.
      */
     if (order.email === null || order.email.trim() === '') {
       throw new BadRequestException(
@@ -156,7 +156,7 @@ export class PayHereService {
         // Our order number: unique, format-checked by the database, and echoed back in the
         // notification, which is what lets a callback find its order again.
         order_id: order.orderNumber,
-        items: `Jogy Foods order ${order.orderNumber}`,
+        items: `Jogy Products order ${order.orderNumber}`,
         currency: ORDER_CURRENCY,
         amount,
         first_name: firstName,

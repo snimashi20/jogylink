@@ -1,20 +1,19 @@
 import Link from 'next/link';
-import { Banknote, MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
+import { Banknote, Mail, MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
 import { WEB_DELIVERY_CHARGE } from '@jogylink/shared';
 import { formatRs } from '../../lib/format';
-import { mapsHref, shopContact, telHref, whatsappHref } from '../../lib/shop-contact';
+import { mailtoHref, mapsHref, shopContact, telHref, whatsappHref } from '../../lib/shop-contact';
 import { WaveEdge } from './shop/decorations';
 
 const linkClass =
   'font-semibold text-primary-foreground underline-offset-4 hover:text-gold hover:underline focus-visible:outline-2 focus-visible:outline-gold';
 
 /**
- * Footer on every public shop page (M8). Address, phone and WhatsApp come from .env and are
- * left out when not set. Our Story and Contact are M2's pages (W10, W11); the links point at the
- * routes they are expected to live at.
+ * Footer on every public shop page (M8 / M2). Address, phone, WhatsApp and email come from
+ * .env via `shopContact()` and are left out when not set.
  */
 export function ShopFooter() {
-  const { phone, whatsapp, address } = shopContact();
+  const { phone, whatsapp, email, address } = shopContact();
 
   return (
     <footer className="mt-20">
@@ -29,8 +28,18 @@ export function ShopFooter() {
               We bring traditional Sri Lankan sweets from trusted local makers to shops,
               supermarkets and your door.
             </p>
-            <nav aria-label="About us" className="mt-4">
+            <nav aria-label="Footer" className="mt-4">
               <ul className="flex flex-col gap-2 text-body">
+                <li>
+                  <Link href="/catalogue" className={linkClass}>
+                    Products
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/gift-packs" className={linkClass}>
+                    Festival &amp; gift packs
+                  </Link>
+                </li>
                 <li>
                   <Link href="/our-story" className={linkClass}>
                     Our Story
@@ -39,6 +48,16 @@ export function ShopFooter() {
                 <li>
                   <Link href="/contact" className={linkClass}>
                     Contact
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/trade-enquiry" className={linkClass}>
+                    Trade enquiry
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/policies" className={linkClass}>
+                    Delivery, returns &amp; privacy
                   </Link>
                 </li>
               </ul>
@@ -65,7 +84,7 @@ export function ShopFooter() {
             </section>
           )}
 
-          {(phone || whatsapp) && (
+          {(phone || whatsapp || email) && (
             <section aria-labelledby="footer-contact">
               <h2 id="footer-contact" className="text-h3 font-bold text-gold">
                 Talk to us
@@ -95,6 +114,15 @@ export function ShopFooter() {
                     </a>
                   </li>
                 )}
+                {email && (
+                  <li className="flex items-center gap-2">
+                    <Mail className="h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
+                    <span className="text-primary-foreground/85">Email</span>
+                    <a href={mailtoHref(email)} className={`${linkClass} break-all`}>
+                      {email}
+                    </a>
+                  </li>
+                )}
               </ul>
             </section>
           )}
@@ -116,7 +144,7 @@ export function ShopFooter() {
               </li>
               <li className="flex items-start gap-2">
                 <Banknote className="mt-0.5 h-5 w-5 shrink-0 text-gold" aria-hidden="true" />
-                <span>Cash on Delivery: pay the courier when it arrives</span>
+                <span>Pay by card online, or in cash to the courier when it arrives</span>
               </li>
             </ul>
           </section>

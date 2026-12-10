@@ -3,6 +3,7 @@ import { checkMarkup } from '../lib/markup';
 import {
   inOrder,
   parseDays,
+  parseWholeDays,
   planExpiryUpdates,
   validateExpiry,
   type ExpiryDays,
@@ -108,4 +109,14 @@ describe('planExpiryUpdates (the API checks the order after EVERY change)', () =
     expect(pairs).toBeGreaterThan(10_000);
     // Checks every case, so it is slow on a busy CI machine. The default 5 s limit was too short.
   }, 60_000);
+});
+
+describe('parseWholeDays', () => {
+  it('accepts whole numbers inside the range, including 0 when the minimum is 0', () => {
+    expect(parseWholeDays('0', 0, 60)).toBe(0);
+    expect(parseWholeDays(' 60 ', 0, 60)).toBe(60);
+    for (const bad of ['', '61', '-1', '2.5', 'x'])
+      expect(parseWholeDays(bad, 0, 60), bad).toBeNull();
+    expect(parseWholeDays('0', 1, 365)).toBeNull();
+  });
 });

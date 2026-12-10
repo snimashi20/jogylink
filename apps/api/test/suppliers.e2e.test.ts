@@ -4,6 +4,7 @@ import { products } from '@jogylink/db';
 import {
   SupplierListResponseSchema,
   SupplierPriceHistoryResponseSchema,
+  SupplierPurchaseCostsReportResponseSchema,
   SupplierResponseSchema,
 } from '@jogylink/shared';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
@@ -116,6 +117,14 @@ describe('Suppliers API (M2)', () => {
     const searched = await t.http.get('/api/suppliers?query=Nimal').set(bearer(ownerToken));
     expect(searched.status).toBe(200);
     expect(SupplierListResponseSchema.parse(searched.body).items.map((x) => x.id)).toEqual([s1.id]);
+
+    const searchedByPhone = await t.http
+      .get('/api/suppliers?query=111%202222')
+      .set(bearer(ownerToken));
+    expect(searchedByPhone.status).toBe(200);
+    expect(SupplierListResponseSchema.parse(searchedByPhone.body).items.map((x) => x.id)).toEqual([
+      s1.id,
+    ]);
 
     const updated = await t.http
       .patch(`/api/suppliers/${s1.id}`)
@@ -252,5 +261,137 @@ describe('Suppliers API (M2)', () => {
     // Deleting supplier with batches must be rejected with 409
     const delUsed = await t.http.delete(`/api/suppliers/${supplier.id}`).set(bearer(ownerToken));
     expect(delUsed.status).toBe(409);
+  });
+
+  it('requires owner auth and aggregates purchase cost by supplier using Colombo date ranges', async () => {
+    expect((await t.http.get('/api/suppliers/analytics/purchase-costs')).status).toBe(401);
+    expect(
+      (await t.http.get('/api/suppliers/analytics/purchase-costs').set(bearer(workerToken))).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await t.http
+          .get('/api/suppliers/analytics/purchase-costs?from=2026-12-10&to=2026-12-01')
+          .set(bearer(ownerToken))
+      ).status,
+    ).toBe(400);
+
+    const supAlpha = SupplierResponseSchema.parse(
+      (
+        await t.http
+          .post('/api/suppliers')
+          .set(bearer(ownerToken))
+          .send({ code: 'SUP-COST-A', name: 'Alpha Sweets', deliveryMethod: 'doorstep' })
+      ).body,
+    );
+    const supBeta = SupplierResponseSchema.parse(
+      (
+        await t.http
+          .post('/api/suppliers')
+          .set(bearer(ownerToken))
+          .send({ code: 'SUP-COST-B', name: 'Beta Confectionery', deliveryMethod: 'courier' })
+      ).body,
+    );
+
+    // 2026-05-31T19:00:00Z = 2026-06-01 00:30:00 +05:30 (Colombo Jun 1) -> inside Jun 1..5 range
+    await t.http.post('/api/batches').set(bearer(ownerToken)).send({
+      batchCode: 'B-COST-1',
+      productId: productAId,
+      supplierId: supAlpha.id,
+      qtyReceived: 40,
+      purchasePrice: 120.25,
+      productionDate: '2026-05-28',
+      expiryDate: '2026-08-28',
+      receivedAt: '2026-05-31T19:00:00Z',
+    });
+
+    // Held batch on Jun 2 -> also included in intake purchase cost and counted in heldBatchCount
+    await t.http.post('/api/batches').set(bearer(ownerToken)).send({
+      batchCode: 'B-COST-2',
+      productId: productBId,
+      supplierId: supAlpha.id,
+      qtyReceived: 10,
+      purchasePrice: 150,
+      productionDate: '2026-05-30',
+      expiryDate: '2026-09-01',
+      held: true,
+      receivedAt: '2026-06-02T10:00:00+05:30',
+    });
+
+    // Beta batch on Jun 3 -> higher total spend (80 * 200.50 = 16040.00 > Alpha 6310.00)
+    await t.http.post('/api/batches').set(bearer(ownerToken)).send({
+      batchCode: 'B-COST-3',
+      productId: productAId,
+      supplierId: supBeta.id,
+      qtyReceived: 80,
+      purchasePrice: 200.5,
+      productionDate: '2026-06-01',
+      expiryDate: '2026-09-10',
+      receivedAt: '2026-06-03T08:30:00+05:30',
+    });
+
+    // Outside Jun 1..Jun 5 range (2026-05-31T18:00:00Z = 2026-05-31 23:30:00 +05:30)
+    await t.http.post('/api/batches').set(bearer(ownerToken)).send({
+      batchCode: 'B-COST-OUT',
+      productId: productBId,
+      supplierId: supBeta.id,
+      qtyReceived: 99,
+      purchasePrice: 100,
+      productionDate: '2026-05-25',
+      expiryDate: '2026-08-25',
+      receivedAt: '2026-05-31T18:00:00Z',
+    });
+
+    const res = await t.http
+      .get('/api/suppliers/analytics/purchase-costs?from=2026-06-01&to=2026-06-05')
+      .set(bearer(ownerToken));
+    expect(res.status).toBe(200);
+
+    const report = SupplierPurchaseCostsReportResponseSchema.parse(res.body);
+    expect(report.from).toBe('2026-06-01');
+    expect(report.to).toBe('2026-06-05');
+    expect(report.rows).toHaveLength(2);
+
+    // Sorted descending by totalPurchaseCost: Beta (16040) before Alpha (6310)
+    expect(report.rows[0]).toMatchObject({
+      supplierId: supBeta.id,
+      supplierCode: 'SUP-COST-B',
+      supplierName: 'Beta Confectionery',
+      batchCount: 1,
+      heldBatchCount: 0,
+      totalUnitsReceived: 80,
+      totalPurchaseCost: 16040,
+      avgUnitCost: 200.5,
+    });
+    expect(report.rows[1]).toMatchObject({
+      supplierId: supAlpha.id,
+      supplierCode: 'SUP-COST-A',
+      supplierName: 'Alpha Sweets',
+      batchCount: 2,
+      heldBatchCount: 1,
+      totalUnitsReceived: 50,
+      totalPurchaseCost: 6310,
+      avgUnitCost: 126.2,
+    });
+    expect(report.totalBatches).toBe(3);
+    expect(report.totalHeldBatches).toBe(1);
+    expect(report.totalUnitsReceived).toBe(130);
+    expect(report.totalPurchaseCost).toBe(22350);
+
+    // Empty date window returns zeroed totals and empty rows
+    const emptyRes = await t.http
+      .get('/api/suppliers/analytics/purchase-costs?from=2025-01-01&to=2025-01-31')
+      .set(bearer(ownerToken));
+    expect(emptyRes.status).toBe(200);
+    expect(SupplierPurchaseCostsReportResponseSchema.parse(emptyRes.body)).toEqual({
+      from: '2025-01-01',
+      to: '2025-01-31',
+      rows: [],
+      totalBatches: 0,
+      totalHeldBatches: 0,
+      totalUnitsReceived: 0,
+      totalPurchaseCost: 0,
+    });
   });
 });

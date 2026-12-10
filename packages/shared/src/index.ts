@@ -13,6 +13,7 @@ export * from './route';
 export * from './sale';
 export * from './credit';
 export * from './web-order';
+export * from './web-order-analytics';
 export * from './sync';
 export * from './payhere';
 export * from './return';
@@ -23,8 +24,11 @@ export * from './fefo';
 export * from './reorder';
 export * from './reorder-api';
 export * from './purchase-order';
+export * from './stock';
 export * from './stock-alert';
 export * from './stock-alert-api';
 // M4 — stock movements and lorry loading
 export * from './stock-movement';
 export * from './lorry-loading';
+// M8 — website customers (CRM)
+export * from './web-customer';

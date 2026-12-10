@@ -19,7 +19,7 @@ Some of this lives in pull requests that are still being reviewed. Once they are
 | Request validation | Zod schemas plus `ZodValidationPipe` | `packages/shared`, `apps/api/src/common` |
 | A real test database | `createTestApp()` (PostgreSQL in memory) | `apps/api/test/helpers/test-app.ts` |
 | Buttons, form fields, dialogs | `@jogylink/ui` (C1, C9, C10) | `packages/ui` |
-| Admin pages: login, nav, session | Next.js app, `(admin)` route group | `apps/web` |
+| Admin pages: login, nav, session | Next.js app, `admin` folder (served at `/admin`) | `apps/web` |
 
 ## 2. Adding an API endpoint
 
@@ -151,8 +151,8 @@ Docker and the dev servers and run again.
 
 ## 8. Building a web screen
 
-- Admin pages go in `apps/web/app/(admin)/<page>/page.tsx`. The layout already requires a signed-in
-  owner and shows the navigation; add your link in `app/(admin)/admin-nav.tsx`.
+- Admin pages go in `apps/web/app/admin/<page>/page.tsx`. The layout already requires a signed-in
+  owner and shows the navigation; add your link in `app/admin/admin-nav.tsx`.
 - The public shop (M8) goes in a separate `(shop)` route group with **no** login.
 - **Read data** in a server component with `apiGet('/path', parse)` (`lib/server-api.ts`).
 - **Change data** from a client component with `callApi('POST', '/path', body)` (`lib/client-api.ts`).
@@ -165,7 +165,7 @@ Docker and the dev servers and run again.
   - `ConfirmDialog`: a destructive action must name the item ("Delete Kalu Dodol 250g?").
 - Colour is never the only signal. Pair it with an icon and a word (see how status is shown on the
   Products and Users screens).
-- Look at the Products screen (`app/(admin)/products`) as a worked example of a list, a form dialog and
+- Look at the Products screen (`app/admin/products`) as a worked example of a list, a form dialog and
   a confirmation.
 
 ## 9. Running it on your machine

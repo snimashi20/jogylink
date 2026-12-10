@@ -18,6 +18,8 @@ export * from './reordering';
 export * from './supplier';
 export * from './batch';
 export * from './product-supplier';
+// M4
+export * from './stock';
 // M4: stock
 // M5: sale, sale_line
 export * from './sale';

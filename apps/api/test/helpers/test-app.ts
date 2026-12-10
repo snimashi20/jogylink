@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
-import type { INestApplication, Type } from '@nestjs/common';
+import type { InjectionToken, INestApplication, Type } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -37,13 +37,18 @@ export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
  * server answers 503 gets that for free.
  */
 export type TestEnvOverrides = Record<string, string>;
+export type TestProviderOverride = { provide: InjectionToken; useValue: unknown };
 
 /**
  * The whole API running in-process on a REAL PostgreSQL engine (PGlite), built from the real
  * migration files and the real seed. Each call gets its own empty database.
  */
 export async function createTestApp(
-  options: { controllers?: Type<unknown>[]; env?: TestEnvOverrides } = {},
+  options: {
+    controllers?: Type<unknown>[];
+    env?: TestEnvOverrides;
+    providerOverrides?: TestProviderOverride[];
+  } = {},
 ) {
   const client = new PGlite();
   const db = drizzle(client);
@@ -56,7 +61,7 @@ export async function createTestApp(
     bcryptRounds: 4,
   });
 
-  const moduleRef: TestingModule = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [AppModule],
     controllers: options.controllers ?? [],
   })
@@ -65,8 +70,13 @@ export async function createTestApp(
     .overrideProvider(DB_POOL)
     .useValue({ end: async () => undefined })
     .overrideProvider(DB)
-    .useValue(db)
-    .compile();
+    .useValue(db);
+
+  for (const override of options.providerOverrides ?? []) {
+    builder.overrideProvider(override.provide).useValue(override.useValue);
+  }
+
+  const moduleRef: TestingModule = await builder.compile();
 
   const app: INestApplication = moduleRef.createNestApplication();
   configureApp(app, testEnv);

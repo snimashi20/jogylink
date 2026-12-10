@@ -3,10 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { WEB_DELIVERY_CHARGE, type WebProduct } from '@jogylink/shared';
+import { WEB_DELIVERY_CHARGE, type PaymentMethod, type WebProduct } from '@jogylink/shared';
 import { Button, FormField } from '@jogylink/ui';
 import { readCart, subtotalCents, writeCart, type CartItem } from '../../../lib/cart';
 import { formatRs } from '../../../lib/format';
+import {
+  forgetDetails,
+  readDetails,
+  rememberOrder,
+  saveDetails,
+  type SavedDetails,
+} from '../../../lib/my-orders';
+import { rememberOrderToken } from '../../../lib/order-token';
 import { placeOrder, type PlaceOrderResult } from './actions';
 
 /** The fields this form renders, so an error elsewhere is not lost (see submit). */
@@ -18,9 +26,16 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Delivery details this device was asked to remember (W8); null until read, or none saved.
+  const [saved, setSaved] = useState<SavedDetails | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  useEffect(() => setItems(readCart().filter((i) => byId.has(i.productId))), [byId]);
+  useEffect(() => {
+    // Read before the cart, so the fields first appear already filled in.
+    setSaved(readDetails());
+    setItems(readCart().filter((i) => byId.has(i.productId)));
+  }, [byId]);
 
   if (items === null)
     return <p className="mt-6 text-body text-muted-foreground">Loading your cart…</p>;
@@ -44,6 +59,17 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
     const value = (k: string) => String(data.get(k) ?? '').trim();
     const optional = (k: string) => value(k) || null;
 
+    /*
+     * PayHere sends the card receipt by email and the API refuses a card order without one, so
+     * this is caught here rather than after the order exists — an order that can never be paid
+     * is worse than a form error.
+     */
+    if (paymentMethod === 'card' && optional('email') === null) {
+      setErrors({ email: 'Enter your email address. The card receipt is sent to it.' });
+      setMessage('Please check the highlighted fields.');
+      return;
+    }
+
     setSubmitting(true);
     setMessage('');
     let result: PlaceOrderResult;
@@ -55,7 +81,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         addressLine: value('addressLine'),
         city: value('city'),
         note: optional('note'),
-        paymentMethod: 'cod',
+        paymentMethod,
         items,
       });
     } catch {
@@ -71,6 +97,35 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
 
     if (result.ok) {
       writeCart([]);
+      // W8: this device remembers the order (token, number, date) for "My orders".
+      rememberOrder({ trackingToken: result.trackingToken, orderNumber: result.orderNumber });
+      // Details are kept only with the customer's tick; unticking forgets them.
+      if (data.get('rememberDetails') === 'on') {
+        saveDetails({
+          customerName: value('customerName'),
+          phone: value('phone'),
+          email: value('email'),
+          addressLine: value('addressLine'),
+          city: value('city'),
+        });
+      } else {
+        forgetDetails();
+      }
+      /*
+       * A card order is remembered above like any other, then handed to PayHere. The W8
+       * bookkeeping is deliberately not inside the card branch: an order the customer paid for
+       * by card belongs in "My orders on this device" just as much as a cash one.
+       */
+      if (paymentMethod === 'card') {
+        /*
+         * Kept for this browser tab only. The token is in the address below as well, but
+         * PayHere's return_url is one fixed address with no order id in it, so the page the
+         * customer lands on afterwards has nothing to go on unless the tab remembered it.
+         */
+        rememberOrderToken(result.trackingToken);
+        router.push(`/checkout/pay/${result.trackingToken}`);
+        return;
+      }
       router.push(`/track/${result.trackingToken}?placed=1`);
       return;
     }
@@ -115,7 +170,9 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
           <span className="tabular-nums">{formatRs(WEB_DELIVERY_CHARGE)}</span>
         </p>
         <p className="mt-2 flex justify-between border-t border-border pt-2 text-body font-semibold">
-          <span>Total to pay on delivery</span>
+          <span>
+            {paymentMethod === 'card' ? 'Total to pay by card' : 'Total to pay on delivery'}
+          </span>
           <span className="tabular-nums">{formatRs(subtotal + WEB_DELIVERY_CHARGE)}</span>
         </p>
       </section>
@@ -126,6 +183,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         </h2>
         <FormField
           name="customerName"
+          defaultValue={saved?.customerName}
           label="Full name"
           required
           autoComplete="name"
@@ -133,6 +191,7 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="phone"
+          defaultValue={saved?.phone}
           label="Mobile number"
           required
           type="tel"
@@ -142,13 +201,22 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="email"
+          defaultValue={saved?.email}
           label="Email"
           type="email"
           autoComplete="email"
+          /* PayHere sends the card receipt by email, so WebOrderInputSchema requires one for a
+             card order (#61). Mark it required as soon as card is picked, rather than letting the
+             server be the first to say so. */
+          required={paymentMethod === 'card'}
+          helperText={
+            paymentMethod === 'card' ? 'Your card receipt from PayHere is sent here.' : undefined
+          }
           error={errors.email}
         />
         <FormField
           name="addressLine"
+          defaultValue={saved?.addressLine}
           label="Address"
           required
           autoComplete="street-address"
@@ -156,12 +224,29 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         />
         <FormField
           name="city"
+          defaultValue={saved?.city}
           label="City"
           required
           autoComplete="address-level2"
           error={errors.city}
         />
         <FormField name="note" label="Note for the courier" error={errors.note} />
+        <label className="flex items-start gap-3 text-body text-foreground">
+          <input
+            type="checkbox"
+            name="rememberDetails"
+            // Off unless this device already remembers them (then unticking forgets them).
+            defaultChecked={saved !== null}
+            className="mt-1 h-5 w-5 accent-primary"
+          />
+          <span>
+            Remember my details on this device
+            <span className="block text-caption text-muted-foreground">
+              Your name, phone, email and address are kept only in this browser, to fill in this
+              form next time. Do not tick this on a shared phone or computer.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section
@@ -171,10 +256,31 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         <h2 id="payment-heading" className="text-h3 font-semibold text-foreground">
           Payment
         </h2>
-        <p className="mt-1 text-body text-foreground">
-          <strong>Cash on delivery.</strong> Pay the courier when your parcel arrives.
-        </p>
-        <p className="mt-1 text-caption text-muted-foreground">Card payment is coming soon.</p>
+        <fieldset className="mt-2">
+          <legend className="sr-only">How would you like to pay?</legend>
+          <div className="flex flex-col gap-2">
+            <PaymentChoice
+              id="pay-cod"
+              checked={paymentMethod === 'cod'}
+              onChange={() => setPaymentMethod('cod')}
+              title="Cash on delivery"
+              detail="Pay the courier when your parcel arrives."
+            />
+            <PaymentChoice
+              id="pay-card"
+              checked={paymentMethod === 'card'}
+              onChange={() => setPaymentMethod('card')}
+              title="Card payment"
+              detail="Visa or Mastercard, through PayHere. You pay on PayHere's own secure page — we never see your card number."
+            />
+          </div>
+        </fieldset>
+        {paymentMethod === 'card' ? (
+          <p className="mt-3 text-caption text-muted-foreground">
+            We place your order first, then send you to PayHere. If the payment does not go through
+            you can try again from your order page — the order is not lost.
+          </p>
+        ) : null}
       </section>
 
       {message && (
@@ -193,12 +299,49 @@ export function CheckoutForm({ products }: { products: WebProduct[] }) {
         loading={submitting}
         loadingLabel="Placing your order…"
       >
-        Place order
+        {paymentMethod === 'card' ? 'Place order and pay by card' : 'Place order'}
       </Button>
       <p className="text-caption text-muted-foreground">
         By placing the order you agree that we use your details only to deliver it and to send you
         order updates.
       </p>
     </form>
+  );
+}
+
+/** One payment option. The whole row is the label, so it is easy to tap on a phone. */
+function PaymentChoice({
+  id,
+  checked,
+  onChange,
+  title,
+  detail,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className={`flex cursor-pointer gap-3 rounded-control border p-3 ${
+        checked ? 'border-brand bg-cream' : 'border-border bg-white'
+      }`}
+    >
+      <input
+        id={id}
+        type="radio"
+        name="paymentMethod"
+        checked={checked}
+        onChange={onChange}
+        className="mt-1 size-5 shrink-0"
+      />
+      <span>
+        <span className="block text-body font-semibold text-charcoal">{title}</span>
+        <span className="block text-caption text-muted-foreground">{detail}</span>
+      </span>
+    </label>
   );
 }

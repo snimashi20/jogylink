@@ -3,6 +3,8 @@ import { ProductsModule } from '../products/products.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SmsModule } from '../sms/sms.module';
 import { OrderSms } from './order-sms';
+import { WebOrderAnalyticsController } from './web-order-analytics.controller';
+import { WebOrderAnalyticsService } from './web-order-analytics.service';
 import { PublicRateLimitGuard, PublicRateLimiter } from './public-rate-limiter';
 import { ShopCatalogueController } from './shop-catalogue.controller';
 import { WebOrdersController } from './web-orders.controller';
@@ -10,8 +12,14 @@ import { WebOrdersService } from './web-orders.service';
 
 @Module({
   imports: [SettingsModule, ProductsModule, SmsModule],
-  controllers: [WebOrdersController, ShopCatalogueController],
-  providers: [WebOrdersService, OrderSms, PublicRateLimiter, PublicRateLimitGuard],
+  controllers: [WebOrdersController, ShopCatalogueController, WebOrderAnalyticsController],
+  providers: [
+    WebOrdersService,
+    WebOrderAnalyticsService,
+    OrderSms,
+    PublicRateLimiter,
+    PublicRateLimitGuard,
+  ],
   // The limiter is exported so other modules' public routes can be counted on the same windows
   // rather than each standing up its own counters: M6's PayHere checkout uses the `track` budget.
   exports: [WebOrdersService, PublicRateLimiter, PublicRateLimitGuard],

@@ -3,8 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReturnResponse, SupplierClaimGroup, SupplierClaimResponse } from '@jogylink/shared';
-import { ClaimsView } from '../app/(admin)/returns/claims/claims-view';
-import { ReturnsView } from '../app/(admin)/returns/returns-view';
+import { ClaimsView } from '../app/admin/returns/claims/claims-view';
+import { ReturnsView } from '../app/admin/returns/returns-view';
 import * as clientApi from '../lib/client-api';
 
 vi.mock('../lib/client-api', async () => {

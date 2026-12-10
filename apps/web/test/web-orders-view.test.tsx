@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebOrderResponse } from '@jogylink/shared';
-import { WebOrdersView } from '../app/(admin)/web-orders/web-orders-view';
+import { WebOrdersView } from '../app/admin/web-orders/web-orders-view';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
@@ -93,9 +93,83 @@ describe('A8 Website orders', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('says there is nothing more to do for a delivered order', () => {
-    render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+  it('says there is nothing more to do for a delivered order whose cash is paid to Jogy', () => {
+    render(
+      <WebOrdersView
+        orders={[order({ status: 'delivered', paymentStatus: 'remitted' })]}
+        total={1}
+      />,
+    );
     expect(screen.getByText(/delivered\. Nothing more to do/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mark cash/ })).toBeNull();
+  });
+
+  describe('COD cash', () => {
+    it('shows where the cash is', () => {
+      render(
+        <WebOrdersView
+          orders={[order()]}
+          total={1}
+          codCash={{
+            toCollect: { orders: 2, amount: 1360 },
+            courierOwes: { orders: 1, amount: 680 },
+            remitted: { orders: 3, amount: 2040 },
+          }}
+        />,
+      );
+      const cash = screen.getByRole('region', { name: 'Cash on delivery' });
+      expect(within(cash).getByText('Rs 1,360.00')).toBeInTheDocument();
+      expect(within(cash).getByText('Courier owes Jogy')).toBeInTheDocument();
+      expect(within(cash).getByText('Rs 680.00')).toBeInTheDocument();
+      expect(within(cash).getByText('3 orders')).toBeInTheDocument();
+    });
+
+    it('offers no cash step before delivery', () => {
+      render(<WebOrdersView orders={[order({ status: 'in_transit' })]} total={1} />);
+      expect(screen.queryByRole('button', { name: /Mark cash/ })).toBeNull();
+    });
+
+    it('marks the cash of a delivered order as collected', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+      expect(screen.getByText(/Record the cash when it comes in/)).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Mark cash collected' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Rs 680.00');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Mark cash collected' }));
+
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('/backend/web-orders/11111111-1111-4111-8111-111111111111/cod-cash');
+      expect(init.method).toBe('PATCH');
+      expect(JSON.parse(String(init.body))).toEqual({ status: 'collected' });
+    });
+
+    it('then marks collected cash as paid to Jogy, and tells the owner who has it', () => {
+      render(
+        <WebOrdersView
+          orders={[order({ status: 'delivered', paymentStatus: 'collected' })]}
+          total={1}
+        />,
+      );
+      const panel = screen.getByRole('region', { name: 'Order WO-2026-00001' });
+      expect(panel).toHaveTextContent('Cash collected by the courier, not yet paid to Jogy');
+      expect(within(panel).getByRole('button', { name: 'Mark cash paid to Jogy' })).toBeVisible();
+    });
+
+    it('explains a refused change', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response('{"message":"x"}', { status: 409 })),
+      );
+      render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Mark cash collected' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Mark cash collected' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/changed somewhere else/);
+    });
   });
 
   it('explains an empty filter', () => {

@@ -1,6 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, count, desc, eq, ilike, like, or, sql } from 'drizzle-orm';
-import { batches, products, suppliers } from '@jogylink/db';
+import { and, count, desc, eq, gt, ilike, inArray, like, or, sql } from 'drizzle-orm';
+import { batches, products, stockBalances, suppliers } from '@jogylink/db';
 import {
   businessDay,
   formatBatchCode,
@@ -10,10 +10,12 @@ import {
   type BatchListResponse,
   type BatchResponse,
   type CreateBatch,
+  type StockValueResponse,
   type UpdateBatch,
 } from '@jogylink/shared';
 import { isUniqueViolation } from '../common/db-errors';
 import { DB, type Db } from '../db/db.module';
+import { STOCK_RECEIPT_PORT, type StockReceiptPort } from '../stock/stock.ports';
 
 /** Transaction-scoped advisory-lock key for concurrent auto batch numbering. */
 const BATCH_CODE_LOCK = 802_002;
@@ -63,7 +65,10 @@ function toBatchResponse(row: JoinedBatchRow): BatchResponse {
 
 @Injectable()
 export class BatchesService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(STOCK_RECEIPT_PORT) private readonly stockReceipt: StockReceiptPort,
+  ) {}
 
   async list(query: BatchListQuery): Promise<BatchListResponse> {
     const filters = [];
@@ -187,6 +192,16 @@ export class BatchesService {
           })
           .returning({ id: batches.id });
 
+        await this.stockReceipt.recordGoodsReceived(
+          {
+            batchId: inserted!.id,
+            productId: input.productId,
+            quantity: input.qtyReceived,
+            recordedBy,
+          },
+          tx,
+        );
+
         return inserted!.id;
       });
     } catch (error) {
@@ -214,6 +229,51 @@ export class BatchesService {
     if (!updated) throw new NotFoundException('Batch not found');
 
     return this.get(updated.id);
+  }
+
+  /**
+   * M2 A1 Dashboard summary: total sellable inventory cost on hand across STORE and LORRY
+   * for active, unheld batches (`batches.held = false`, `stock_balance.quantity > 0`).
+   * Excludes LORRY-QUARANTINE, QUARANTINE, and DISPOSED balances.
+   */
+  async getStockValue(): Promise<StockValueResponse> {
+    const rows = await this.db
+      .select({
+        batchId: stockBalances.batchId,
+        location: stockBalances.location,
+        quantity: stockBalances.quantity,
+        purchasePrice: batches.purchasePrice,
+      })
+      .from(stockBalances)
+      .innerJoin(batches, eq(stockBalances.batchId, batches.id))
+      .where(
+        and(
+          inArray(stockBalances.location, ['STORE', 'LORRY']),
+          eq(batches.held, false),
+          gt(stockBalances.quantity, 0),
+        ),
+      );
+
+    let storeCents = 0;
+    let lorryCents = 0;
+    let totalSellableUnits = 0;
+    const distinctBatches = new Set<string>();
+
+    for (const row of rows) {
+      const valueCents = toCents(Number(row.purchasePrice)) * row.quantity;
+      if (row.location === 'STORE') storeCents += valueCents;
+      else if (row.location === 'LORRY') lorryCents += valueCents;
+      totalSellableUnits += row.quantity;
+      distinctBatches.add(row.batchId);
+    }
+
+    return {
+      sellableStockValue: fromCents(storeCents + lorryCents),
+      storeStockValue: fromCents(storeCents),
+      lorryStockValue: fromCents(lorryCents),
+      totalSellableUnits,
+      activeBatchCount: distinctBatches.size,
+    };
   }
 
   /**

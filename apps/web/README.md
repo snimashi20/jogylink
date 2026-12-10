@@ -1,6 +1,6 @@
 # @jogylink/web
 
-Next.js 15 (App Router) front end. Admin screens will live in the `(admin)` route group and the
+Next.js 15 (App Router) front end. Admin screens will live in the `admin` folder (served at `/admin`) and the
 customer shop in `(shop)`.
 
 - Styling: Tailwind v4, tokens from `@jogylink/ui/tokens.css`.
@@ -21,7 +21,7 @@ password to this app's own `/session` route, which forwards them to the API and 
 in an httpOnly cookie. Pages that need a user call `requireUser()` (`lib/session.ts`); it asks the
 API who the cookie belongs to on every request, so a deactivated account stops working at once.
 
-The `(admin)` pages are for the owner. A worker who signs in here sees a short "this area is for
+The `admin` pages are for the owner. A worker who signs in here sees a short "this area is for
 the owner" message. The API enforces roles itself; this only decides what to show.
 
 Set `API_URL` (see `.env.example`) so the web server can find the API.

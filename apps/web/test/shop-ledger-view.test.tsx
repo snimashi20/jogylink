@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LedgerRow, ShopLedgerResponse } from '@jogylink/shared';
-import { ShopLedgerView } from '../app/(admin)/credit/[shopId]/shop-ledger-view';
+import { ShopLedgerView } from '../app/admin/credit/[shopId]/shop-ledger-view';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));

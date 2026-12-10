@@ -1,3 +1,5 @@
+import type { SettingKey } from '@jogylink/shared';
+
 export type ExpiryKey =
   'expiry_green_min_days' | 'expiry_yellow_min_days' | 'expiry_orange_min_days';
 export type ExpiryDays = Record<ExpiryKey, number>;
@@ -61,4 +63,40 @@ export function planExpiryUpdates(current: ExpiryDays, next: ExpiryDays): Expiry
     return null;
   };
   return attempt(current, changed);
+}
+
+/** A whole number of days between `min` and `max` (inclusive), or null. Used by the number cards. */
+export function parseWholeDays(text: string, min: number, max: number): number | null {
+  const t = text.trim();
+  if (!/^\d{1,4}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= min && n <= max ? n : null;
+}
+
+/** Settings that are a plain list of whole-day numbers, each saved on its own card. */
+export interface DaysField {
+  key: SettingKey;
+  label: string;
+  min: number;
+  max: number;
+}
+
+export const WEBSITE_FRESHNESS_FIELDS: DaysField[] = [
+  { key: 'web_transit_days', label: 'Delivery time (days)', min: 0, max: 60 },
+  { key: 'web_min_customer_use_days', label: 'Days a customer needs to use it', min: 0, max: 365 },
+];
+
+export const REORDER_FIELDS: DaysField[] = [
+  { key: 'reorder_sales_window_days', label: 'Look back at sales for (days)', min: 1, max: 365 },
+  { key: 'reorder_cover_days', label: 'Each order should last (days)', min: 1, max: 365 },
+  {
+    key: 'reorder_min_history_days',
+    label: 'Needs at least this much history (days)',
+    min: 1,
+    max: 365,
+  },
+];
+
+export function daysFieldError(f: DaysField): string {
+  return `Enter a whole number of days from ${f.min} to ${f.max}.`;
 }

@@ -32,6 +32,11 @@ export class BatchesController {
     return this.batches.list(query);
   }
 
+  @Get('analytics/stock-value')
+  stockValue() {
+    return this.batches.getStockValue();
+  }
+
   @Get(':id')
   get(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.batches.get(id);

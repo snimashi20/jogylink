@@ -24,6 +24,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { APP_ENV } from '../src/config/env';
 import { DB, DB_POOL } from '../src/db/db.module';
+import { StockService } from '../src/stock/stock.service';
 import {
   CLOUDINARY_CONFIG,
   PHOTO_BYTE_FETCHER,
@@ -574,6 +575,17 @@ describe('Returns & Supplier Claims API (M7)', () => {
         triggerReason: 'age',
       })
       .expect(201);
+
+    const claimedReturns = await db
+      .select({ id: returns.id })
+      .from(returns)
+      .where(eq(returns.claimId, claimRes.body.id));
+    await db.transaction((tx) =>
+      app.get(StockService).moveReturnsToQuarantine(
+        claimedReturns.map((row) => row.id),
+        tx,
+      ),
+    );
 
     // awaitingClaimOnly=false returns ONLY the 2 claimed rows (not the 1 unlinked awaiting row!)
     const claimedList = await http

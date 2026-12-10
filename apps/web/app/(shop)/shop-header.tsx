@@ -6,6 +6,16 @@ import { ShoppingCart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CART_EVENT, countItems, readCart } from '../../lib/cart';
 
+const NAV_LINKS = [
+  { href: '/shop', label: 'Home' },
+  { href: '/catalogue', label: 'Products' },
+  { href: '/my-orders', label: 'My orders' },
+  { href: '/gift-packs', label: 'Gift packs' },
+  { href: '/our-story', label: 'Our story' },
+  { href: '/contact', label: 'Contact' },
+  { href: '/trade-enquiry', label: 'Trade enquiry' },
+] as const;
+
 export function ShopHeader() {
   const pathname = usePathname();
   const [count, setCount] = useState(0);
@@ -30,23 +40,27 @@ export function ShopHeader() {
         >
           Jogy Products
         </Link>
-        <nav aria-label="Shop" className="flex items-center gap-4 sm:gap-6">
-          <Link
-            href="/shop"
-            aria-current={pathname === '/shop' ? 'page' : undefined}
-            className="text-body font-semibold text-primary-foreground hover:underline"
-          >
-            Home
-          </Link>
-          <Link
-            href="/catalogue"
-            aria-current={pathname === '/catalogue' ? 'page' : undefined}
-            className="text-body font-semibold text-primary-foreground hover:underline"
-          >
-            Products
-          </Link>
+        <nav aria-label="Shop" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {NAV_LINKS.map(({ href, label }) => {
+            const current = pathname === href || pathname?.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={current ? 'page' : undefined}
+                className={
+                  current
+                    ? 'text-body font-semibold text-primary-foreground underline underline-offset-4'
+                    : 'text-body font-semibold text-primary-foreground hover:underline'
+                }
+              >
+                {label}
+              </Link>
+            );
+          })}
           <Link
             href="/cart"
+            aria-current={pathname?.startsWith('/cart') ? 'page' : undefined}
             className="inline-flex items-center gap-2 text-body font-semibold text-primary-foreground hover:underline"
           >
             <ShoppingCart className="h-5 w-5" aria-hidden="true" />

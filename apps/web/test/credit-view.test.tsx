@@ -3,9 +3,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgeingReportResponse, AgeingReportRow } from '@jogylink/shared';
-import { CreditView } from '../app/(admin)/credit/credit-view';
+import { CreditView } from '../app/admin/credit/credit-view';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/credit' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/credit' }));
 
 const buckets = (over: Partial<AgeingReportRow['buckets']> = {}) => ({
   not_due: 0,
@@ -51,7 +51,7 @@ describe('CreditView', () => {
     expect(within(row).getByText(/12 days/)).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'Nimal Stores' })).toHaveAttribute(
       'href',
-      '/credit/11111111-1111-4111-8111-111111111111',
+      '/admin/credit/11111111-1111-4111-8111-111111111111',
     );
   });
 

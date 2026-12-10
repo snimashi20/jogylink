@@ -91,7 +91,7 @@ describe('W1 home page', () => {
       'Order',
       'We pack',
       'Courier delivers',
-      'Pay on delivery',
+      'Pay your way',
     ]);
     expect(how).toHaveTextContent(formatRs(WEB_DELIVERY_CHARGE));
   });
