@@ -103,3 +103,12 @@ export const BatchListResponseSchema = z.object({
   total: z.number().int().nonnegative(),
 });
 export type BatchListResponse = z.infer<typeof BatchListResponseSchema>;
+
+export const StockValueResponseSchema = z.object({
+  sellableStockValue: MoneySchema,
+  storeStockValue: MoneySchema,
+  lorryStockValue: MoneySchema,
+  totalSellableUnits: z.number().int().nonnegative(),
+  activeBatchCount: z.number().int().nonnegative(),
+});
+export type StockValueResponse = z.infer<typeof StockValueResponseSchema>;
