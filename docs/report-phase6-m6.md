@@ -1,4 +1,4 @@
-# Phase 6 — Offline architecture and payment processing
+# Phase 6 — M6: Offline architecture and payment processing
 
 **Module M6 · JogyLink** — the report section for offline sync, the credit ledger and card
 payments. It records what was built, the decisions that shaped it, the alternatives rejected and
@@ -9,12 +9,13 @@ why, and what is still open. Cross-references point at the design documents that
 
 ## 1. The problem this phase answers
 
-Jogy Products sells sweets to village shops from vans. A rider drives a route, bills each shop on
-a handheld, takes part of the money in cash and leaves the rest on credit. Two facts about that
+Jogy Products delivers sweets to retail shops and supermarket outlets by lorry. A worker runs a
+route, bills each shop on a handheld, takes part of the money in cash and leaves the rest on
+credit. Two facts about that
 setting decide the whole architecture:
 
 1. **There is frequently no network.** Not slow — absent, for hours.
-2. **A sale is money that has already changed hands.** By the time a device could tell the rider
+2. **A sale is money that has already changed hands.** By the time a device could tell the worker
    "that did not save", the sweets are on the shelf and the cash is in the bag.
 
 A system that treats a sale as a request to the server, to be confirmed or refused, is therefore
@@ -35,7 +36,7 @@ source without ever double-counting money.**
 ### 2.1 The founding principle: a sale is an immutable fact
 
 The device does not hold "pending requests". It holds facts that have happened, each with an
-identity it generated itself — a uuid, assigned in the van, before any server has seen it.
+identity it generated itself — a uuid, assigned on the lorry, before any server has seen it.
 
 That single decision removes most of the usual distributed-systems difficulty. Because the device
 names the fact, the same fact can be offered to the server any number of times and still be one
@@ -49,7 +50,7 @@ its outbox row, and a queued event cannot refer to a bill that was never stored.
 
 This matters more than it sounds. The common alternative — write the sale, then enqueue it — has a
 failure window of a few milliseconds in which a crash or a dying battery produces a sale that will
-never be uploaded. On a device carried in a van on a hot day, "a few milliseconds, rarely" becomes
+never be uploaded. On a device carried on a lorry all day, "a few milliseconds, rarely" becomes
 "some shop's money, eventually".
 
 ### 2.3 Exactly-once, enforced by the database rather than by code
@@ -78,13 +79,15 @@ A naive sync endpoint answers "accepted" or "rejected". `/sync` answers three wa
 | **Deferred** | We cannot store this *yet*, and that is our fault | Keep queued, retry |
 | **Rejected** | This event is wrong and will never be storable | Stop retrying, show a person |
 
-The middle case is the one that earns its place. Two kinds of event are deferred today: returns,
-because the device writes `v: 1` while M7's schema is at `v: 2`; and sales by weight, because
-M5's `sale_line` has an integer `qty` and no unit, so 250 g priced per kilogram would land as a
-bill a thousand times too big.
+The middle case is the one that earns its place. Two kinds of event are deferred today. **Returns at
+`v: 1`**, which is what the app on the lorry
+still writes: `v: 2` returns are now accepted and stored by M7 together with the shop’s credit
+in one transaction (#79), so only the device half of this remains. And **sales by weight**,
+because M5's `sale_line` has an integer `qty` and no unit of measure, so 250 g priced per
+kilogram would land as a bill a thousand times too big.
 
 Both are gaps on **our** side of a contract between modules. Calling them rejections would tell a
-rider their sale was invalid, and would discard it. Calling them accepted would store a wrong
+worker their sale was invalid, and would discard it. Calling them accepted would store a wrong
 number. Deferring keeps the event safe on the device until the contract catches up, and nothing on
 the device changes when it does. An endpoint that can only accept or reject has to choose between
 lying and losing data.
@@ -100,13 +103,14 @@ is a ledger nobody trusts — which in practice means a ledger nobody uses.
 "Today's sales" and the credit ageing buckets are computed against Asia/Colombo midnight, not UTC
 and not the device clock. A UTC day boundary falls at 05:30 local, which would split a single
 round across two days; and a device whose clock is wrong should not be able to reclassify debt.
-The POS route list applies the same rule to decide whether a shop has been billed "today".
+The POS route list (#86, in review at the time of writing) applies the same rule to decide
+whether a shop has been billed "today".
 
 ### 2.7 Alternatives considered and rejected
 
 **CRDTs** (`docs/sync.md`, "Why not CRDTs"). CRDTs resolve concurrent *edits* to shared state. The
 device never edits shared state: it appends facts it alone authored. Nothing in the domain
-converges — two riders cannot bill the same shop for the same sale — so a CRDT would add a large
+converges — two workers cannot bill the same shop for the same sale — so a CRDT would add a large
 amount of machinery to solve a conflict that cannot occur.
 
 **An off-the-shelf sync library.** The libraries that fit this shape assume either a document
@@ -211,9 +215,11 @@ not to have it.
 ### 4.6 The order exists before the payment
 
 An order is created first, then the customer is sent to PayHere. A customer who abandons the
-gateway page therefore still has an order they can pay from their tracking page, and the owner can
-see it waiting. Holding the order until payment succeeded would lose it on every dropped
-connection — common on mobile data here, and the failure would be invisible to everyone.
+gateway page therefore still has an order, and the owner can see it waiting. The retry button on
+the customer’s own tracking page is added in #80, in review at the time of writing.
+
+Holding the order until payment succeeded would lose it on every dropped connection — common on
+mobile data here, and the failure would be invisible to everyone.
 
 ---
 
@@ -245,12 +251,14 @@ documented divergence rather than an unknown.
    thing §2.5 was meant to prevent. It is confined rather than fixed: the credit ledger is posted
    from the device's own total, so **the shop owes what its receipt says**, and only M5's snapshot
    columns disagree. Tests pin both halves down. The fix is a field on another module's contract.
-2. **Returns are deferred**, pending the device moving to M7's `v: 2` payload. M6's work.
+2. **`v: 1` returns are deferred**, pending the app on the lorry moving to M7’s `v: 2` payload.
+   `v: 2` returns are accepted and stored with the shop’s credit in one transaction (#79). The
+   remaining half is M6’s work.
 3. **Sales by weight are deferred**, pending a unit on `SaleLineInputSchema`.
 4. **No `chargedback` payment status** (§4.3), pending a schema change with M8.
 5. **No route name on the device.** The sync payload carries `routeId` and no label, so the POS
-   route list identifies a round by a short form of its id. Showing an invented "Route 1" to a
-   rider whose owner calls it "Route C" would be worse than showing something ugly.
+   route list (#86) identifies a round by a short form of its id. Showing an invented "Route 1" to a
+   worker whose owner calls it "Route C" would be worse than showing something ugly.
 6. **Unpaid card orders have no timeout** and stay `pending` indefinitely. M8's to decide; the
    notification table means any decision can be reconciled against recorded evidence rather than
    guessed.
