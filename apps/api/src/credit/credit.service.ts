@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { creditEntries, shops } from '@jogylink/db';
 import {
   ageOutstanding,
@@ -279,6 +279,33 @@ export class CreditService {
       totalOutstanding: fromCents(totalOutstanding),
       shops: shopRows,
     };
+  }
+
+  /**
+   * What every shop with ledger history owes right now, in cents, keyed by shop id.
+   *
+   * Summed in the database rather than by loading the entries, because `/sync` asks for this on
+   * behalf of 300 shops at once and the alternative is 300 queries or every credit entry the
+   * business has ever written crossing the wire.
+   *
+   * A shop that has never been billed is absent rather than present as zero — the caller knows
+   * its own shop list, and an absent key and a zero mean the same thing to it. Amounts are
+   * SIGNED: negative means the shop is in credit.
+   */
+  async balancesCents(): Promise<Map<string, Cents>> {
+    const rows = await this.db
+      .select({
+        shopId: creditEntries.shopId,
+        /*
+         * Summed as numeric and cast to text by the driver, so the rupee total arrives exact and
+         * is converted once. Summing cents in JS instead would mean parsing every row.
+         */
+        total: sql<string>`sum(${creditEntries.amount})`,
+      })
+      .from(creditEntries)
+      .groupBy(creditEntries.shopId);
+
+    return new Map(rows.map((row) => [row.shopId, toCents(Number(row.total))]));
   }
 
   /** What one shop owes right now, in cents. */
