@@ -25,7 +25,10 @@ export function PageFrame({ title, range, today, actions, children }: Props) {
       <div className="mt-4">
         <DateRangeSelector value={range} today={today} />
       </div>
-      <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3 print:block print:space-y-4">
+      <div
+        data-pdf-root
+        className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3 print:block print:space-y-4"
+      >
         {children}
       </div>
     </main>
