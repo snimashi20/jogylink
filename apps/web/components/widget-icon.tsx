@@ -9,6 +9,7 @@ import {
   PackageSearch,
   Receipt,
   ShieldAlert,
+  ShoppingBag,
   Truck,
   Undo2,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ const ICONS = {
   'alert-triangle': AlertTriangle,
   undo: Undo2,
   'shield-alert': ShieldAlert,
+  'shopping-bag': ShoppingBag,
 } as const;
 
 export type WidgetIconName = keyof typeof ICONS;

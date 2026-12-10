@@ -13,6 +13,7 @@ export * from './route';
 export * from './sale';
 export * from './credit';
 export * from './web-order';
+export * from './web-order-analytics';
 export * from './sync';
 export * from './payhere';
 export * from './return';
