@@ -71,7 +71,7 @@ export function Sidebar() {
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
 
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex print:hidden">
+    <aside className="sticky top-0 h-screen hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex print:hidden">
       <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-5">
         <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
           J
@@ -81,7 +81,7 @@ export function Sidebar() {
         </span>
       </div>
 
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.map(({ label, icon: Icon, href, section }) => (
           <div key={href}>
             {section ? (
