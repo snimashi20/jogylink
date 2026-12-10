@@ -17,6 +17,7 @@ export default function PosSignaturePromptScreen() {
   const [refusalReason, setRefusalReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reprintMessage, setReprintMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (saleId) {
@@ -77,8 +78,10 @@ export default function PosSignaturePromptScreen() {
 
   async function handleReprint() {
     setError(null);
+    setReprintMessage(null);
     try {
       await printSingleCopySaleReceipt(sale!);
+      setReprintMessage(`Receipt ${sale!.receiptNo} sent to printer spool.`);
     } catch (err) {
       setError((err as Error).message || 'Could not reprint receipt. Check the printer.');
     }
@@ -194,6 +197,12 @@ export default function PosSignaturePromptScreen() {
         {error ? (
           <Text style={{ fontSize: 16, fontWeight: '700', color: posPalette.dangerCrimson }}>
             {error}
+          </Text>
+        ) : null}
+
+        {reprintMessage ? (
+          <Text style={{ fontSize: 16, fontWeight: '700', color: posPalette.freshGreen }}>
+            {reprintMessage}
           </Text>
         ) : null}
 

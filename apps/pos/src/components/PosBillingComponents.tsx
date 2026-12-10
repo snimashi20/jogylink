@@ -54,7 +54,7 @@ export function PosSyncBanner({ pendingCount }: { pendingCount: number }) {
   if (pendingCount <= 0) return null;
   return (
     <View
-      accessibilityRole="status"
+      accessibilityLiveRegion="polite"
       style={{
         backgroundColor: posPalette.watchAmber,
         paddingVertical: 10,
