@@ -5,6 +5,7 @@ import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets
 import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
 import { NewWebsiteOrdersWidget } from '../components/m8-widgets';
+import { StockValueWidget } from '../components/m2-dashboard-widgets';
 import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
@@ -54,7 +55,12 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
   },
   comingSoon('expiring-soon', 'Expiring soon', 'M3', 'calendar-clock', 'act'),
   comingSoon('below-reorder', 'Below reorder level', 'M3', 'package-search', 'watch'),
-  comingSoon('stock-value', 'Stock value on hand', 'M2', 'boxes', 'info'),
+  {
+    id: 'stock-value',
+    title: 'Stock value on hand',
+    owner: 'M2',
+    render: () => <StockValueWidget />,
+  },
   comingSoon('stock-split', 'Stock: store and van', 'M4', 'truck', 'info'),
   {
     id: 'outstanding-credit',
