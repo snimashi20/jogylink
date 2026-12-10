@@ -155,21 +155,32 @@ export class SqlitePosRepository implements PosRepository {
 
     await this.db.transaction(async () => {
       const inserted = await this.db.run(
-        `INSERT INTO "return" (uuid, shop_id, product_id, batch_id, return_unit,
-                               quantity_returned, is_partial, credit_cents, photo_path,
+        `INSERT INTO "return" (uuid, shop_id, product_id, batch_id, sale_uuid, sale_line_no,
+                               return_unit, quantity_returned, units_per_pack, is_partial,
+                               credit_cents, reason, note, photo_path, photo_sha256,
+                               signature_received, signer_name, signature_refused_reason,
                                returned_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (uuid) DO NOTHING;`,
         [
           ret.uuid,
           ret.shopId,
           ret.productId,
           ret.batchId ?? null,
+          ret.saleUuid ?? null,
+          ret.saleLineNo ?? null,
           ret.returnUnit,
           ret.quantityReturned,
+          ret.unitsPerPack ?? null,
           ret.isPartial ? 1 : 0,
           ret.creditCents,
+          ret.reason,
+          ret.note ?? null,
           ret.photoPath ?? null,
+          ret.photoSha256 ?? null,
+          ret.signatureReceived ? 1 : 0,
+          ret.signerName ?? null,
+          ret.signatureRefusedReason ?? null,
           ret.returnedAt.getTime(),
           this.now(),
         ],
@@ -499,18 +510,33 @@ function paymentEvent(payment: PaymentInput) {
   };
 }
 
+/**
+ * The return as M7 receives it: `SyncReturnPayloadSchema` at `v: 2`.
+ *
+ * `photoPath` is NOT sent. It names a file on this device, which means nothing to the server and
+ * nothing to anyone reading the record later; `photoSha256` is what the server re-hashes the
+ * uploaded file against. `supplierId` is not sent either — the server derives it from the batch.
+ */
 function returnEvent(ret: ReturnInput) {
   return {
-    v: 1,
+    v: 2,
     uuid: ret.uuid,
     shopId: ret.shopId,
     productId: ret.productId,
     batchId: ret.batchId ?? null,
+    saleUuid: ret.saleUuid ?? null,
+    saleLineNo: ret.saleLineNo ?? null,
     returnUnit: ret.returnUnit,
     quantityReturned: ret.quantityReturned,
+    unitsPerPack: ret.unitsPerPack ?? null,
     isPartial: ret.isPartial,
     creditCents: ret.creditCents,
-    photoPath: ret.photoPath ?? null,
+    reason: ret.reason,
+    note: ret.note ?? null,
+    photoSha256: ret.photoSha256 ?? null,
+    signatureReceived: ret.signatureReceived,
+    signerName: ret.signerName ?? null,
+    signatureRefusedReason: ret.signatureRefusedReason ?? null,
     returnedAt: ret.returnedAt.toISOString(),
   };
 }
@@ -561,12 +587,72 @@ function validatePayment(payment: PaymentInput): void {
   }
 }
 
+/**
+ * Checked here because of what the server does with a bad return: M7's schema refuses it as a
+ * 400, and `/sync` turns a 400 into a REJECT, which takes the event out of the queue for good.
+ * A return is a credit the shop has already been promised and exists nowhere else, so the one
+ * place to catch an impossible one is before it is written — a thrown error on the lorry, while
+ * the worker and the goods are both still there.
+ *
+ * Each rule below mirrors a refine on `SyncReturnPayloadSchema`; they are the server's rules,
+ * applied early, not a second opinion about them.
+ */
 function validateReturn(ret: ReturnInput): void {
   requireUuid(ret.uuid, 'A return');
   if (!Number.isInteger(ret.quantityReturned) || ret.quantityReturned <= 0) {
     throw new Error(`A return needs a positive whole quantity, got ${ret.quantityReturned}.`);
   }
   requireCents(ret.creditCents, 'A return credit');
+  if (ret.creditCents <= 0) {
+    // The ledger never takes a zero movement, so a zero-credit return has nothing to post.
+    throw new Error(`A return credit must be more than zero, got ${ret.creditCents}.`);
+  }
+
+  const hasSaleUuid = ret.saleUuid != null;
+  const hasSaleLineNo = ret.saleLineNo != null;
+  if (hasSaleUuid !== hasSaleLineNo) {
+    throw new Error(
+      'A return against a bill needs both saleUuid and saleLineNo, or neither: a line number means nothing without its bill.',
+    );
+  }
+
+  if (ret.reason === 'other' && !ret.note?.trim()) {
+    throw new Error('A return with reason "other" needs a note saying what happened.');
+  }
+
+  if (ret.signatureReceived) {
+    if (!ret.signerName?.trim()) {
+      throw new Error('A signed return needs the name of the person who signed.');
+    }
+    if (ret.signatureRefusedReason != null) {
+      throw new Error('A return cannot be both signed and refused.');
+    }
+  } else {
+    if (!ret.signatureRefusedReason?.trim()) {
+      throw new Error('An unsigned return needs the reason the shop would not sign.');
+    }
+    if (ret.signerName != null) {
+      throw new Error('An unsigned return cannot carry a signer name.');
+    }
+  }
+
+  if (ret.returnUnit === 'piece' && ret.isPartial) {
+    if (ret.unitsPerPack == null || ret.unitsPerPack < 2) {
+      throw new Error(
+        'A part-pack return needs the pack size (2 or more) to work out the pro-rata credit.',
+      );
+    }
+    if (ret.quantityReturned >= ret.unitsPerPack) {
+      throw new Error(
+        `A part-pack return of ${ret.quantityReturned} from a pack of ${ret.unitsPerPack} is a ` +
+          'whole pack or more; record it as a whole return instead.',
+      );
+    }
+  } else if (ret.unitsPerPack != null) {
+    throw new Error(
+      'Only a part-pack return carries a pack size; a whole or weight return must omit it.',
+    );
+  }
 }
 
 function requireUuid(uuid: string, what: string): void {
