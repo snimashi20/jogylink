@@ -10,7 +10,11 @@ import {
 } from '@jogylink/shared';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { printSingleCopySaleReceipt } from '../../src/billing/printer';
-import { getPosBillingRepository, type PosShopSummary } from '../../src/billing/repository';
+import {
+  getPosBillingRepository,
+  type PosPaymentMethod,
+  type PosShopSummary,
+} from '../../src/billing/repository';
 import { PosMoneyDisplay, posPalette } from '../../src/components/PosBillingComponents';
 
 function generateClientUuid(): string {
@@ -39,6 +43,7 @@ export default function PosPaymentScreen() {
   const saleIdRef = useRef<string | null>(null);
   const [shop, setShop] = useState<PosShopSummary | null>(null);
   const [mode, setMode] = useState<PaymentType>('part_cash');
+  const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('cash');
   const [paidInput, setPaidInput] = useState<string>('0');
   const [savedSale, setSavedSale] = useState<SaleResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -108,6 +113,7 @@ export default function PosPaymentScreen() {
             signatureReceived: false,
           },
           servedByName,
+          paymentMethod,
         );
         setSavedSale(sale);
       }
@@ -190,6 +196,51 @@ export default function PosPaymentScreen() {
             gap: 12,
           }}
         >
+          <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
+            PAYMENT METHOD FOR AMOUNT COLLECTED
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            {(
+              [
+                { key: 'cash', label: 'CASH' },
+                { key: 'payhere', label: 'PAYHERE' },
+              ] as const
+            ).map((option) => {
+              const active = paymentMethod === option.key;
+              return (
+                <Pressable
+                  key={option.key}
+                  accessibilityRole="button"
+                  disabled={submitting || Boolean(savedSale)}
+                  onPress={() => setPaymentMethod(option.key)}
+                  style={{
+                    flex: 1,
+                    minHeight: 64,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: active ? posPalette.bucketRed : posPalette.charcoal,
+                    backgroundColor: active ? posPalette.bucketRed : posPalette.white,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 8,
+                    opacity: savedSale ? 0.6 : 1,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 16,
+                      fontWeight: '700',
+                      color: active ? posPalette.white : posPalette.charcoal,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
             HOW IS THE SHOP PAYING?
           </Text>

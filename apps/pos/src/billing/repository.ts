@@ -41,11 +41,17 @@ export interface PosSyncStatus {
   lastSyncedAt: Date | null;
 }
 
+export type PosPaymentMethod = 'cash' | 'payhere';
+
 export interface PosBillingRepository {
   getRouteShops(query?: string): Promise<PosShopSummary[]>;
   getShopById(shopId: string): Promise<PosShopSummary | null>;
   getSellableVanCatalog(query?: string): Promise<PosSellableItem[]>;
-  saveSale(input: CreateSale, servedByName: string): Promise<SaleResponse>;
+  saveSale(
+    input: CreateSale,
+    servedByName: string,
+    paymentMethod?: PosPaymentMethod,
+  ): Promise<SaleResponse>;
   confirmSignature(saleId: string, input: string | ConfirmSignature): Promise<SaleResponse>;
   getSaleById(saleId: string): Promise<SaleResponse | null>;
   getSyncStatus(): PosSyncStatus;

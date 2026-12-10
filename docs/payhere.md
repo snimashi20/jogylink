@@ -215,8 +215,8 @@ the order's only secret and these computers get shared.
 - **Settlement.** `settled` is still only reachable by hand. Confirming it automatically needs
   PayHere's Business / Payment Retrieval API and a live merchant account.
 - **Refunds**, which are a portal action today.
-- **In-van card payments.** The device already records `method: 'payhere'` on a payment event (see
-  [sync.md](sync.md)), but taking a card in the van needs PayHere's mobile SDK in the Expo app and
-  a card reader decision. The server side it would report to is the signature verification built
-  here.
+- **In-van card processing.** The POS can record a payment as PayHere after the rider has collected
+  it, but it does not process cards. Taking a card in the van still needs PayHere's mobile SDK in
+  the Expo app and a card reader decision; recording the payment in the ledger is not provider
+  verification.
 - A `chargedback` payment status, if M8 agree to add one.

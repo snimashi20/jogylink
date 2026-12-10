@@ -4,6 +4,7 @@ import type { PosRepository, SaleLineInput, SaleInput } from '../storage';
 import type { SyncEngine } from '../sync/engine';
 import type {
   PosBillingRepository,
+  PosPaymentMethod,
   PosSellableItem,
   PosShopSummary,
   PosSyncStatus,
@@ -20,7 +21,7 @@ import type {
  *
  * ## What it does and does not take over
  *
- * **Writes go to the device first.** A sale, the cash taken with it and a return are saved into
+ * **Writes go to the device first.** A sale, the payment taken with it and a return are saved into
  * SQLite and queued in the outbox before the call returns. That is the whole point: a sale made
  * in a village with no signal is on the disk, survives the battery dying, and goes up by itself
  * when the phone next sees the network.
@@ -91,7 +92,11 @@ export class OutboxBillingRepository implements PosBillingRepository {
 
   // ---- writes: onto this device's disk, then into the queue ----
 
-  async saveSale(input: CreateSale, servedByName: string): Promise<SaleResponse> {
+  async saveSale(
+    input: CreateSale,
+    servedByName: string,
+    paymentMethod: PosPaymentMethod = 'cash',
+  ): Promise<SaleResponse> {
     const uuid = input.id ?? this.newUuid();
     const userId = this.currentUserId();
     const lines = await this.deviceLines(input);
@@ -113,9 +118,7 @@ export class OutboxBillingRepository implements PosBillingRepository {
               uuid: this.newUuid(),
               shopId: input.shopId,
               amountCents: paidCents,
-              // The POS takes cash at the shop; a card payment comes in through PayHere on the
-              // website, never through this screen.
-              method: 'cash' as const,
+              method: paymentMethod,
               receivedAt: input.soldAt ?? this.now(),
             },
           }

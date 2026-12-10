@@ -139,6 +139,17 @@ describe('OutboxBillingRepository', () => {
     expect(await device.getBalance(SHOP)).toBe(10000);
   });
 
+  it('records PayHere as the method for an amount collected with a sale', async () => {
+    const { base } = fakeBase();
+    const repo = build(base);
+
+    await repo.saveSale(createSale({ paidAmount: 200 }), 'Kamal', 'payhere');
+
+    const payment = (await outbox.pending(10)).find((event) => event.type === 'payment');
+    expect(payment?.payload).toMatchObject({ method: 'payhere', amountCents: 20000 });
+    expect(await device.getBalance(SHOP)).toBe(10000);
+  });
+
   it('records no payment event when the shop paid nothing', async () => {
     const { base } = fakeBase();
     const repo = build(base);
