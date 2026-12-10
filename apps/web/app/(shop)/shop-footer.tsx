@@ -55,6 +55,11 @@ export function ShopFooter() {
                     Trade enquiry
                   </Link>
                 </li>
+                <li>
+                  <Link href="/policies" className={linkClass}>
+                    Delivery, returns &amp; privacy
+                  </Link>
+                </li>
               </ul>
             </nav>
           </section>
