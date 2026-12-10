@@ -5,8 +5,11 @@ import '@fontsource-variable/inter';
 import '@fontsource/noto-sans-sinhala/400.css';
 import '@fontsource/noto-sans-sinhala/600.css';
 import './globals.css';
+import { siteUrl } from '../lib/seo';
 
 export const metadata: Metadata = {
+  // Canonical links and Open Graph URLs on the shop pages are made absolute from this.
+  metadataBase: new URL(siteUrl()),
   title: 'JogyLink',
   description: 'Jogy Products: stock, credit and orders in one place.',
 };

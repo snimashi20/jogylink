@@ -2,14 +2,16 @@ import type { Metadata } from 'next';
 import { shopContact } from '../../../lib/shop-contact';
 import { Breadcrumb, StatusChip } from '../shop-ui';
 import { TradeEnquiryForm } from './trade-enquiry-form';
+import { pageMetadata } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Trade Enquiry · Jogy Products',
   description:
     'Enquire about stocking Jogy Products in your retail shop, supermarket, or ordering bulk festival gift packs.',
-};
+  path: '/trade-enquiry',
+});
 
 /**
  * W12 — Trade Enquiry.

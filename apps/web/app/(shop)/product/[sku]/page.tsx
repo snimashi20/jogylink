@@ -7,7 +7,14 @@ import { formatRs } from '../../../../lib/format';
 import { publicGet } from '../../../../lib/public-api';
 import { shopContact, telHref } from '../../../../lib/shop-contact';
 import { withPhotos } from '../../../../lib/shop-images';
-import { isSoldOnline, type ShopProduct } from '../../../../lib/shop-products';
+import {
+  breadcrumbJsonLd,
+  jsonLd,
+  pageMetadata,
+  productJsonLd,
+  siteUrl,
+} from '../../../../lib/seo';
+import { isSoldOnline, productHref, type ShopProduct } from '../../../../lib/shop-products';
 import { Breadcrumb, ProductIllustration } from '../../shop-ui';
 import { AddToCartPanel } from './add-to-cart-panel';
 
@@ -33,11 +40,14 @@ async function findProduct(sku: string): Promise<ShopProduct | null> {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await findProduct((await params).sku);
-  if (!product) return { title: 'Product not found · Jogy Products' };
-  return {
+  if (!product) return { title: 'Product not found · Jogy Products', robots: { index: false } };
+  return pageMetadata({
     title: `${product.name} · Jogy Products`,
-    description: `${product.name}, a traditional Sri Lankan sweet from Jogy Products.`,
-  };
+    description: isSoldOnline(product)
+      ? `${product.name}, a traditional Sri Lankan sweet from trusted local makers. Order online from Jogy Products, delivered by courier.`
+      : `${product.name}, a traditional Sri Lankan sweet from Jogy Products. Call or WhatsApp to order.`,
+    path: productHref(product.sku),
+  });
 }
 
 /** W3 — Product details. Retail price only; the wholesale price is never sent to this page. */
@@ -47,9 +57,23 @@ export default async function ProductPage({ params }: Props) {
 
   const soldOnline = isSoldOnline(product);
   const { phone } = shopContact();
+  const base = siteUrl();
+  const url = `${base}${productHref(product.sku)}`;
+  const structuredData = [
+    productJsonLd(product, { url, soldOnline }),
+    breadcrumbJsonLd([
+      { name: 'Home', url: `${base}/shop` },
+      { name: 'Products', url: `${base}/catalogue` },
+      { name: product.name, url },
+    ]),
+  ];
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(structuredData) }}
+      />
       <Breadcrumb items={[{ label: 'Products', href: '/catalogue' }, { label: product.name }]} />
 
       <div className="mt-6 grid gap-8 md:grid-cols-2">

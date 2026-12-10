@@ -18,6 +18,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/returns/claims': 'Supplier claims',
   '/admin/credit': 'Credit',
   '/admin/web-orders': 'Website orders',
+  '/admin/customers': 'Customers',
   '/admin/shops': 'Shops',
   '/admin/routes': 'Routes',
   '/admin/reports': 'Reports',

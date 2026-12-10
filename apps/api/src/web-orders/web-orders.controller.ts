@@ -12,11 +12,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  WebOrderCodCashUpdateSchema,
   WebOrderCourierUpdateSchema,
   WebOrderCreateSchema,
   WebOrderListQuerySchema,
   WebOrderStatusUpdateSchema,
   WebOrderTrackQuerySchema,
+  type CodCashSummaryResponse,
+  type WebOrderCodCashUpdate,
   type WebOrderCourierUpdate,
   type WebOrderCreate,
   type WebOrderCreatedResponse,
@@ -40,6 +43,8 @@ import { WebOrdersService } from './web-orders.service';
  *   GET   /api/web-orders/:id           owner    one order (A8)
  *   PATCH /api/web-orders/:id/status    owner    move the order on (A8)
  *   PATCH /api/web-orders/:id/courier   owner    correct courier details after handover (A8)
+ *   GET   /api/web-orders/cod-cash      owner    COD cash: to collect, owed by courier, paid (A8)
+ *   PATCH /api/web-orders/:id/cod-cash  owner    mark COD cash collected, then paid to Jogy (A8)
  */
 @Controller('web-orders')
 export class WebOrdersController {
@@ -75,6 +80,13 @@ export class WebOrdersController {
     return this.orders.list(query);
   }
 
+  // Declared before ':id' so "cod-cash" is never read as an order id.
+  @Roles('owner')
+  @Get('cod-cash')
+  codCash(): Promise<CodCashSummaryResponse> {
+    return this.orders.codCashSummary();
+  }
+
   @Roles('owner')
   @Get(':id')
   get(@Param('id', new ParseUUIDPipe()) id: string): Promise<WebOrderResponse> {
@@ -97,5 +109,14 @@ export class WebOrdersController {
     @Body(new ZodValidationPipe(WebOrderCourierUpdateSchema)) body: WebOrderCourierUpdate,
   ): Promise<WebOrderResponse> {
     return this.orders.updateCourier(id, body);
+  }
+
+  @Roles('owner')
+  @Patch(':id/cod-cash')
+  updateCodCash(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(WebOrderCodCashUpdateSchema)) body: WebOrderCodCashUpdate,
+  ): Promise<WebOrderResponse> {
+    return this.orders.updateCodCash(id, body);
   }
 }

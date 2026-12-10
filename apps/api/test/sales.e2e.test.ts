@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { products } from '@jogylink/db';
+import { batches, products, suppliers } from '@jogylink/db';
 import { SaleResponseSchema, SalesSummaryResponseSchema } from '@jogylink/shared';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
@@ -216,5 +216,111 @@ describe('M5 — Sales, Receipt & Signature API', () => {
       .get('/api/sales/analytics/products?to=2026-02-31')
       .set(bearer(workerToken));
     expect(badProducts.status).toBe(400);
+  });
+
+  it('honours offline unitPriceCents & weight lines (#57), resolves M2 batch purchasePrice, and blocks held/expired batches', async () => {
+    const [supplier] = await t.db
+      .insert(suppliers)
+      .values({
+        code: 'SUP-M5-1',
+        name: 'M5 Test Producer',
+        deliveryMethod: 'doorstep',
+      })
+      .returning({ id: suppliers.id });
+
+    const [safeBatch] = await t.db
+      .insert(batches)
+      .values({
+        batchCode: 'B-M5-SAFE-01',
+        productId: kaluDodolId,
+        supplierId: supplier!.id,
+        qtyReceived: 100,
+        purchasePrice: '112.50',
+        productionDate: '2026-01-01',
+        expiryDate: '2099-12-31',
+        held: false,
+      })
+      .returning({ id: batches.id });
+
+    const [heldBatch] = await t.db
+      .insert(batches)
+      .values({
+        batchCode: 'B-M5-HELD-01',
+        productId: kaluDodolId,
+        supplierId: supplier!.id,
+        qtyReceived: 50,
+        purchasePrice: '110.00',
+        productionDate: '2026-01-01',
+        expiryDate: '2099-12-31',
+        held: true,
+      })
+      .returning({ id: batches.id });
+
+    // 1. Real M2 batch cost + offline printed unitPriceCents snapshot (Rs 140.00 instead of catalog Rs 150.00)
+    const snapshotRes = await t.http
+      .post('/api/sales')
+      .set(bearer(workerToken))
+      .send({
+        shopId,
+        lines: [
+          {
+            productId: kaluDodolId,
+            batchId: safeBatch!.id,
+            batchCode: 'B-M5-SAFE-01',
+            qty: 5,
+            priceType: 'wholesale',
+            unitPriceCents: 14000,
+          },
+        ],
+        previousBalance: 0,
+        paidAmount: 700,
+      });
+    expect(snapshotRes.status).toBe(201);
+    expect(snapshotRes.body.goodsTotal).toBe(700);
+    expect(snapshotRes.body.lines[0].unitPrice).toBe(140);
+    expect(snapshotRes.body.lines[0].unitCost).toBe(112.5);
+
+    // 2. Weight-sold line: 250g at Rs 800.00/kg = Rs 200.00 (not 250 * 800)
+    const weightRes = await t.http
+      .post('/api/sales')
+      .set(bearer(workerToken))
+      .send({
+        shopId,
+        lines: [
+          {
+            productId: aluwaId,
+            batchCode: 'B-WEIGHT-01',
+            qty: 250,
+            unitType: 'weight',
+            priceType: 'wholesale',
+            unitPriceCents: 80000,
+          },
+        ],
+        previousBalance: 0,
+        paidAmount: 200,
+      });
+    expect(weightRes.status).toBe(201);
+    expect(weightRes.body.goodsTotal).toBe(200);
+    expect(weightRes.body.lines[0].lineTotal).toBe(200);
+
+    // 3. Held / blocked batch must be rejected with 400
+    const blockedRes = await t.http
+      .post('/api/sales')
+      .set(bearer(workerToken))
+      .send({
+        shopId,
+        lines: [
+          {
+            productId: kaluDodolId,
+            batchId: heldBatch!.id,
+            batchCode: 'B-M5-HELD-01',
+            qty: 2,
+            priceType: 'wholesale',
+          },
+        ],
+        previousBalance: 0,
+        paidAmount: 300,
+      });
+    expect(blockedRes.status).toBe(400);
   });
 });

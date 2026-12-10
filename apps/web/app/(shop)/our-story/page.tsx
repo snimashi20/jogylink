@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Award, ShieldCheck, Store, Users } from 'lucide-react';
 import { Breadcrumb, StatusChip } from '../shop-ui';
+import { pageMetadata } from '../../../lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Our Story · Jogy Products',
   description:
     'Jogy Products is a sweets distributor in Thelwatta, Hikkaduwa buying traditional Sri Lankan sweets from local suppliers and producers.',
-};
+  path: '/our-story',
+});
 
 const PILLARS = [
   {
