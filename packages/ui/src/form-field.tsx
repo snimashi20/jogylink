@@ -1,3 +1,5 @@
+'use client';
+
 import { Check, Eye, EyeOff, TriangleAlert } from 'lucide-react';
 import { forwardRef, useId, useState, type InputHTMLAttributes } from 'react';
 
