@@ -4,12 +4,14 @@ import { Gift, PackageCheck, Sparkles, Truck } from 'lucide-react';
 import { WEB_DELIVERY_CHARGE } from '@jogylink/shared';
 import { Breadcrumb, StatusChip } from '../shop-ui';
 import { formatRs } from '../../../lib/format';
+import { pageMetadata } from '../../../lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Festival & Gift Packs · Jogy Products',
   description:
     'Seasonal Sri Lankan sweet assortments, family gift boxes, and custom bulk festival packs from Jogy Products.',
-};
+  path: '/gift-packs',
+});
 
 const GIFT_COLLECTIONS = [
   {

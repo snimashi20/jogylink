@@ -17,6 +17,7 @@ import {
   Route as RouteIcon,
   BarChart3,
   Users,
+  UserRound,
   Settings,
   Wallet,
   BookOpenText,
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, href: '/admin/dashboard' },
 
   { label: 'Website orders', icon: ShoppingBag, href: '/admin/web-orders', section: 'Sales' },
+  { label: 'Customers', icon: UserRound, href: '/admin/customers' },
   { label: 'Credit', icon: Wallet, href: '/admin/credit' },
 
   { label: 'Products', icon: Package, href: '/admin/products', section: 'Inventory' },

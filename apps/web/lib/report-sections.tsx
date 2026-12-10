@@ -4,6 +4,7 @@ import { CreditAgeingSection } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { PurchaseBySupplierSection } from '../components/m2-report-section';
 import { SellersAndProfitSection } from '../components/m5-report-section';
+import { ChannelProfitSection } from '../components/m8-widgets';
 import { UnrecoveredClaimsSection } from '../components/returns-widgets';
 
 /** Same idea as dashboard-widgets.tsx: each member replaces their placeholder with a real section. */
@@ -47,5 +48,11 @@ export const REPORT_SECTIONS: ReportSection[] = [
     title: 'Loss from unrecovered claims',
     owner: 'M7',
     render: (range) => <UnrecoveredClaimsSection range={range} />,
+  },
+  {
+    id: 'channel-profit',
+    title: 'Profit split by channel',
+    owner: 'M8',
+    render: (range) => <ChannelProfitSection range={range} />,
   },
 ];

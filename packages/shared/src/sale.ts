@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type Cents, fromCents, MoneySchema, toCents } from './money';
 import { resolveRetailPriceCents } from './pricing';
+import { UnitTypeSchema } from './product';
 
 export const DEFAULT_ROUTE_CYCLE_DAYS = 14;
 export const DEFAULT_ESTIMATED_COST_RATIO = 0.8;
@@ -21,11 +22,16 @@ export const SaleLineInputSchema = z.object({
   productId: z.string().uuid(),
   batchId: z.string().uuid().nullable().optional(),
   batchCode: z.string().trim().min(1).max(64),
+  /** Pieces, or grams when `unitType === 'weight'`. */
   qty: z.number().int().positive(),
+  unitType: UnitTypeSchema.optional(),
   priceType: PriceTypeSchema.default('wholesale'),
+  /** Optional printed unit price snapshot in integer cents (Issue #57: keeps offline receipt = DB). */
+  unitPriceCents: z.number().int().nonnegative().optional(),
   /** Optional unit cost snapshot from batch intake (A3) for cost-basis profit reporting */
   unitCost: MoneySchema.optional(),
 });
+
 export type SaleLineInput = z.infer<typeof SaleLineInputSchema>;
 
 export const ReturnDeductionInputSchema = z.object({

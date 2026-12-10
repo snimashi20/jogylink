@@ -21,6 +21,7 @@ import { SuppliersModule } from './suppliers/suppliers.module';
 import { StockModule } from './stock/stock.module';
 import { SyncModule } from './sync/sync.module';
 import { UsersModule } from './users/users.module';
+import { WebCustomersModule } from './web-customers/web-customers.module';
 import { WebOrdersModule } from './web-orders/web-orders.module';
 
 @Module({
@@ -48,6 +49,7 @@ import { WebOrdersModule } from './web-orders/web-orders.module';
     ReorderingModule,
     StockAlertsModule,
     ReturnsModule,
+    WebCustomersModule,
   ],
   controllers: [HealthController],
 })

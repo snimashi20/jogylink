@@ -59,9 +59,11 @@ export const metadata: Metadata = {
     'Sri Lankan sweets',
     'cash on delivery',
   ],
+  alternates: { canonical: '/shop' },
   openGraph: {
     type: 'website',
     siteName: 'Jogy Products',
+    url: '/shop',
     title: HEADLINE,
     description: DESCRIPTION,
     locale: 'en_LK',
