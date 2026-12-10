@@ -84,9 +84,7 @@ export class RoutesService {
    * History-only suggestion for one route visit. Uses completed, non-reversed sales from the
    * trailing seven days as one run's demand. Pending shop orders are not modeled yet and are zero.
    */
-  async loadingSuggestion(
-    id: string,
-  ): Promise<{
+  async loadingSuggestion(id: string): Promise<{
     routeId: string;
     windowStart: Date;
     windowEnd: Date;
