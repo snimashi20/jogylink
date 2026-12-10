@@ -73,6 +73,21 @@ function courierText(order: OrderRow, trackUrl: string, verb: string, short: str
   );
 }
 
+/** Sent when the owner marks a customer's problem as settled (A8, "Record a problem"). */
+export function problemDoneSmsText(
+  orderNumber: string,
+  problem: { resolution: 'refund' | 'replacement'; refundAmount: number | null },
+): string {
+  if (problem.resolution === 'refund') {
+    const amount = (problem.refundAmount ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `Jogy Products: we have refunded Rs ${amount} for order ${orderNumber}. Sorry for the trouble, and thank you for telling us.`;
+  }
+  return `Jogy Products: a replacement for order ${orderNumber} is on its way to you, free of charge. Sorry for the trouble.`;
+}
+
 /**
  * Sends the order SMS AFTER the change is saved, and never makes the order fail:
  * a gateway problem is logged, not thrown.
@@ -98,6 +113,14 @@ export class OrderSms {
   /** The SMS for a courier correction (see courierChangedSmsText). */
   async notifyCourierChanged(order: OrderRow): Promise<void> {
     await this.send(order, () => courierChangedSmsText(order, this.trackUrl(order)));
+  }
+
+  /** The customer's problem with a delivered order is settled (refund sent or replacement sent). */
+  async notifyProblemDone(
+    order: OrderRow,
+    problem: { resolution: 'refund' | 'replacement'; refundAmount: number | null },
+  ): Promise<void> {
+    await this.send(order, () => problemDoneSmsText(order.orderNumber, problem));
   }
 
   /**

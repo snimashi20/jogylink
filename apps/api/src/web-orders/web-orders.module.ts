@@ -9,14 +9,22 @@ import { PublicRateLimitGuard, PublicRateLimiter } from './public-rate-limiter';
 import { ShopCatalogueController } from './shop-catalogue.controller';
 import { WebOrdersController } from './web-orders.controller';
 import { WebOrderFeedbackService } from './web-order-feedback.service';
+import { WebOrderProblemsController } from './web-order-problems.controller';
+import { WebOrderProblemsService } from './web-order-problems.service';
 import { WebOrdersService } from './web-orders.service';
 
 @Module({
   imports: [SettingsModule, ProductsModule, SmsModule],
-  controllers: [WebOrdersController, ShopCatalogueController, WebOrderAnalyticsController],
+  controllers: [
+    WebOrdersController,
+    ShopCatalogueController,
+    WebOrderAnalyticsController,
+    WebOrderProblemsController,
+  ],
   providers: [
     WebOrdersService,
     WebOrderFeedbackService,
+    WebOrderProblemsService,
     WebOrderAnalyticsService,
     OrderSms,
     PublicRateLimiter,

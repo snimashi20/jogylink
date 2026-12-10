@@ -130,7 +130,11 @@ describe('A8 Website orders', () => {
     });
 
     it('marks the cash of a delivered order as collected', async () => {
-      const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+      // A delivered order also loads its customer problems (GET), so answer each call fresh.
+      const fetchMock = vi.fn(
+        async (url: string, _init?: RequestInit) =>
+          new Response(String(url).endsWith('/problems') ? '[]' : '{}', { status: 200 }),
+      );
       vi.stubGlobal('fetch', fetchMock);
       render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
       expect(screen.getByText(/Record the cash when it comes in/)).toBeInTheDocument();
@@ -141,7 +145,9 @@ describe('A8 Website orders', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Mark cash collected' }));
 
       await waitFor(() => expect(refresh).toHaveBeenCalled());
-      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const [url, init] = fetchMock.mock.calls.find(
+        ([, i]) => (i as RequestInit | undefined)?.method === 'PATCH',
+      ) as unknown as [string, RequestInit];
       expect(url).toBe('/backend/web-orders/11111111-1111-4111-8111-111111111111/cod-cash');
       expect(init.method).toBe('PATCH');
       expect(JSON.parse(String(init.body))).toEqual({ status: 'collected' });

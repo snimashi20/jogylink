@@ -20,6 +20,7 @@ import { ORDER_STEPS, PAYMENT_LABELS, trackerFor } from '../../../lib/order-trac
 import { ACTION_LABELS, isNegative, STATUS_LABELS } from '../../../lib/web-order-labels';
 import { CodCashDialog, COD_CASH_ACTIONS } from './cod-cash-dialog';
 import { CourierEditDialog } from './courier-edit-dialog';
+import { OrderProblems } from './order-problems';
 import { StatusChangeDialog } from './status-change-dialog';
 
 type Props = {
@@ -291,6 +292,8 @@ export function WebOrdersView({ orders, total, status, codCash }: Props) {
               </Button>
             )}
           </div>
+
+          <OrderProblems key={selected.id} order={selected} onNotice={setNotice} />
 
           {editingCourier && (
             <CourierEditDialog

@@ -12,6 +12,7 @@ export * from './payhere-notification';
 // M8
 export * from './web-order';
 export * from './web-order-feedback';
+export * from './web-order-problem';
 // M3
 export * from './product-stock-policy';
 export * from './reordering';
