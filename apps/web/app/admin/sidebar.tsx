@@ -11,6 +11,7 @@ import {
   Boxes,
   BellRing,
   ClipboardList,
+  CreditCard,
   ShoppingBag,
   Store,
   Truck,
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, href: '/admin' },
 
   { label: 'Website orders', icon: ShoppingBag, href: '/admin/web-orders', section: 'Sales' },
+  { label: 'PayHere reconciliation', icon: CreditCard, href: '/admin/payhere-reconciliation' },
   { label: 'Sales & receipts', icon: ReceiptText, href: '/admin/sales' },
   { label: 'Customers', icon: UserRound, href: '/admin/customers' },
   { label: 'Credit', icon: Wallet, href: '/admin/credit' },

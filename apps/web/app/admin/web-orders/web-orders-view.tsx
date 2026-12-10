@@ -117,6 +117,12 @@ export function WebOrdersView({ orders, total, status, codCash }: Props) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <h1 className="text-h1 font-bold">Website orders</h1>
+      <Link
+        href="/admin/payhere-reconciliation"
+        className="text-body font-semibold text-brand underline"
+      >
+        Review PayHere payments
+      </Link>
       <p className="mt-1 text-body text-stone">
         {total} {total === 1 ? 'order' : 'orders'}
         {status ? ` that are ${STATUS_LABELS[status].toLowerCase()}` : ''}. Choose an order to move
