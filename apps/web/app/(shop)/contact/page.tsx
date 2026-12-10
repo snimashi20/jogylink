@@ -9,14 +9,16 @@ import {
   whatsappHref,
 } from '../../../lib/shop-contact';
 import { Breadcrumb, StatusChip } from '../shop-ui';
+import { pageMetadata } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Contact · Jogy Products',
   description:
     'Customer support, online order tracking guidance, and trade enquiry channels for Jogy Products.',
-};
+  path: '/contact',
+});
 
 /**
  * W11 — Contact page.
