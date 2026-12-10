@@ -4,6 +4,7 @@ import { WidgetCard } from '../components/widget-card';
 import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
+import { NewWebsiteOrdersWidget } from '../components/m8-widgets';
 import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
@@ -78,5 +79,11 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     title: 'Value in quarantine',
     owner: 'M7',
     render: () => <QuarantineValueWidget />,
+  },
+  {
+    id: 'new-website-orders',
+    title: 'New website orders',
+    owner: 'M8',
+    render: (range) => <NewWebsiteOrdersWidget range={range} />,
   },
 ];
