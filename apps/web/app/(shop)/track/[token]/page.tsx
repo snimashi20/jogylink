@@ -3,9 +3,11 @@ import Link from 'next/link';
 import {
   PAYHERE_PAYABLE_FROM,
   TrackingTokenSchema,
+  WebOrderFeedbackStateSchema,
   WebOrderTrackResponseSchema,
 } from '@jogylink/shared';
 import { publicGet } from '../../../../lib/public-api';
+import { FeedbackForm } from './feedback-form';
 import { TrackedOrder } from './tracked-order';
 
 // The link is private to the customer: keep it out of search engines.
@@ -30,6 +32,15 @@ export default async function TrackPage({ params, searchParams }: Props) {
         WebOrderTrackResponseSchema.parse,
       )
     : ({ kind: 'not-found' } as const);
+
+  // M8 CRM: a delivered order can be rated once. If this fails, the order still shows.
+  const feedback =
+    valid.success && result.kind === 'ok' && result.data.status === 'delivered'
+      ? await publicGet(
+          `/web-orders/feedback?token=${encodeURIComponent(valid.data)}`,
+          WebOrderFeedbackStateSchema.parse,
+        ).catch(() => null)
+      : null;
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
@@ -75,6 +86,13 @@ export default async function TrackPage({ params, searchParams }: Props) {
                   : 'Pay now by card'}
               </Link>
             </p>
+          ) : null}
+          {valid.success && feedback?.kind === 'ok' ? (
+            <FeedbackForm
+              token={valid.data}
+              canGiveFeedback={feedback.data.canGiveFeedback}
+              feedback={feedback.data.feedback}
+            />
           ) : null}
         </>
       )}

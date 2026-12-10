@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { notInArray } from 'drizzle-orm';
-import { webOrders } from '@jogylink/db';
+import { count, desc, eq, notInArray } from 'drizzle-orm';
+import { webOrderFeedback, webOrders } from '@jogylink/db';
 import {
   fromCents,
   toCents,
   type WebCustomer,
   type WebCustomerListResponse,
+  type FeedbackSummaryResponse,
 } from '@jogylink/shared';
 import { DB, type Db } from '../db/db.module';
 
@@ -89,6 +90,39 @@ export class WebCustomersService {
       repeatRatePercent:
         customers.length > 0 ? Number(((repeatCustomers / customers.length) * 100).toFixed(1)) : 0,
       averageSpent: customers.length > 0 ? fromCents(Math.round(totalCents / customers.length)) : 0,
+    };
+  }
+
+  /** M8 CRM: what customers said about their delivered orders. Newest first. */
+  async feedback(): Promise<FeedbackSummaryResponse> {
+    const [rows, [delivered]] = await Promise.all([
+      this.db
+        .select({
+          rating: webOrderFeedback.rating,
+          comment: webOrderFeedback.comment,
+          createdAt: webOrderFeedback.createdAt,
+          orderNumber: webOrders.orderNumber,
+          customerName: webOrders.customerName,
+          phone: webOrders.phone,
+        })
+        .from(webOrderFeedback)
+        .innerJoin(webOrders, eq(webOrders.id, webOrderFeedback.webOrderId))
+        .orderBy(desc(webOrderFeedback.createdAt)),
+      this.db.select({ n: count() }).from(webOrders).where(eq(webOrders.status, 'delivered')),
+    ]);
+
+    const starCounts = [0, 0, 0, 0, 0];
+    let sum = 0;
+    for (const r of rows) {
+      starCounts[r.rating - 1]! += 1;
+      sum += r.rating;
+    }
+    return {
+      averageRating: rows.length > 0 ? Number((sum / rows.length).toFixed(1)) : 0,
+      ratedOrders: rows.length,
+      deliveredOrders: Number(delivered?.n ?? 0),
+      starCounts,
+      recent: rows.slice(0, 50).map((r) => ({ ...r, phone: localPhone(r.phone) })),
     };
   }
 }
