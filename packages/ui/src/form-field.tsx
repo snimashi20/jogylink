@@ -1,5 +1,5 @@
-import { Check, TriangleAlert } from 'lucide-react';
-import { forwardRef, useId, type InputHTMLAttributes } from 'react';
+import { Check, Eye, EyeOff, TriangleAlert } from 'lucide-react';
+import { forwardRef, useId, useState, type InputHTMLAttributes } from 'react';
 
 /**
  * C9 — Form Field (UI Design Guide, section 5).
@@ -10,6 +10,8 @@ import { forwardRef, useId, type InputHTMLAttributes } from 'react';
  *    HOW to fix it: "Enter a 10-digit phone number starting with 0", not "Invalid input".
  *  - A validated entry can show a green tick (`success`).
  *  - 44px high on the web.
+ *
+ * A `type="password"` field gets an eye button that shows or hides what was typed.
  *
  * Works with react-hook-form: `<FormField label="SKU" {...register('sku')} />`.
  * Forms should use noValidate and let Zod produce the messages.
@@ -32,6 +34,9 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
   const helperId = `${inputId}-helper`;
   const errorId = `${inputId}-error`;
   const showSuccess = success && !error;
+  const isPassword = rest.type === 'password';
+  const [revealed, setRevealed] = useState(false);
+  const inputType = isPassword && revealed ? 'text' : rest.type;
   const describedBy = error ? errorId : helperText ? helperId : undefined;
 
   return (
@@ -57,15 +62,32 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
             'placeholder:text-stone',
             'outline-offset-0 focus:outline-2 focus:outline-brand',
             error ? 'border-alarm' : 'border-sand',
-            showSuccess ? 'pr-10' : '',
+            showSuccess || isPassword ? 'pr-10' : '',
             'disabled:cursor-not-allowed disabled:bg-sand disabled:text-stone',
             className ?? '',
           ]
             .filter(Boolean)
             .join(' ')}
           {...rest}
+          type={inputType}
         />
-        {showSuccess && (
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setRevealed((v) => !v)}
+            aria-label={revealed ? 'Hide password' : 'Show password'}
+            aria-pressed={revealed}
+            disabled={rest.disabled}
+            className="absolute top-1/2 right-1 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-control text-stone outline-offset-0 hover:text-charcoal focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed"
+          >
+            {revealed ? (
+              <EyeOff className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Eye className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+        )}
+        {showSuccess && !isPassword && (
           <>
             <Check
               className="pointer-events-none absolute top-1/2 right-3 h-5 w-5 -translate-y-1/2 text-safe"
