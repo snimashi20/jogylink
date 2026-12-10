@@ -140,6 +140,29 @@ export const LOCAL_MIGRATIONS: readonly string[] = [
      ON outbox (created_at) WHERE synced_at IS NULL AND rejected_at IS NULL;
    CREATE INDEX IF NOT EXISTS outbox_rejected
      ON outbox (rejected_at) WHERE rejected_at IS NOT NULL;`,
+
+  /*
+   * 4 — what a return needs to be accepted.
+   *
+   * The device wrote returns in M6's original shape, which predates M7's contract. The server
+   * takes `v: 2` and defers anything below it, so every return written by an older build is
+   * still sitting in the outbox: the reason, the pack size and the signature were never
+   * recorded, and only a person with the goods in front of them can supply them.
+   *
+   * Every column is added nullable with no default, even the ones M7 always sends. A default
+   * would invent a reason or a signature for returns already on the device, and an invented
+   * signature on a credit note is worse than an absent one. Those rows stay deferred, and the
+   * sync status screen lists them for a person; returns taken from now on carry the fields.
+   */
+  `ALTER TABLE "return" ADD COLUMN sale_uuid TEXT;
+   ALTER TABLE "return" ADD COLUMN sale_line_no INTEGER;
+   ALTER TABLE "return" ADD COLUMN units_per_pack INTEGER;
+   ALTER TABLE "return" ADD COLUMN reason TEXT;
+   ALTER TABLE "return" ADD COLUMN note TEXT;
+   ALTER TABLE "return" ADD COLUMN photo_sha256 TEXT;
+   ALTER TABLE "return" ADD COLUMN signature_received INTEGER;
+   ALTER TABLE "return" ADD COLUMN signer_name TEXT;
+   ALTER TABLE "return" ADD COLUMN signature_refused_reason TEXT;`,
 ];
 
 /** The version a freshly migrated device database is at. */

@@ -1,4 +1,4 @@
-import type { Cents, UnitType } from '@jogylink/shared';
+import type { Cents, ReturnReason, UnitType } from '@jogylink/shared';
 
 /**
  * The shapes the POS screens hand to the repository, and get back from it.
@@ -55,20 +55,55 @@ export interface PaymentInput {
   receivedAt: Date;
 }
 
+/**
+ * A return as the device records it, in the shape M7's `SyncReturnPayloadSchema` accepts (`v: 2`).
+ *
+ * This mirrors `PosReturnSubmission` in `../returns/return-form-controller`, which is what M7's
+ * return screen produces. The two are deliberately the same shape: the screen collects the
+ * reason, the signature and the pack size, and if this port dropped them the device would write
+ * a return the server must refuse.
+ */
 export interface ReturnInput {
   uuid: string;
   shopId: string;
   productId: string;
   batchId?: string | null;
+  /**
+   * The bill line being returned against, when the worker picked one. Both or neither: the
+   * server's `sale_line.id` is generated there and unknown offline, so a line is addressed by
+   * `(saleUuid, saleLineNo)`.
+   */
+  saleUuid?: string | null;
+  saleLineNo?: number | null;
   returnUnit: UnitType;
   /** Pieces, or grams for a weight product. */
   quantityReturned: number;
+  /**
+   * Pack size, for a part-pack return only. Never guessed: M7 sends it when `product` carries
+   * one, and a partial piece return cannot be priced pro-rata without it.
+   */
+  unitsPerPack?: number | null;
   /** Part of a pack or a loose weight rather than whole units — M7's partial return. */
   isPartial: boolean;
-  /** What the shop is credited. Reduces what it owes. */
+  /** What the shop is credited. Reduces what it owes. Strictly positive. */
   creditCents: Cents;
+  /** Why it came back. `other` must be explained in `note`. */
+  reason: ReturnReason;
+  note?: string | null;
   /** Where the evidence photo sits on the device, if one was taken. */
   photoPath?: string | null;
+  /**
+   * SHA-256 of that photo, lowercase hex. The server re-hashes the uploaded file and compares,
+   * so the digest is what makes the photo evidence rather than decoration.
+   */
+  photoSha256?: string | null;
+  /**
+   * Whether the shop signed for the credit. Exactly one of `signerName` and
+   * `signatureRefusedReason` goes with it — a credit note with neither is unattributable.
+   */
+  signatureReceived: boolean;
+  signerName?: string | null;
+  signatureRefusedReason?: string | null;
   returnedAt: Date;
 }
 
