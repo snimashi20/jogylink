@@ -22,9 +22,35 @@ export const SETTING_DEFINITIONS = {
   expiry_yellow_min_days: { default: 22, schema: z.number().int().min(1) },
   expiry_orange_min_days: { default: 8, schema: z.number().int().min(1) },
 
+  /**
+   * Website freshness rule (M3 reads these; M8 shows only batches that pass it). A batch is
+   * sold on the website only when days left >= transit + minimum customer use days.
+   * PLACEHOLDER defaults carried over from M3: the owner should confirm them.
+   */
+  web_transit_days: { default: 3, schema: z.number().int().min(0).max(60) },
+  web_min_customer_use_days: { default: 30, schema: z.number().int().min(0).max(365) },
+
+  /**
+   * Reorder suggestions (M3 reads these):
+   *   sales window  : how many days of past sales are averaged to get the daily rate
+   *   cover days    : how many days of sales one order should cover (one route cycle = 14)
+   *   min history   : fewer days of sales history than this, and a product is not checked
+   * PLACEHOLDER defaults carried over from M3: the owner should confirm them.
+   */
+  reorder_sales_window_days: { default: 28, schema: z.number().int().min(1).max(365) },
+  reorder_cover_days: { default: 14, schema: z.number().int().min(1).max(365) },
+  reorder_min_history_days: { default: 14, schema: z.number().int().min(1).max(365) },
+
   /** Supplier-claim triggers (M7). PLACEHOLDER defaults: the owner/M7 should confirm. */
   claim_value_trigger: { default: 5000, schema: z.number().min(0) },
   claim_age_trigger_days: { default: 14, schema: z.number().int().min(1) },
+
+  /**
+   * How many days after a credit sale the money is due (M6). Drives the due date on a receipt,
+   * the overdue count on the dashboard and the ageing report.
+   * PLACEHOLDER default: the owner should confirm the real trade term.
+   */
+  credit_term_days: { default: 30, schema: z.number().int().min(0).max(365) },
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFINITIONS;

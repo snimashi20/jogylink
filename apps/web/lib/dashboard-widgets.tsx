@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react';
+import type { WidgetIconName } from '../components/widget-icon';
 import { WidgetCard } from '../components/widget-card';
+import { OutstandingCreditWidget, OverdueAccountsWidget } from './credit-widgets';
 import type { DateRange } from './date-range';
+import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
+import { NewWebsiteOrdersWidget } from '../components/m8-widgets';
+import { StockValueWidget } from '../components/m2-dashboard-widgets';
+import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
  * THE DASHBOARD (A1) AND REPORTS (A12) SHARE THIS PATTERN. To add your widget:
@@ -17,22 +23,73 @@ export interface DashboardWidget {
   render: (range: DateRange) => ReactNode;
 }
 
-const comingSoon = (id: string, title: string, owner: string): DashboardWidget => ({
+type Tone = 'brand' | 'safe' | 'watch' | 'act' | 'alarm' | 'info';
+
+const comingSoon = (
+  id: string,
+  title: string,
+  owner: string,
+  icon: WidgetIconName,
+  tone: Tone = 'brand',
+): DashboardWidget => ({
   id,
   title,
   owner,
-  render: () => <WidgetCard title={title} owner={owner} state="not-built" />,
+  render: () => (
+    <WidgetCard title={title} owner={owner} icon={icon} tone={tone} state="not-built" />
+  ),
 });
 
 export const DASHBOARD_WIDGETS: DashboardWidget[] = [
-  comingSoon('todays-sales', "Today's sales", 'M5'),
-  comingSoon('cash-collected', 'Cash collected', 'M5'),
-  comingSoon('expiring-soon', 'Expiring soon', 'M3'),
-  comingSoon('below-reorder', 'Below reorder level', 'M3'),
-  comingSoon('stock-value', 'Stock value on hand', 'M2'),
-  comingSoon('stock-split', 'Stock: store and van', 'M4'),
-  comingSoon('outstanding-credit', 'Outstanding credit', 'M6'),
-  comingSoon('overdue-accounts', 'Overdue accounts', 'M6'),
-  comingSoon('returns-awaiting-claim', 'Returns awaiting claim', 'M7'),
-  comingSoon('quarantine-value', 'Value in quarantine', 'M7'),
+  {
+    id: 'todays-sales',
+    title: "Today's sales",
+    owner: 'M5',
+    render: (range) => <TodaysSalesWidget range={range} />,
+  },
+  {
+    id: 'cash-collected',
+    title: 'Cash collected',
+    owner: 'M5',
+    render: (range) => <CashCollectedWidget range={range} />,
+  },
+  comingSoon('expiring-soon', 'Expiring soon', 'M3', 'calendar-clock', 'act'),
+  comingSoon('below-reorder', 'Below reorder level', 'M3', 'package-search', 'watch'),
+  {
+    id: 'stock-value',
+    title: 'Stock value on hand',
+    owner: 'M2',
+    render: () => <StockValueWidget />,
+  },
+  comingSoon('stock-split', 'Stock: store and van', 'M4', 'truck', 'info'),
+  {
+    id: 'outstanding-credit',
+    title: 'Outstanding credit',
+    owner: 'M6',
+    render: () => <OutstandingCreditWidget />,
+  },
+  {
+    id: 'overdue-accounts',
+    title: 'Overdue accounts',
+    owner: 'M6',
+    render: () => <OverdueAccountsWidget />,
+  },
+  {
+    id: 'returns-awaiting-claim',
+    title: 'Returns awaiting claim',
+    owner: 'M7',
+    render: () => <ReturnsAwaitingClaimWidget />,
+  },
+  {
+    id: 'quarantine-value',
+    title: 'Value in quarantine',
+    owner: 'M7',
+    render: () => <QuarantineValueWidget />,
+  },
+  {
+    id: 'new-website-orders',
+    title: 'New website orders',
+    owner: 'M8',
+    render: (range) => <NewWebsiteOrdersWidget range={range} />,
+  },
 ];

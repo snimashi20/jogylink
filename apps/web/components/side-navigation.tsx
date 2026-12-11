@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 export interface SideNavigationItem {
   href: string;
   label: string;
+  icon: ReactNode;
 }
 
 export interface SideNavigationProps {
@@ -21,33 +22,41 @@ function isCurrentPath(pathname: string, href: string): boolean {
   return pathname === normalizedHref || pathname.startsWith(`${normalizedHref}/`);
 }
 
-/** C22 — accessible vertical navigation for admin sections such as Shops and Routes. */
+/** C22 — charcoal M4 navigation with a compact icon-only tablet layout. */
 export function SideNavigation({ items, label, heading }: SideNavigationProps): ReactElement {
   const pathname = usePathname();
 
   return (
-    <aside className="w-full shrink-0 md:w-56">
+    <aside className="w-full shrink-0 rounded-card bg-sidebar p-3 text-sidebar-foreground md:w-16 md:p-2 lg:w-56 lg:p-3">
       {heading ? (
-        <h2 className="mb-2 px-3 text-body font-semibold text-charcoal">{heading}</h2>
+        <h2 className="mb-2 hidden px-3 text-body font-semibold text-sidebar-foreground lg:block">
+          {heading}
+        </h2>
       ) : null}
       <nav aria-label={label}>
-        <ul className="flex flex-col gap-1">
-          {items.map(({ href, label: itemLabel }) => {
+        <ul className="flex flex-row gap-1 md:flex-col">
+          {items.map(({ href, label: itemLabel, icon }) => {
             const current = isCurrentPath(pathname, href);
             return (
-              <li key={href}>
+              <li key={href} className="min-w-0 flex-1 md:flex-none">
                 <Link
                   href={href}
                   aria-current={current ? 'page' : undefined}
+                  aria-label={itemLabel}
+                  title={itemLabel}
                   className={[
-                    'flex min-h-11 items-center rounded-control px-3 text-body font-semibold',
-                    'outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand',
+                    'flex min-h-11 items-center gap-3 rounded-control border-l-[3px] px-2 text-body font-semibold',
+                    'outline-offset-2 focus-visible:outline-2 focus-visible:outline-sidebar-ring',
+                    'justify-center md:justify-center lg:justify-start lg:px-3',
                     current
-                      ? 'bg-white text-brand-deep'
-                      : 'text-charcoal hover:bg-cream hover:text-brand-deep',
+                      ? 'border-sidebar-primary bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                   ].join(' ')}
                 >
-                  {itemLabel}
+                  <span className="shrink-0" aria-hidden="true">
+                    {icon}
+                  </span>
+                  <span className="md:sr-only lg:not-sr-only">{itemLabel}</span>
                 </Link>
               </li>
             );

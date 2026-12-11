@@ -6,10 +6,24 @@ export * from './setting';
 // M4
 export * from './route';
 export * from './shop';
-// M2: supplier, batch
-// M3: purchase_order
-// M4: stock, shop, route
+// M6
+export * from './credit-entry';
+export * from './payhere-notification';
+// M8
+export * from './web-order';
+export * from './web-order-feedback';
+export * from './web-order-problem';
+// M3
+export * from './product-stock-policy';
+export * from './reordering';
+// M2: supplier, batch, product_supplier
+export * from './supplier';
+export * from './batch';
+export * from './product-supplier';
+// M4
+export * from './stock';
+// M4: stock
 // M5: sale, sale_line
-// M6: credit_entry
+export * from './sale';
 // M7: return
-// M8: web_order
+export * from './return';

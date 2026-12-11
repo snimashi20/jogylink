@@ -57,7 +57,7 @@ main revenue — *partial, non-competing disintermediation* (Lecture 2.2).
 apps/
   api/        NestJS backend — one module per team member
   pos/        React Native + Expo, offline-first POS for the van
-  web/        Next.js — (admin) and (shop) route groups
+  web/        Next.js — admin (at /admin) and (shop) route group
 packages/
   shared/     Zod schemas = the frozen API contract
   db/         Drizzle schema, used for both Postgres and device SQLite
@@ -91,18 +91,21 @@ pnpm --filter @jogylink/db db:seed            # owner + worker users, settings, 
 pnpm test                                     # unit tests (database tests run in-process, no Docker)
 ```
 
-Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md): branch from `develop`, PR into `develop`, never push to `main`.
+Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md): branch from `main`, PR into `main`, never push to `main` or `final` directly.
 
 ## How we work
 
-Branch from `develop`, open a pull request back into `develop`, get your review partner to
-approve, then merge. **Never push to `main`.**
+Branch from `main`, open a pull request back into `main`, get your review partner to approve,
+then **Squash and merge**. `final` is the verified-release branch: only `main` is promoted into
+it, and only after a release has been tested. **Never push directly to `main` or `final`.**
 
 ```bash
-git checkout develop
+git checkout main
 git pull
 git checkout -b yourname/m6-offline-sync
 ```
+
+Every pull request into `main` runs CI (format, typecheck, tests, build) and needs one approval.
 
 Full rules and the review-partner ring: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
@@ -113,6 +116,7 @@ Full rules and the review-partner ring: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 - [Work division](docs/work-division.md) — what each of the eight members owns
 - [Problem map](docs/problem-map.md) — the 12 problems → modules → how completely each is solved
 - [Sync design](docs/sync.md) — the offline outbox pattern (M6)
+- [Credit ledger](docs/credit-ledger.md) — the event-sourced ledger, ageing and the receipt arithmetic (M6)
 - [Rollout](docs/rollout.md) — three stages and the adoption barriers
 - [Stakeholders](docs/stakeholders.md) — win-win for every party
 - [Technology](docs/technology.md) — choice per layer and what was rejected

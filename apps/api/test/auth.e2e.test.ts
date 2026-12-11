@@ -179,3 +179,69 @@ describe('role permissions (@Roles)', () => {
     expect((await t.http.get('/api/probe/owner-only').set(bearer(worker))).status).toBe(403);
   });
 });
+
+describe('own profile', () => {
+  it('lets a signed-in person rename themselves, and nothing else', async () => {
+    const token = await tokenFor('worker', WORKER_PASSWORD);
+    const res = await t.http
+      .patch('/api/auth/me')
+      .set(bearer(token))
+      .send({ name: 'Worker One', role: 'owner' });
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe('Worker One');
+    expect(res.body.role).toBe('worker');
+    const [row] = await t.db.select().from(users).where(eq(users.username, 'worker'));
+    expect(row!.role).toBe('worker');
+  });
+
+  it('rejects an empty name and a missing login', async () => {
+    const token = await tokenFor('worker', WORKER_PASSWORD);
+    const empty = await t.http.patch('/api/auth/me').set(bearer(token)).send({ name: '   ' });
+    expect(empty.status).toBe(400);
+    const anon = await t.http.patch('/api/auth/me').send({ name: 'x' });
+    expect(anon.status).toBe(401);
+  });
+
+  it('changes the password when the current one is right, and the old one stops working', async () => {
+    const token = await tokenFor('worker', WORKER_PASSWORD);
+    const res = await t.http
+      .post('/api/auth/me/password')
+      .set(bearer(token))
+      .send({ currentPassword: WORKER_PASSWORD, newPassword: 'a-brand-new-pass' });
+    expect(res.status).toBe(204);
+    expect((await login('worker', WORKER_PASSWORD)).status).toBe(401);
+    expect((await login('worker', 'a-brand-new-pass')).status).toBe(200);
+
+    // put it back for the other tests
+    const again = await tokenFor('worker', 'a-brand-new-pass');
+    await t.http
+      .post('/api/auth/me/password')
+      .set(bearer(again))
+      .send({ currentPassword: 'a-brand-new-pass', newPassword: WORKER_PASSWORD });
+  });
+
+  it('refuses a wrong current password, a same password and a too-short new one', async () => {
+    const token = await tokenFor('worker', WORKER_PASSWORD);
+    const post = (body: object) =>
+      t.http.post('/api/auth/me/password').set(bearer(token)).send(body);
+
+    const wrong = await post({ currentPassword: 'nope-nope-nope', newPassword: 'another-pass-1' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.message).toMatch(/current password is not right/i);
+
+    const same = await post({ currentPassword: WORKER_PASSWORD, newPassword: WORKER_PASSWORD });
+    expect(same.status).toBe(400);
+
+    const short = await post({ currentPassword: WORKER_PASSWORD, newPassword: 'short' });
+    expect(short.status).toBe(400);
+
+    expect((await login('worker', WORKER_PASSWORD)).status).toBe(200);
+  });
+
+  it('needs a login', async () => {
+    const res = await t.http
+      .post('/api/auth/me/password')
+      .send({ currentPassword: 'x', newPassword: 'another-pass-1' });
+    expect(res.status).toBe(401);
+  });
+});

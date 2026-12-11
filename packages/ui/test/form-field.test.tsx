@@ -111,4 +111,20 @@ describe('FormField (C9)', () => {
     expect(screen.getByLabelText('A')).toHaveAttribute('id', 'custom');
     expect(screen.getByLabelText('B').id).not.toBe(screen.getByLabelText('C').id);
   });
+
+  it('gives a password field an eye button that shows and hides the text', async () => {
+    const user = userEvent.setup();
+    render(<FormField label="Password" type="password" defaultValue="abc12345" />);
+    const input = screen.getByLabelText('Password');
+    expect(input).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(input).toHaveAttribute('type', 'text');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(input).toHaveAttribute('type', 'password');
+  });
+
+  it('adds no eye button to an ordinary field', () => {
+    render(<FormField label="Name" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

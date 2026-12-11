@@ -1,7 +1,16 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Button, ConfirmDialog, FormField, Modal } from '@jogylink/ui';
+import {
+  Button,
+  ConfirmDialog,
+  FilterChips,
+  FormField,
+  Modal,
+  SearchBar,
+  StatusChip,
+} from '@jogylink/ui';
+import { M3Gallery } from './m3-gallery';
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -19,6 +28,8 @@ export function Gallery() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'doorstep' | 'courier'>('all');
 
   async function fakeSave() {
     setSaving(true);
@@ -144,6 +155,45 @@ export function Gallery() {
             }}
           />
         </Section>
+
+        <Section title="C2 — Status Chip">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone="safe" label="Safe" />
+            <StatusChip tone="watch" label="Watch" />
+            <StatusChip tone="act" label="Act now" />
+            <StatusChip tone="alarm" label="Blocked" />
+            <StatusChip tone="info" label="Courier" />
+            <StatusChip tone="neutral" label="Inactive" />
+          </div>
+        </Section>
+
+        <Section
+          title="C16 & C17 — Search Bar and Filter Chips"
+          note="M2 list controls with clear button, focus restoration, and count pills."
+        >
+          <div className="flex flex-col gap-4">
+            <SearchBar
+              label="Search suppliers"
+              placeholder="Search by supplier name or code"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              className="max-w-sm"
+            />
+            <FilterChips
+              label="Delivery method"
+              showLabel
+              value={deliveryFilter}
+              onChange={setDeliveryFilter}
+              options={[
+                { value: 'all', label: 'All', count: 12 },
+                { value: 'doorstep', label: 'Doorstep', count: 8 },
+                { value: 'courier', label: 'Courier', count: 4 },
+              ]}
+            />
+          </div>
+        </Section>
+
+        <M3Gallery />
       </main>
     </div>
   );
