@@ -7,6 +7,7 @@ import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboa
 import { NewWebsiteOrdersWidget } from '../components/m8-widgets';
 import { StockValueWidget } from '../components/m2-dashboard-widgets';
 import { BelowReorderWidget, ExpiringSoonWidget } from '../components/m3-dashboard-widgets';
+import { StockLocationSplitWidget } from '../components/m4-dashboard-widgets';
 import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
 /**
@@ -72,7 +73,12 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     owner: 'M2',
     render: () => <StockValueWidget />,
   },
-  comingSoon('stock-split', 'Stock: store and van', 'M4', 'truck', 'info'),
+  {
+    id: 'stock-split',
+    title: 'Stock: store and lorry',
+    owner: 'M4',
+    render: () => <StockLocationSplitWidget />,
+  },
   {
     id: 'outstanding-credit',
     title: 'Outstanding credit',
