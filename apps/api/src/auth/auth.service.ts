@@ -1,7 +1,8 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
-import type { LoginResponse, User } from '@jogylink/shared';
+import type { ChangeOwnPassword, LoginResponse, UpdateOwnProfile, User } from '@jogylink/shared';
+import { APP_ENV, type Env } from '../config/env';
 import type { AuthUser, JwtPayload } from './auth.types';
 import { LoginAttemptLimiter } from './login-attempt-limiter';
 import { UsersRepository, type UserRecord } from './users.repository';
@@ -29,6 +30,7 @@ export class AuthService {
     @Inject(UsersRepository) private readonly users: UsersRepository,
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(LoginAttemptLimiter) private readonly limiter: LoginAttemptLimiter,
+    @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
   async login(username: string, password: string, ip: string): Promise<LoginResponse> {
@@ -70,5 +72,36 @@ export class AuthService {
     const row = await this.users.findById(userId);
     if (!row || !row.active) throw new UnauthorizedException('Invalid or expired token');
     return toUser(row);
+  }
+
+  /** A person renames themselves. Role and active status can only be changed by the owner. */
+  async updateOwnProfile(userId: string, input: UpdateOwnProfile): Promise<User> {
+    const row = await this.users.updateOwn(userId, { name: input.name });
+    if (!row) throw new UnauthorizedException('Invalid or expired token');
+    return toUser(row);
+  }
+
+  /**
+   * A person changes their own password. The current one must be right, so someone who walks up
+   * to an unlocked screen cannot take over the account. Wrong guesses are throttled like logins.
+   */
+  async changeOwnPassword(userId: string, input: ChangeOwnPassword, ip: string): Promise<void> {
+    const key = `${ip}|change-password:${userId}`;
+    this.limiter.assertAllowed(key);
+
+    const row = await this.users.findById(userId);
+    if (!row || !row.active) throw new UnauthorizedException('Invalid or expired token');
+
+    if (!(await bcrypt.compare(input.currentPassword, row.passwordHash))) {
+      this.limiter.recordFailure(key);
+      throw new BadRequestException('Your current password is not right');
+    }
+    if (input.currentPassword === input.newPassword) {
+      throw new BadRequestException('Choose a new password that is different from the current one');
+    }
+    this.limiter.recordSuccess(key);
+    await this.users.updateOwn(userId, {
+      passwordHash: await bcrypt.hash(input.newPassword, this.env.BCRYPT_ROUNDS),
+    });
   }
 }

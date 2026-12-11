@@ -41,6 +41,21 @@ const MAX_ISOLATED_SKIPS_PER_RUN = 3;
 /** A guard against spinning forever inside one run; the leftovers go on the next trigger. */
 const MAX_BATCHES_PER_RUN = 100;
 
+/**
+ * How long a cached shop list and price list are treated as good enough.
+ *
+ * The catalogue is a whole snapshot — around 300 shops and the price list — so it is not pulled
+ * on every run. Signal on a route flaps, and each return of it triggers a run; without a floor
+ * here a van driving through patchy coverage would download the shop list repeatedly on a
+ * connection the business pays for by the megabyte.
+ *
+ * Fifteen minutes is short enough that a price the owner changed in the morning reaches the van
+ * within a round of shops, and long enough that flapping costs one download rather than twenty.
+ * The counter lives in memory, so opening the app always refreshes: app start is exactly when a
+ * worker is most likely to be waiting for today's prices.
+ */
+export const CATALOGUE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+
 /** Cancels a scheduled callback. */
 export type CancelTimer = () => void;
 
@@ -62,6 +77,8 @@ export interface SyncEngineOptions {
    * return at the product the server has now, when a restart gave that product a new id.
    */
   beforeUpload?: () => Promise<void>;
+  /** Injectable so a test does not have to wait a quarter of an hour. */
+  catalogueIntervalMs?: number;
 }
 
 const realScheduler: Scheduler = {
@@ -94,12 +111,15 @@ export class SyncEngine {
   private readonly batchSize: number;
   private readonly retryDelays: readonly number[];
   private readonly scheduler: Scheduler;
+  private readonly catalogueIntervalMs: number;
 
   private listeners = new Set<() => void>();
   private unsubscribeConnectivity: (() => void) | null = null;
   private cancelRetry: CancelTimer | null = null;
   private inFlight: Promise<SyncRunResult> | null = null;
   private consecutiveFailures = 0;
+  /** When the catalogue last arrived. Null until it has, which is what makes the first run pull. */
+  private catalogueAt: number | null = null;
 
   private state: SyncState;
 
@@ -108,6 +128,7 @@ export class SyncEngine {
     this.batchSize = options.batchSize ?? DEFAULT_SYNC_BATCH_SIZE;
     this.retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
     this.scheduler = options.scheduler ?? realScheduler;
+    this.catalogueIntervalMs = options.catalogueIntervalMs ?? CATALOGUE_REFRESH_INTERVAL_MS;
     this.state = {
       phase: 'idle',
       connected: options.connectivity.isConnected(),
@@ -188,13 +209,21 @@ export class SyncEngine {
       return { uploaded: 0, rejected: 0, pending: this.state.pending, error: null };
     }
 
+    /*
+     * Wanted at the start of the run and then carried by the first request that goes out,
+     * whatever that request turns out to be. A run with a morning's sales queued gets the
+     * snapshot on its first batch; a run with nothing queued still asks, because a device whose
+     * cache is empty has nothing to send and everything to receive.
+     */
+    let catalogueWanted = this.catalogueDue();
+
     this.patch({ phase: 'syncing', lastUploaded: 0 });
 
     if (this.options.beforeUpload) {
       try {
         await this.options.beforeUpload();
       } catch {
-        // A catalog refresh must not stop a sale that is already queued.
+        // A pre-upload catalogue alignment must not stop queued events from syncing.
       }
     }
 
@@ -203,6 +232,37 @@ export class SyncEngine {
     // captured with the current form can leave the phone.
     const dropped = await this.options.repository.discardUnsyncedLegacyReturns();
     if (dropped > 0) await this.refreshCounts();
+
+    if (catalogueWanted && this.state.pending === 0) {
+      /*
+       * The bootstrap path, and the only request this engine makes with no events in it. A brand
+       * new handheld has no shops and no prices, so it cannot bill anybody; `/sync` is the one
+       * call that can tell it, and it has nothing to upload in exchange.
+       *
+       * A failure here is not recorded against any event — there are none — so it does not touch
+       * the retry ladder or `lastError`. The worker is not blocked on it either: the next
+       * trigger asks again, and until then the screens show an empty route list, which is
+       * already what they show.
+       */
+      try {
+        const response = await this.options.api.upload([], { includeCatalogue: true });
+        await this.options.repository.applySyncResult({
+          acceptedUuids: response.accepted,
+          shops: response.shops,
+          products: response.products,
+        });
+        // Same rule as the batch path: marked from the reply, never from having asked, so a
+        // server that answers without the lists is asked again rather than waited on.
+        if (response.shops !== undefined || response.products !== undefined) {
+          this.catalogueAt = this.now();
+        }
+      } catch {
+        // Nothing was queued and nothing was lost. Left for the next trigger.
+      }
+
+      this.patch({ phase: 'idle', lastAttemptAt: new Date(this.now()) });
+      return { uploaded: 0, rejected: 0, pending: 0, error: null };
+    }
 
     let uploaded = 0;
     let rejected = 0;
@@ -225,12 +285,32 @@ export class SyncEngine {
       let response: UploadResponse | null = null;
       let failure: string | null = null;
 
+      const includeCatalogue = catalogueWanted;
+      // Cleared before the request, so a retry inside this run does not ask twice; restored
+      // below if the request never got an answer.
+      catalogueWanted = false;
+
       try {
-        response = await this.options.api.upload(batch);
+        response = await this.options.api.upload(batch, { includeCatalogue });
       } catch (error) {
         // Might work later: no signal, a timeout, a 500, a reply that did not parse. The queue
         // is left exactly as it was.
         failure = describe(error);
+        // The ask went out with a request that was never answered, so it still stands.
+        catalogueWanted = includeCatalogue;
+      }
+
+      if (response !== null && includeCatalogue) {
+        /*
+         * Marked from the reply, not from having asked. A server that answers without the lists
+         * — an older build, say — leaves the cache due, so the next run asks again instead of
+         * going quiet for fifteen minutes on a catalogue it never received.
+         */
+        if (response.shops !== undefined || response.products !== undefined) {
+          this.catalogueAt = this.now();
+        } else {
+          catalogueWanted = true;
+        }
       }
 
       if (response !== null) {
@@ -305,6 +385,17 @@ export class SyncEngine {
     });
 
     return { uploaded, rejected, pending: this.state.pending, error: null };
+  }
+
+  /**
+   * Whether this run should ask for the shop list and the price list.
+   *
+   * Null means the app has just opened and has never had them — a fresh device, or a restart —
+   * and that always asks. After that it is a plain interval.
+   */
+  private catalogueDue(): boolean {
+    if (this.catalogueAt === null) return true;
+    return this.now() - this.catalogueAt >= this.catalogueIntervalMs;
   }
 
   private scheduleRetry(): void {

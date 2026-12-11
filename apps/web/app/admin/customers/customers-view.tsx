@@ -1,12 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import type { WebCustomer, WebCustomerListResponse } from '@jogylink/shared';
+import type {
+  FeedbackSummaryResponse,
+  WebCustomer,
+  WebCustomerListResponse,
+} from '@jogylink/shared';
 import { DataTable, type DataTableColumn } from '@jogylink/ui';
 import { BUSINESS_TIMEZONE } from '../../../lib/date-range';
 import { formatRs } from '../../../lib/format';
+import { FeedbackSection } from './feedback-section';
 
-type Props = { data: WebCustomerListResponse };
+type Props = {
+  data: WebCustomerListResponse;
+  /** Left out when it could not be loaded: the customer list still shows. */
+  feedback?: FeedbackSummaryResponse;
+};
 
 const date = (d: Date) =>
   d.toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE });
@@ -21,7 +30,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** The customer list, with a filter for customers who have ordered more than once. */
-export function CustomersView({ data }: Props) {
+export function CustomersView({ data, feedback }: Props) {
   const [repeatOnly, setRepeatOnly] = useState(false);
   const rows = repeatOnly ? data.customers.filter((c) => c.repeat) : data.customers;
 
@@ -136,6 +145,7 @@ export function CustomersView({ data }: Props) {
         Use these numbers only about a customer&apos;s own orders. Promotional SMS would need each
         customer&apos;s consent first.
       </p>
+      {feedback ? <FeedbackSection data={feedback} /> : null}
     </main>
   );
 }

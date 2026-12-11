@@ -10,6 +10,7 @@ import { metadata as giftMeta } from '../app/(shop)/gift-packs/page';
 import { metadata as storyMeta } from '../app/(shop)/our-story/page';
 import { metadata as tradeMeta } from '../app/(shop)/trade-enquiry/page';
 import { metadata as homeMeta } from '../app/(shop)/shop/page';
+import { metadata as policiesMeta } from '../app/(shop)/policies/page';
 import nextConfig from '../next.config';
 import { jsonLd, siteUrl } from '../lib/seo';
 
@@ -80,6 +81,7 @@ describe('/sitemap.xml', () => {
       'https://jogy.example.lk/our-story',
       'https://jogy.example.lk/contact',
       'https://jogy.example.lk/trade-enquiry',
+      'https://jogy.example.lk/policies',
       'https://jogy.example.lk/product/KD-250',
     ]);
     // Private pages and products sold by weight (not online) are never listed.
@@ -93,7 +95,7 @@ describe('/sitemap.xml', () => {
         throw new Error('ECONNREFUSED');
       }),
     );
-    expect(await sitemap()).toHaveLength(6);
+    expect(await sitemap()).toHaveLength(7);
   });
 });
 
@@ -106,6 +108,7 @@ describe('page metadata', () => {
       [storyMeta, '/our-story'],
       [contactMeta, '/contact'],
       [tradeMeta, '/trade-enquiry'],
+      [policiesMeta, '/policies'],
     ] as const;
     for (const [meta, path] of pages) {
       expect(meta.title).toMatch(/Jogy Products/);

@@ -127,7 +127,9 @@ async function startRealRuntime(): Promise<Started> {
     outbox,
     api: createSyncApi(),
     connectivity: createNetInfoMonitor(),
-    beforeUpload: () => alignUnsyncedReturns(repository, (path) => authorizedFetch(path)),
+    beforeUpload: async () => {
+      await alignUnsyncedReturns(repository, (path) => authorizedFetch(path));
+    },
   });
   return { db, repository, engine };
 }

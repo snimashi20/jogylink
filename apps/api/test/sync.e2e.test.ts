@@ -714,3 +714,100 @@ describe('POST /sync — returns are handed to M7 in one transaction', () => {
     }
   });
 });
+
+/**
+ * The catalogue half of the reply — the shop list and the price list the device caches.
+ *
+ * This is what makes a handheld straight out of the box usable: `/sync` and login are the only
+ * calls it makes, so if these fields are missing it has no shops to bill and no prices to bill
+ * them at.
+ */
+describe('POST /sync — the catalogue', () => {
+  async function catalogue(events: unknown[] = []) {
+    const res = await t.http
+      .post('/api/sync')
+      .set(bearer(workerToken))
+      .send({ deviceId: 'van-1', events, includeCatalogue: true });
+    expect(res.status).toBe(200);
+    expect(SyncResponseSchema.safeParse(res.body).success).toBe(true);
+    return res.body as {
+      accepted: string[];
+      shops?: { id: string; code: string; serverBalanceCents: number; isActive: boolean }[];
+      products?: { id: string; sku: string; wholesalePriceCents: number; active: boolean }[];
+    };
+  }
+
+  it('is left out entirely unless the device asks for it', async () => {
+    const res = await sync([paymentEvent(await newShop())]);
+
+    expect(res.body.shops).toBeUndefined();
+    expect(res.body.products).toBeUndefined();
+  });
+
+  it('a device with nothing to upload can still ask, which is how a new one starts up', async () => {
+    const body = await catalogue([]);
+
+    expect(body.accepted).toEqual([]);
+    expect(body.shops?.length).toBeGreaterThan(0);
+    expect(body.products?.length).toBeGreaterThan(0);
+  });
+
+  it('prices the catalogue in integer cents, as the rest of this endpoint does', async () => {
+    const body = await catalogue();
+
+    const kd250 = body.products?.find((p) => p.sku === 'KD-250');
+    // KD-250 is seeded at Rs 150.00, so the device must be told 15000 and never 150.
+    expect(kd250?.wholesalePriceCents).toBe(15_000);
+    expect(body.products?.every((p) => Number.isInteger(p.wholesalePriceCents))).toBe(true);
+    expect(body.shops?.every((s) => Number.isInteger(s.serverBalanceCents))).toBe(true);
+  });
+
+  it('reports a balance that already includes the sale sent in the same request', async () => {
+    const shopId = await newShop();
+
+    // One request: the sale goes up and the refreshed balance comes back with it. A van that
+    // syncs once and reads the reply must not see a figure that predates what it just sent.
+    const body = await catalogue([saleEvent(shopId, { totalCents: 45_000 })]);
+
+    expect(body.shops?.find((s) => s.id === shopId)?.serverBalanceCents).toBe(45_000);
+  });
+
+  it('nets payments off the balance it reports', async () => {
+    const shopId = await newShop();
+    await sync([saleEvent(shopId, { totalCents: 45_000 })]);
+    await sync([paymentEvent(shopId, 20_000)]);
+
+    const body = await catalogue();
+
+    expect(body.shops?.find((s) => s.id === shopId)?.serverBalanceCents).toBe(25_000);
+  });
+
+  it('reports zero for a shop that has never been billed, rather than leaving it out', async () => {
+    const shopId = await newShop();
+
+    const body = await catalogue();
+
+    const shop = body.shops?.find((s) => s.id === shopId);
+    expect(shop).toBeDefined();
+    expect(shop?.serverBalanceCents).toBe(0);
+  });
+
+  it('includes a deactivated shop, flagged, because it still has a balance to settle', async () => {
+    const shopId = await newShop();
+    await sync([saleEvent(shopId, { totalCents: 45_000 })]);
+
+    const patched = await t.http
+      .patch(`/api/shops/${shopId}`)
+      .set(bearer(ownerToken))
+      .send({ isActive: false });
+    expect(patched.status).toBe(200);
+
+    const body = await catalogue();
+
+    const shop = body.shops?.find((s) => s.id === shopId);
+    // Dropping it would not remove it from the device — the cache only upserts — it would just
+    // freeze it at the last thing the van heard, which is worse than saying "no longer active".
+    expect(shop?.isActive).toBe(false);
+    expect(shop?.serverBalanceCents).toBe(45_000);
+  });
+});

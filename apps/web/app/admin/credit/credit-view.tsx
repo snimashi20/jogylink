@@ -108,8 +108,12 @@ export function CreditView({ report, overdueOnly }: Props): ReactElement {
           Credit ledger
         </h1>
         <p className="mt-1 text-body text-stone">
-          What each shop owes as at {formatDay(report.asOf)}. Open a shop to see its statement and
-          to record a payment.
+          What each shop owes as at {formatDay(report.asOf)}. Open a statement to record a payment
+          or adjust the balance. For a settled account or a shop in credit,{' '}
+          <Link href="/admin/shops" className="font-semibold text-brand-deep underline">
+            find the shop in the directory
+          </Link>
+          .
         </p>
 
         {/* Each tile is a labelled region so a screen reader can jump between the three totals. */}

@@ -704,16 +704,15 @@ function paymentEvent(payment: PaymentInput) {
 }
 
 /**
- * The outbox payload for `POST /sync` (`type: 'return'`).
+ * The return as M7 receives it: `SyncReturnPayloadSchema` at `v: 2`.
  *
- * The server defers anything below v2: it is neither accepted nor rejected, so the van keeps
- * showing "the server accepted none of the events" and the return never leaves the phone.
- * Photo path stays on the device; only the capture-time hash goes up, and the bytes follow
- * after the server confirms this event.
+ * `photoPath` is NOT sent. It names a file on this device, which means nothing to the server and
+ * nothing to anyone reading the record later; `photoSha256` is what the server re-hashes the
+ * uploaded file against. `supplierId` is not sent either — the server derives it from the batch.
  */
 function returnEvent(ret: ReturnInput) {
   return {
-    v: 2 as const,
+    v: 2,
     uuid: ret.uuid,
     shopId: ret.shopId,
     productId: ret.productId,
@@ -722,7 +721,7 @@ function returnEvent(ret: ReturnInput) {
     saleLineNo: ret.saleLineNo ?? null,
     returnUnit: ret.returnUnit,
     quantityReturned: ret.quantityReturned,
-    unitsPerPack: ret.isPartial && ret.returnUnit === 'piece' ? (ret.unitsPerPack ?? null) : null,
+    unitsPerPack: ret.unitsPerPack ?? null,
     isPartial: ret.isPartial,
     creditCents: ret.creditCents,
     reason: ret.reason,
@@ -783,42 +782,71 @@ function validatePayment(payment: PaymentInput): void {
   }
 }
 
+/**
+ * Checked here because of what the server does with a bad return: M7's schema refuses it as a
+ * 400, and `/sync` turns a 400 into a REJECT, which takes the event out of the queue for good.
+ * A return is a credit the shop has already been promised and exists nowhere else, so the one
+ * place to catch an impossible one is before it is written — a thrown error on the lorry, while
+ * the worker and the goods are both still there.
+ *
+ * Each rule below mirrors a refine on `SyncReturnPayloadSchema`; they are the server's rules,
+ * applied early, not a second opinion about them.
+ */
 function validateReturn(ret: ReturnInput): void {
   requireUuid(ret.uuid, 'A return');
   if (!Number.isInteger(ret.quantityReturned) || ret.quantityReturned <= 0) {
     throw new Error(`A return needs a positive whole quantity, got ${ret.quantityReturned}.`);
   }
   requireCents(ret.creditCents, 'A return credit');
-  if (ret.creditCents === 0) throw new Error('A return credit of nothing is not a return.');
+  if (ret.creditCents <= 0) {
+    // The ledger never takes a zero movement, so a zero-credit return has nothing to post.
+    throw new Error(`A return credit must be more than zero, got ${ret.creditCents}.`);
+  }
 
-  const hasSale = ret.saleUuid != null;
-  const hasLine = ret.saleLineNo != null;
-  if (hasSale !== hasLine) {
-    throw new Error('A return linked to a bill needs both the sale and the line number.');
+  const hasSaleUuid = ret.saleUuid != null;
+  const hasSaleLineNo = ret.saleLineNo != null;
+  if (hasSaleUuid !== hasSaleLineNo) {
+    throw new Error(
+      'A return against a bill needs both saleUuid and saleLineNo, or neither: a line number means nothing without its bill.',
+    );
   }
 
   if (ret.reason === 'other' && !ret.note?.trim()) {
-    throw new Error('Enter a brief note explaining the return when reason is "other".');
+    throw new Error('A return with reason "other" needs a note saying what happened.');
   }
 
   if (ret.signatureReceived) {
     if (!ret.signerName?.trim()) {
-      throw new Error('Record the name of the person who signed for the return.');
+      throw new Error('A signed return needs the name of the person who signed.');
     }
-  } else if (!ret.signatureRefusedReason?.trim()) {
-    throw new Error('Record why the shop did not sign for the return.');
+    if (ret.signatureRefusedReason != null) {
+      throw new Error('A return cannot be both signed and refused.');
+    }
+  } else {
+    if (!ret.signatureRefusedReason?.trim()) {
+      throw new Error('An unsigned return needs the reason the shop would not sign.');
+    }
+    if (ret.signerName != null) {
+      throw new Error('An unsigned return cannot carry a signer name.');
+    }
   }
 
   if (ret.returnUnit === 'piece' && ret.isPartial) {
-    if (
-      ret.unitsPerPack == null ||
-      ret.unitsPerPack < 2 ||
-      ret.quantityReturned >= ret.unitsPerPack
-    ) {
+    if (ret.unitsPerPack == null || !Number.isInteger(ret.unitsPerPack) || ret.unitsPerPack < 2) {
       throw new Error(
-        'A partial pack return needs a pack size of at least 2, and fewer pieces than that.',
+        'A part-pack return needs the pack size (2 or more) to work out the pro-rata credit.',
       );
     }
+    if (ret.quantityReturned >= ret.unitsPerPack) {
+      throw new Error(
+        `A part-pack return of ${ret.quantityReturned} from a pack of ${ret.unitsPerPack} is a ` +
+          'whole pack or more; record it as a whole return instead.',
+      );
+    }
+  } else if (ret.unitsPerPack != null) {
+    throw new Error(
+      'Only a part-pack return carries a pack size; a whole or weight return must omit it.',
+    );
   }
 }
 

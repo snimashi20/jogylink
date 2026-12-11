@@ -42,7 +42,27 @@ export type SyncEvent = z.infer<typeof SyncEventSchema>;
 export const SyncRequestSchema = z.object({
   /** Which device is sending, for support and for spotting a device that has fallen behind. */
   deviceId: z.string().min(1).max(64).optional(),
-  events: z.array(SyncEventSchema).min(1).max(500),
+  /**
+   * May be EMPTY, and that is the bootstrap case rather than a pointless request.
+   *
+   * A handheld straight out of the box has no shops and no price list, and `/sync` plus login
+   * are the only calls it makes. If this array required an event, the device would have to make
+   * a sale before it could learn which shops exist — and it cannot bill a shop it has never
+   * heard of. So an empty upload paired with `includeCatalogue` is how a device gets started.
+   */
+  events: z.array(SyncEventSchema).max(500),
+  /**
+   * Asks for the shop list and the price list back. The device sets it when its cache is empty
+   * or has gone stale; see `CATALOGUE_REFRESH_INTERVAL_MS` on the engine.
+   *
+   * It is a request from the device rather than a judgement by the server because only the
+   * device knows what it already holds, and the alternative — the server guessing from a
+   * timestamp the device sent — turns every clock difference between a van and the server into
+   * either a missed price change or a shop balance that silently stays wrong. A flag cannot
+   * drift. The cost is that a refresh is a whole snapshot, which is why the device asks for one
+   * once per sync run and not once per batch.
+   */
+  includeCatalogue: z.boolean().optional(),
 });
 export type SyncRequest = z.infer<typeof SyncRequestSchema>;
 

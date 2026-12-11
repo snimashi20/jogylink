@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebOrderResponse } from '@jogylink/shared';
+import { OrderDetail } from '../app/admin/web-orders/order-detail';
 import { WebOrdersView } from '../app/admin/web-orders/web-orders-view';
 
 const refresh = vi.fn();
@@ -48,7 +49,7 @@ beforeEach(() => {
 
 describe('A8 Website orders', () => {
   it('shows the chosen order with only the moves the status engine allows', () => {
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
     const panel = screen.getByRole('region', { name: 'Order WO-2026-00001' });
     expect(within(panel).getByText(/12 Temple Road, Horana/)).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Hand to courier' })).toBeInTheDocument();
@@ -59,7 +60,7 @@ describe('A8 Website orders', () => {
   it('will not hand over without courier details, then sends them', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Hand to courier' }));
     const dialog = await screen.findByRole('dialog');
@@ -85,7 +86,7 @@ describe('A8 Website orders', () => {
 
   it('needs a reason to cancel', async () => {
     vi.stubGlobal('fetch', vi.fn());
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
@@ -94,12 +95,7 @@ describe('A8 Website orders', () => {
   });
 
   it('says there is nothing more to do for a delivered order whose cash is paid to Jogy', () => {
-    render(
-      <WebOrdersView
-        orders={[order({ status: 'delivered', paymentStatus: 'remitted' })]}
-        total={1}
-      />,
-    );
+    render(<OrderDetail order={order({ status: 'delivered', paymentStatus: 'remitted' })} />);
     expect(screen.getByText(/delivered\. Nothing more to do/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark cash/ })).toBeNull();
   });
@@ -125,14 +121,18 @@ describe('A8 Website orders', () => {
     });
 
     it('offers no cash step before delivery', () => {
-      render(<WebOrdersView orders={[order({ status: 'in_transit' })]} total={1} />);
+      render(<OrderDetail order={order({ status: 'in_transit' })} />);
       expect(screen.queryByRole('button', { name: /Mark cash/ })).toBeNull();
     });
 
     it('marks the cash of a delivered order as collected', async () => {
-      const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+      // A delivered order also loads its customer problems (GET), so answer each call fresh.
+      const fetchMock = vi.fn(
+        async (url: string, _init?: RequestInit) =>
+          new Response(String(url).endsWith('/problems') ? '[]' : '{}', { status: 200 }),
+      );
       vi.stubGlobal('fetch', fetchMock);
-      render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+      render(<OrderDetail order={order({ status: 'delivered' })} />);
       expect(screen.getByText(/Record the cash when it comes in/)).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Mark cash collected' }));
@@ -141,19 +141,16 @@ describe('A8 Website orders', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Mark cash collected' }));
 
       await waitFor(() => expect(refresh).toHaveBeenCalled());
-      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const [url, init] = fetchMock.mock.calls.find(
+        ([, i]) => (i as RequestInit | undefined)?.method === 'PATCH',
+      ) as unknown as [string, RequestInit];
       expect(url).toBe('/backend/web-orders/11111111-1111-4111-8111-111111111111/cod-cash');
       expect(init.method).toBe('PATCH');
       expect(JSON.parse(String(init.body))).toEqual({ status: 'collected' });
     });
 
     it('then marks collected cash as paid to Jogy, and tells the owner who has it', () => {
-      render(
-        <WebOrdersView
-          orders={[order({ status: 'delivered', paymentStatus: 'collected' })]}
-          total={1}
-        />,
-      );
+      render(<OrderDetail order={order({ status: 'delivered', paymentStatus: 'collected' })} />);
       const panel = screen.getByRole('region', { name: 'Order WO-2026-00001' });
       expect(panel).toHaveTextContent('Cash collected by the courier, not yet paid to Jogy');
       expect(within(panel).getByRole('button', { name: 'Mark cash paid to Jogy' })).toBeVisible();
@@ -164,7 +161,7 @@ describe('A8 Website orders', () => {
         'fetch',
         vi.fn().mockResolvedValue(new Response('{"message":"x"}', { status: 409 })),
       );
-      render(<WebOrdersView orders={[order({ status: 'delivered' })]} total={1} />);
+      render(<OrderDetail order={order({ status: 'delivered' })} />);
       await userEvent.click(screen.getByRole('button', { name: 'Mark cash collected' }));
       const dialog = await screen.findByRole('dialog');
       await userEvent.click(within(dialog).getByRole('button', { name: 'Mark cash collected' }));
@@ -179,9 +176,8 @@ describe('A8 Website orders', () => {
 
   it('shows why an order was cancelled', () => {
     render(
-      <WebOrdersView
-        orders={[order({ status: 'cancelled', statusReason: 'Customer asked to cancel' })]}
-        total={1}
+      <OrderDetail
+        order={order({ status: 'cancelled', statusReason: 'Customer asked to cancel' })}
       />,
     );
     expect(screen.getByText('Why it is cancelled')).toBeInTheDocument();
@@ -196,7 +192,7 @@ describe('A8 Website orders', () => {
       courierName: 'Domex',
       trackingNumber: 'DX1',
     });
-    render(<WebOrdersView orders={[withCourier]} total={1} />);
+    render(<OrderDetail order={withCourier} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit courier details' }));
     const dialog = await screen.findByRole('dialog');
@@ -212,7 +208,7 @@ describe('A8 Website orders', () => {
   });
 
   it('does not offer a courier edit before handover', () => {
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
     expect(screen.queryByRole('button', { name: 'Edit courier details' })).toBeNull();
   });
 
@@ -220,7 +216,7 @@ describe('A8 Website orders', () => {
     let finish: (r: Response) => void = () => {};
     const fetchMock = vi.fn(() => new Promise<Response>((r) => (finish = r)));
     vi.stubGlobal('fetch', fetchMock);
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
     const dialog = await screen.findByRole('dialog');
@@ -235,7 +231,7 @@ describe('A8 Website orders', () => {
 
   it('tells the owner how to fix a courier link, never raw schema text', async () => {
     vi.stubGlobal('fetch', vi.fn());
-    render(<WebOrdersView orders={[order()]} total={1} />);
+    render(<OrderDetail order={order()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Hand to courier' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getAllByLabelText(/^Courier/)[0]!, 'Domex');
@@ -249,5 +245,29 @@ describe('A8 Website orders', () => {
   it('says when only the newest orders are shown', () => {
     render(<WebOrdersView orders={[order()]} total={137} />);
     expect(screen.getByText(/Showing the newest 1\./)).toBeInTheDocument();
+  });
+
+  it('opens each order on its own page from the list', () => {
+    render(<WebOrdersView orders={[order()]} total={1} />);
+    // The table draws each row twice (desktop table and mobile cards); both open the page.
+    const links = screen.getAllByRole('link', { name: 'WO-2026-00001' });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        'href',
+        '/admin/web-orders/11111111-1111-4111-8111-111111111111',
+      );
+    }
+    // The list no longer carries the order panel under it.
+    expect(screen.queryByRole('region', { name: 'Order WO-2026-00001' })).toBeNull();
+  });
+
+  it('links the order page back to the list', () => {
+    render(<OrderDetail order={order()} />);
+    expect(screen.getByRole('link', { name: '← All website orders' })).toHaveAttribute(
+      'href',
+      '/admin/web-orders',
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Order WO-2026-00001' })).toBeVisible();
   });
 });

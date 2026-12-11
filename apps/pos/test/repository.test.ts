@@ -71,11 +71,11 @@ function shopReturn(overrides: Partial<ReturnInput> = {}): ReturnInput {
     quantityReturned: 1,
     isPartial: false,
     creditCents: 5000,
-    reason: 'expired',
+    reason: 'damaged',
     photoPath: 'file:///photos/return-1.jpg',
-    photoSha256: PHOTO_SHA256,
+    photoSha256: 'a'.repeat(64),
     signatureReceived: true,
-    signerName: 'Sunil Gamage',
+    signerName: 'Shop owner',
     returnedAt: new Date(START),
     ...overrides,
   };
@@ -263,7 +263,16 @@ describe('POS repository', () => {
       const uuid = '11111111-1111-4111-8111-111111111111';
       const shopId = '22222222-2222-4222-8222-222222222222';
       const productId = '33333333-3333-4333-8333-333333333333';
-      await repo.saveReturn(shopReturn({ uuid, shopId, productId }));
+      await repo.saveReturn(
+        shopReturn({
+          uuid,
+          shopId,
+          productId,
+          reason: 'expired',
+          photoSha256: PHOTO_SHA256,
+          signerName: 'Sunil Gamage',
+        }),
+      );
 
       const [event] = await outbox.pending();
       expect(event?.type).toBe('return');
@@ -294,7 +303,7 @@ describe('POS repository', () => {
     it('refuses a return the server would leave queued forever', async () => {
       await expect(
         repo.saveReturn(shopReturn({ signatureReceived: false, signerName: 'Sunil Gamage' })),
-      ).rejects.toThrow(/did not sign/);
+      ).rejects.toThrow(/reason the shop would not sign/);
       expect(await outbox.pendingCount()).toBe(0);
     });
 
@@ -317,7 +326,7 @@ describe('POS repository', () => {
         {
           uuid: 'return-1',
           photoPath: 'file:///photos/return-1.jpg',
-          photoSha256: PHOTO_SHA256,
+          photoSha256: 'a'.repeat(64),
         },
       ]);
 
@@ -330,6 +339,108 @@ describe('POS repository', () => {
       await repo.saveReturn(shopReturn({ creditCents: 99999 }));
       expect(await repo.getBalance('shop-1')).toBe(-5000);
       expect(await outbox.pendingCount()).toBe(1);
+    });
+
+    it('sends the return as a v2 event, with the photo hash but not the device file path', async () => {
+      await repo.saveReturn(
+        shopReturn({
+          batchId: 'batch-1',
+          saleUuid: 'sale-1',
+          saleLineNo: 2,
+          isPartial: true,
+          unitsPerPack: 12,
+          quantityReturned: 5,
+          reason: 'other',
+          note: 'Leaked in the crate',
+        }),
+      );
+
+      const [event] = await outbox.pending();
+      expect(event?.type).toBe('return');
+      expect(event?.payload).toEqual({
+        v: 2,
+        uuid: 'return-1',
+        shopId: 'shop-1',
+        productId: 'product-1',
+        batchId: 'batch-1',
+        saleUuid: 'sale-1',
+        saleLineNo: 2,
+        returnUnit: 'piece',
+        quantityReturned: 5,
+        unitsPerPack: 12,
+        isPartial: true,
+        creditCents: 5000,
+        reason: 'other',
+        note: 'Leaked in the crate',
+        photoSha256: 'a'.repeat(64),
+        signatureReceived: true,
+        signerName: 'Shop owner',
+        signatureRefusedReason: null,
+        returnedAt: '2026-11-26T08:00:00.000Z',
+      });
+      // The path names a file on this device and means nothing to the server.
+      expect(event?.payload).not.toHaveProperty('photoPath');
+    });
+
+    it('keeps the signature and reason the return screen collected', async () => {
+      await repo.saveReturn(
+        shopReturn({
+          signatureReceived: false,
+          signerName: null,
+          signatureRefusedReason: 'Owner away, assistant would not sign',
+        }),
+      );
+
+      const [row] = await db.all<{
+        reason: string;
+        signature_received: number;
+        signature_refused_reason: string;
+      }>(
+        'SELECT reason, signature_received, signature_refused_reason FROM "return" WHERE uuid = ?',
+        ['return-1'],
+      );
+      expect(row?.reason).toBe('damaged');
+      expect(row?.signature_received).toBe(0);
+      expect(row?.signature_refused_reason).toBe('Owner away, assistant would not sign');
+    });
+
+    /*
+     * M7's schema refuses each of these as a 400, and /sync turns a 400 into a REJECT, which
+     * drops the event for good. A return is a credit the shop has already been promised, so it
+     * has to fail here — on the lorry, while the worker and the goods are both still there.
+     */
+    it('refuses a return the server would reject, before it is written', async () => {
+      await expect(repo.saveReturn(shopReturn({ creditCents: 0 }))).rejects.toThrow(
+        /more than zero/,
+      );
+      await expect(repo.saveReturn(shopReturn({ saleUuid: 'sale-1' }))).rejects.toThrow(
+        /both saleUuid and saleLineNo/,
+      );
+      await expect(repo.saveReturn(shopReturn({ reason: 'other' }))).rejects.toThrow(
+        /needs a note/,
+      );
+      await expect(repo.saveReturn(shopReturn({ signerName: null }))).rejects.toThrow(
+        /needs the name of the person who signed/,
+      );
+      await expect(
+        repo.saveReturn(shopReturn({ signatureRefusedReason: 'Refused' })),
+      ).rejects.toThrow(/both signed and refused/);
+      await expect(
+        repo.saveReturn(shopReturn({ signatureReceived: false, signerName: null })),
+      ).rejects.toThrow(/reason the shop would not sign/);
+      await expect(repo.saveReturn(shopReturn({ isPartial: true }))).rejects.toThrow(
+        /needs the pack size/,
+      );
+      await expect(
+        repo.saveReturn(shopReturn({ isPartial: true, unitsPerPack: 6, quantityReturned: 6 })),
+      ).rejects.toThrow(/whole pack or more/);
+      await expect(repo.saveReturn(shopReturn({ unitsPerPack: 6 }))).rejects.toThrow(
+        /must omit it/,
+      );
+
+      // Nothing was written, and nothing was queued.
+      expect(await outbox.pendingCount()).toBe(0);
+      expect(await repo.getBalance('shop-1')).toBe(0);
     });
 
     it('refuses a payment of nothing and an unknown method', async () => {

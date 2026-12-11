@@ -500,7 +500,11 @@ export class SalesService {
 
       existing.unitsSold += line.qty;
       existing.revenueCents += toCents(Number(line.lineTotal));
-      existing.costCents += toCents(Number(line.unitCost)) * line.qty;
+      const lineUnitCostCents = toCents(Number(line.unitCost));
+      existing.costCents +=
+        product?.unitType === 'weight'
+          ? Math.round((lineUnitCostCents * line.qty) / 1000)
+          : lineUnitCostCents * line.qty;
       grouped.set(key, existing);
     }
 

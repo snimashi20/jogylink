@@ -32,7 +32,16 @@ export interface UploadResponse {
  * response means the server genuinely answered about these events.
  */
 export interface SyncApi {
-  upload(events: readonly PendingEvent[]): Promise<UploadResponse>;
+  upload(events: readonly PendingEvent[], options?: UploadOptions): Promise<UploadResponse>;
+}
+
+/** Extras on one upload that are about the reply rather than the events. */
+export interface UploadOptions {
+  /**
+   * Ask the server for the shop list and the price list. Set on the FIRST upload of a run only,
+   * so a van with a morning's sales queued pulls one snapshot rather than one per batch.
+   */
+  includeCatalogue?: boolean;
 }
 
 /**

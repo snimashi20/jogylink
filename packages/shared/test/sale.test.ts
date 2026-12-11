@@ -126,6 +126,7 @@ describe('M5 — sale arithmetic, pricing, and 48-column thermal receipt', () =>
       expect(line.length).toBeLessThanOrEqual(48);
     }
     expect(text).toContain('Receipt No : INV-2026-04821');
+    expect(text).toMatch(/^PAID NOW\s+[\d,.]+$/m);
     expect(text).toContain('Shop Owner Signature:');
     expect(text).toContain('All prices are wholesale (trade) prices');
 

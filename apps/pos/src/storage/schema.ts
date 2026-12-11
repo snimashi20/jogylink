@@ -163,7 +163,6 @@ export const LOCAL_MIGRATIONS: readonly string[] = [
    ALTER TABLE "return" ADD COLUMN signature_received INTEGER;
    ALTER TABLE "return" ADD COLUMN signer_name TEXT;
    ALTER TABLE "return" ADD COLUMN signature_refused_reason TEXT;`,
-
   /*
    * 5 — whether the evidence photo has left the phone.
    *

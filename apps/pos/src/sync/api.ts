@@ -1,7 +1,7 @@
 import { SyncResponseSchema } from '@jogylink/shared';
 import { authorizedFetch } from '../auth';
 import type { PendingEvent } from '../storage';
-import type { SyncApi, UploadResponse } from './types';
+import type { SyncApi, UploadOptions, UploadResponse } from './types';
 
 /** The sync endpoint. */
 export const SYNC_PATH = '/sync';
@@ -32,9 +32,13 @@ export function createSyncApi(options: SyncApiOptions = {}): SyncApi {
   const timeoutMs = options.timeoutMs ?? DEFAULT_UPLOAD_TIMEOUT_MS;
 
   return {
-    async upload(events: readonly PendingEvent[]): Promise<UploadResponse> {
+    async upload(
+      events: readonly PendingEvent[],
+      uploadOptions: UploadOptions = {},
+    ): Promise<UploadResponse> {
       const body = JSON.stringify({
         ...(options.deviceId ? { deviceId: options.deviceId } : {}),
+        ...(uploadOptions.includeCatalogue ? { includeCatalogue: true } : {}),
         events: events.map((event) => ({
           uuid: event.uuid,
           type: event.type,

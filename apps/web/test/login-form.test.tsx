@@ -86,4 +86,27 @@ describe('LoginForm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     finish(new Response('{}', { status: 200 }));
   });
+
+  it('shows and hides the password with the eye button', async () => {
+    render(<LoginForm />);
+    const user = await fillIn('hunter2-pass');
+    const field = screen.getByLabelText(/^password/i);
+    expect(field).toHaveAttribute('type', 'password');
+
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field).toHaveAttribute('type', 'text');
+    expect(field).toHaveValue('hunter2-pass');
+
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field).toHaveAttribute('type', 'password');
+  });
+
+  it('explains what to do after a forgotten password, for workers and the owner', async () => {
+    render(<LoginForm />);
+    const user = userEvent.setup();
+    expect(screen.queryByText(/Reset password/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /forgot your password/i }));
+    expect(screen.getByText(/Users → Reset password/)).toBeInTheDocument();
+    expect(screen.getByText(/no self sign-up/i)).toBeInTheDocument();
+  });
 });

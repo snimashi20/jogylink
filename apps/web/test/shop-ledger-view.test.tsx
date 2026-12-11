@@ -146,6 +146,81 @@ describe('ShopLedgerView', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['increase', 25.55],
+    ['decrease', -25.55],
+  ] as const)(
+    'posts a signed %s adjustment with its reason and refreshes the statement',
+    async (direction, amount) => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            entry: { ...entryWire(), kind: 'adjustment', amount, note: 'Invoice correction' },
+            balance: 1200 + amount,
+            created: true,
+          }),
+          { status: 201 },
+        ),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      render(<ShopLedgerView ledger={ledger()} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Adjust balance' }));
+      const form = within(screen.getByRole('dialog'));
+      await userEvent.selectOptions(form.getByRole('combobox'), direction);
+      await userEvent.type(form.getByLabelText(/Adjustment amount/), '25.555');
+      await userEvent.click(form.getByRole('button', { name: 'Record adjustment' }));
+      expect(form.getByRole('alert')).toHaveTextContent(/two decimal places/);
+      await userEvent.clear(form.getByLabelText(/Adjustment amount/));
+      await userEvent.type(form.getByLabelText(/Adjustment amount/), '25.55');
+      await userEvent.click(form.getByRole('button', { name: 'Record adjustment' }));
+      expect(form.getByRole('alert')).toHaveTextContent(/reason/);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await userEvent.type(form.getByLabelText(/Reason/), ' Invoice correction ');
+      await userEvent.click(form.getByRole('button', { name: 'Record adjustment' }));
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect([init.method, url]).toEqual(['POST', '/backend/credit/adjustments']);
+      expect(JSON.parse(String(init.body))).toEqual({
+        shopId: SHOP_ID,
+        sourceUuid: expect.any(String),
+        amount,
+        note: 'Invoice correction',
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('Adjustment recorded.');
+      expect(refresh).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('retries an uncertain adjustment with identical details and reports a replay', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Network error'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            entry: { ...entryWire(), kind: 'adjustment', amount: -100, note: 'Wrong charge' },
+            balance: 1100,
+            created: false,
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ShopLedgerView ledger={ledger()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Adjust balance' }));
+    const form = within(screen.getByRole('dialog'));
+    await userEvent.selectOptions(form.getByRole('combobox'), 'decrease');
+    await userEvent.type(form.getByLabelText(/Adjustment amount/), '100');
+    await userEvent.type(form.getByLabelText(/Reason/), 'Wrong charge');
+    await userEvent.click(form.getByRole('button', { name: 'Record adjustment' }));
+    expect(form.getByLabelText(/Reason/)).toBeDisabled();
+    await userEvent.click(form.getByRole('button', { name: 'Retry adjustment' }));
+    expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Adjustment already recorded. Rs 1,100.00 owed.',
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('re-reads the statement from the server after a payment, rather than patching the screen', async () => {
     vi.stubGlobal(
       'fetch',
@@ -181,3 +256,43 @@ function entryWire() {
     note: null,
   };
 }
+
+describe('ShopLedgerView: balance SMS (M8)', () => {
+  it('sends the balance SMS and says where it went', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ sent: true, to: '0771234567', message: 'x' }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ShopLedgerView ledger={ledger()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send balance SMS' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Balance SMS sent to 0771234567.');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/backend/shop-sms/${SHOP_ID}/balance-reminder`);
+    expect(init.method).toBe('POST');
+  });
+
+  it('says why nothing was sent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ sent: false, reason: 'This shop has no phone number on its record.' }),
+            { status: 200 },
+          ),
+        ),
+    );
+    render(<ShopLedgerView ledger={ledger()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Send balance SMS' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No SMS sent. This shop has no phone number on its record.',
+      ),
+    );
+  });
+});
