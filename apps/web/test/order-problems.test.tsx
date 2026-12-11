@@ -76,7 +76,7 @@ describe('OrderProblems (A8)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('records a refund for the chosen items, suggesting their value', async () => {
+  it('records a refund calculated from the chosen quantities without letting the owner edit it', async () => {
     const fetchMock = api([]);
     const onNotice = vi.fn();
     render(<OrderProblems order={order()} onNotice={onNotice} />);
@@ -89,7 +89,7 @@ describe('OrderProblems (A8)', () => {
     await userEvent.clear(qty);
     await userEvent.type(qty, '2');
     await userEvent.click(within(dialog).getByRole('radio', { name: 'Refund' }));
-    expect(within(dialog).getByLabelText(/Refund amount/)).toHaveValue(330);
+    expect(within(dialog).getByText('Rs 330.00')).toBeVisible();
     await userEvent.type(within(dialog).getByLabelText(/Note/), 'Photo shows Nov date');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Record problem' }));
 
@@ -103,8 +103,34 @@ describe('OrderProblems (A8)', () => {
       lines: [{ productId: KD, quantity: 2 }],
       note: 'Photo shows Nov date',
       resolution: 'refund',
-      refundAmount: 330,
     });
+  });
+
+  it('adds delivery only when every ordered item and quantity is affected', async () => {
+    const fetchMock = api([]);
+    render(<OrderProblems order={order()} onNotice={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Record a problem' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.clear(within(dialog).getByLabelText(/Kalu Dodol 250g/));
+    await userEvent.type(within(dialog).getByLabelText(/Kalu Dodol 250g/), '2');
+    await userEvent.clear(within(dialog).getByLabelText(/Aluwa Pack 12/));
+    await userEvent.type(within(dialog).getByLabelText(/Aluwa Pack 12/), '1');
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Refund' }));
+
+    expect(within(dialog).getByText('Rs 900.00')).toBeVisible();
+    expect(within(dialog).getByText(/including delivery for the whole order/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Record problem' }));
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined());
+    const [, init] = sent(fetchMock, 'POST');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      lines: [
+        { productId: KD, quantity: 2 },
+        { productId: AL, quantity: 1 },
+      ],
+      resolution: 'refund',
+    });
+    expect(JSON.parse(String(init.body))).not.toHaveProperty('refundAmount');
   });
 
   it('asks for at least one item', async () => {

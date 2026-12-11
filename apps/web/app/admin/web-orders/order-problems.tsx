@@ -87,7 +87,8 @@ function DoneDialog({
           <FormField
             name="reference"
             label="Refund reference"
-            helperText="Optional: the bank transfer or PayHere reference."
+            required
+            helperText="Enter the bank transfer or PayHere reference."
             maxLength={100}
           />
         )}

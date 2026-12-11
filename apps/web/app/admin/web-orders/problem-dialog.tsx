@@ -32,10 +32,12 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
   const [saving, setSaving] = useState(false);
 
   const chosen = order.lines.filter((l) => (quantities[l.productId] ?? 0) > 0);
-  const suggestedRefund = chosen.reduce(
-    (s, l) => s + l.unitPrice * (quantities[l.productId] ?? 0),
-    0,
-  );
+  const affectedWholeOrder =
+    chosen.length === order.lines.length &&
+    chosen.every((l) => quantities[l.productId] === l.quantity);
+  const suggestedRefund =
+    chosen.reduce((s, l) => s + l.unitPrice * (quantities[l.productId] ?? 0), 0) +
+    (affectedWholeOrder ? order.deliveryCharge : 0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,10 +45,6 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
     const form = new FormData(event.currentTarget);
     const next: Record<string, string> = {};
     if (chosen.length === 0) next.lines = 'Choose at least one item and how many.';
-    const refundAmount = Number(form.get('refundAmount'));
-    if (resolution === 'refund' && !(refundAmount > 0)) {
-      next.refundAmount = 'Enter the refund amount.';
-    }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -58,7 +56,6 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
         lines: chosen.map((l) => ({ productId: l.productId, quantity: quantities[l.productId] })),
         note: String(form.get('note') ?? ''),
         resolution,
-        ...(resolution === 'refund' ? { refundAmount } : {}),
       });
       onDone();
     } catch (err) {
@@ -83,6 +80,12 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
       description="What the customer reported (with photos), and how you will settle it."
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <p className="text-caption text-stone">
+          Follow the customer&apos;s preference. If they have none, replace when a good product is
+          available soon; otherwise refund. A refund is often better for a bad batch, a missed gift
+          date, a card payment, a whole-order problem, or a repeat problem. COD replacements need no
+          bank details.
+        </p>
         <fieldset>
           <legend className="text-body font-semibold">What was wrong?</legend>
           <div className="mt-2 flex flex-wrap gap-3">
@@ -164,17 +167,17 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
         </fieldset>
 
         {resolution === 'refund' && (
-          <FormField
-            key={suggestedRefund}
-            name="refundAmount"
-            label="Refund amount (Rs)"
-            type="number"
-            inputMode="decimal"
-            required
-            defaultValue={suggestedRefund > 0 ? suggestedRefund.toFixed(2) : ''}
-            helperText="Filled in from the items chosen. Add the delivery charge only if the whole order was wrong."
-            error={errors.refundAmount}
-          />
+          <div className="rounded-control border border-sand bg-cream p-3">
+            <p className="text-caption font-semibold text-stone">Refund amount</p>
+            <p className="mt-1 text-h3 font-bold tabular-nums text-charcoal">
+              {formatRs(suggestedRefund)}
+            </p>
+            <p className="mt-1 text-caption text-stone">
+              Calculated from the chosen quantities
+              {affectedWholeOrder ? ', including delivery for the whole order' : ''}. The amount
+              cannot be edited.
+            </p>
+          </div>
         )}
 
         <FormField

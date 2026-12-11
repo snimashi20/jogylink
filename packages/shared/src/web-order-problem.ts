@@ -49,20 +49,8 @@ export const WebOrderProblemCreateSchema = z
       .optional()
       .transform((v) => (v ? v : undefined)),
     resolution: ProblemResolutionSchema,
-    /** Required for a refund, not allowed for a replacement. */
-    refundAmount: z.coerce.number().positive('Enter the refund amount').optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.resolution === 'refund' && v.refundAmount === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['refundAmount'], message: 'Enter the refund amount' });
-    }
-    if (v.resolution === 'replacement' && v.refundAmount !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['refundAmount'],
-        message: 'A replacement has no refund amount',
-      });
-    }
     if (new Set(v.lines.map((l) => l.productId)).size !== v.lines.length) {
       ctx.addIssue({ code: 'custom', path: ['lines'], message: 'Each item only once' });
     }
@@ -70,7 +58,7 @@ export const WebOrderProblemCreateSchema = z
 export type WebOrderProblemCreate = z.infer<typeof WebOrderProblemCreateSchema>;
 
 export const WebOrderProblemDoneSchema = z.object({
-  /** Bank transfer or PayHere reference for a refund; optional. */
+  /** Required by the service for a refund; not needed for a replacement. */
   reference: z
     .string()
     .trim()

@@ -113,7 +113,6 @@ describe('record a problem', () => {
       lines: [{ productId: o.kdLine, quantity: 1 }],
       note: '  Box crushed, photo on WhatsApp  ',
       resolution: 'refund',
-      refundAmount: 165,
     });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
@@ -126,6 +125,8 @@ describe('record a problem', () => {
       doneAt: null,
     });
 
+    const missingReference = await done(res.body.id);
+    expect(missingReference.status).toBe(400);
     const settled = await done(res.body.id, { reference: 'BOC 123456' });
     expect(settled.status).toBe(200);
     expect(settled.body).toMatchObject({ status: 'done', reference: 'BOC 123456' });
@@ -148,6 +149,29 @@ describe('record a problem', () => {
       (await t.http.get(`/api/web-orders/${o.id}/problems`).set(bearer(owner))).body,
     );
     expect(list).toHaveLength(1);
+    const updatedOrder = await t.http.get('/api/web-orders').set(bearer(owner));
+    const unchanged = (
+      updatedOrder.body.items as { id: string; status: string; paymentStatus: string }[]
+    ).find((item) => item.id === o.id);
+    expect(unchanged).toMatchObject({ status: 'delivered', paymentStatus: 'awaiting_collection' });
+  });
+
+  it('calculates the full-order refund with delivery and ignores a client-supplied amount', async () => {
+    const o = await placeOrder();
+    await deliver(o.id);
+
+    const res = await record(o.id, {
+      reason: 'wrong_item',
+      lines: [
+        { productId: o.kdLine, quantity: 2 },
+        { productId: o.alLine, quantity: 1 },
+      ],
+      resolution: 'refund',
+      refundAmount: 1,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.refundAmount).toBe(550 + WEB_DELIVERY_CHARGE);
   });
 
   it('records a replacement and texts the customer when it is sent', async () => {
@@ -183,48 +207,38 @@ describe('record a problem', () => {
     expect(third.body.message).toMatch(/already reported/);
   });
 
-  it('never refunds more than the order total, across problems', async () => {
+  it('calculates partial refunds from the chosen products without exceeding the order total', async () => {
     const o = await placeOrder();
     await deliver(o.id);
     const total = 550 + WEB_DELIVERY_CHARGE;
-    const refund = (amount: number, productId: string) =>
+    const refund = (productId: string, quantity = 1) =>
       record(o.id, {
         reason: 'expired',
-        lines: [{ productId, quantity: 1 }],
+        lines: [{ productId, quantity }],
         resolution: 'refund',
-        refundAmount: amount,
       });
-    expect((await refund(total + 1, o.kdLine)).status).toBe(409);
-    expect((await refund(total - 100, o.kdLine)).status).toBe(201);
-    const over = await refund(101, o.alLine);
-    expect(over.status).toBe(409);
-    expect(over.body.message).toMatch(/Rs 100\.00/);
-    expect((await refund(100, o.alLine)).status).toBe(201);
+    const first = await refund(o.kdLine, 2);
+    expect(first.status).toBe(201);
+    expect(first.body.refundAmount).toBe(330);
+    const second = await refund(o.alLine);
+    expect(second.status).toBe(201);
+    expect(second.body.refundAmount).toBe(220);
+    const excessQuantity = await refund(o.alLine);
+    expect(excessQuantity.status).toBe(409);
+    expect(excessQuantity.body.message).toMatch(/already reported/);
+    expect(330 + 220).toBeLessThan(total);
   });
 
-  it('checks the input', async () => {
+  it('accepts the calculated refund and rejects an empty or unrelated item selection', async () => {
     const o = await placeOrder();
     await deliver(o.id);
-    // a refund needs an amount; a replacement has none; a product not on the order is refused
-    expect(
-      (
-        await record(o.id, {
-          reason: 'missing',
-          lines: [{ productId: o.kdLine, quantity: 1 }],
-          resolution: 'refund',
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await record(o.id, {
-          reason: 'missing',
-          lines: [{ productId: o.kdLine, quantity: 1 }],
-          resolution: 'replacement',
-          refundAmount: 10,
-        })
-      ).status,
-    ).toBe(400);
+    const refund = await record(o.id, {
+      reason: 'missing',
+      lines: [{ productId: o.kdLine, quantity: 1 }],
+      resolution: 'refund',
+    });
+    expect(refund.status).toBe(201);
+    expect(refund.body.refundAmount).toBe(165);
     expect(
       (await record(o.id, { reason: 'missing', lines: [], resolution: 'replacement' })).status,
     ).toBe(400);
@@ -262,7 +276,6 @@ describe('GET /api/web-orders/track/problems (customer, by tracking token)', () 
       lines: [{ productId: o.kdLine, quantity: 1 }],
       note: 'Owner only: customer sounded upset',
       resolution: 'refund',
-      refundAmount: 165,
     });
     const open = CustomerProblemListSchema.parse((await mine(o.token)).body);
     expect(open).toEqual([

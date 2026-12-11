@@ -92,7 +92,7 @@ export class WebOrderProblemsService {
           reported.set(l.productId, (reported.get(l.productId) ?? 0) + l.quantity);
       }
 
-      const lines = input.lines.map((l) => {
+      const selectedLines = input.lines.map((l) => {
         const line = orderLines.find((o) => o.productId === l.productId);
         if (!line) throw new BadRequestException('That item is not on this order.');
         const left = line.quantity - (reported.get(line.productId) ?? 0);
@@ -103,8 +103,25 @@ export class WebOrderProblemsService {
               : `${line.productName}: only ${left} more can be reported (ordered ${line.quantity}).`,
           );
         }
-        return { productId: line.productId, productName: line.productName, quantity: l.quantity };
+        return { line, quantity: l.quantity };
       });
+
+      const lines = selectedLines.map(({ line, quantity }) => ({
+        productId: line.productId,
+        productName: line.productName,
+        quantity,
+      }));
+      const wholeOrderWrong =
+        selectedLines.length === orderLines.length &&
+        selectedLines.every(({ line, quantity }) => line.quantity === quantity);
+      const selectedAmountCents = selectedLines.reduce(
+        (sum, { line, quantity }) => sum + toCents(Number(line.unitPrice)) * quantity,
+        0,
+      );
+      const refundAmountCents =
+        input.resolution === 'refund'
+          ? selectedAmountCents + (wholeOrderWrong ? toCents(Number(order.deliveryCharge)) : 0)
+          : null;
 
       if (input.resolution === 'refund') {
         const refundedCents = earlier.reduce(
@@ -112,7 +129,7 @@ export class WebOrderProblemsService {
           0,
         );
         const leftCents = toCents(Number(order.total)) - refundedCents;
-        if (toCents(input.refundAmount!) > leftCents) {
+        if (refundAmountCents! > leftCents) {
           throw new ConflictException(
             `The refund cannot be more than Rs ${fromCents(Math.max(leftCents, 0)).toFixed(2)} (the order total less earlier refunds).`,
           );
@@ -127,10 +144,7 @@ export class WebOrderProblemsService {
           lines,
           note: input.note ?? null,
           resolution: input.resolution,
-          refundAmount:
-            input.resolution === 'refund'
-              ? fromCents(toCents(input.refundAmount!)).toFixed(2)
-              : null,
+          refundAmount: refundAmountCents === null ? null : fromCents(refundAmountCents).toFixed(2),
           createdBy: userId,
         })
         .returning();
@@ -140,6 +154,19 @@ export class WebOrderProblemsService {
 
   /** Refund sent, or replacement sent: the problem is settled and the customer gets an SMS. */
   async markDone(problemId: string, input: WebOrderProblemDone): Promise<WebOrderProblem> {
+    const [existing] = await this.db
+      .select()
+      .from(webOrderProblems)
+      .where(eq(webOrderProblems.id, problemId))
+      .limit(1);
+    if (!existing) throw new NotFoundException('Problem not found');
+    if (existing.status !== 'open') {
+      throw new ConflictException('This problem is already settled.');
+    }
+    if (existing.resolution === 'refund' && !input.reference) {
+      throw new BadRequestException('Enter the bank transfer or PayHere reference.');
+    }
+
     // "where status = open" stops a double click settling it twice (and texting twice).
     const [row] = await this.db
       .update(webOrderProblems)
@@ -147,12 +174,6 @@ export class WebOrderProblemsService {
       .where(and(eq(webOrderProblems.id, problemId), eq(webOrderProblems.status, 'open')))
       .returning();
     if (!row) {
-      const [exists] = await this.db
-        .select({ id: webOrderProblems.id })
-        .from(webOrderProblems)
-        .where(eq(webOrderProblems.id, problemId))
-        .limit(1);
-      if (!exists) throw new NotFoundException('Problem not found');
       throw new ConflictException('This problem is already settled.');
     }
 
