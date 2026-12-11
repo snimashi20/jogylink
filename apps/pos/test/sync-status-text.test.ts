@@ -57,7 +57,7 @@ describe('describeRetry', () => {
 describe('describeType', () => {
   it("uses the worker's word, not the table's", () => {
     expect(describeType('sale')).toBe('Sale');
-    expect(describeType('payment')).toBe('Cash received');
+    expect(describeType('payment')).toBe('Payment received');
     expect(describeType('return')).toBe('Return');
   });
 

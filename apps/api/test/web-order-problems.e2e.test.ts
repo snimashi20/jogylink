@@ -150,8 +150,9 @@ describe('record a problem', () => {
     );
     expect(list).toHaveLength(1);
     const updatedOrder = await t.http.get('/api/web-orders').set(bearer(owner));
-    const unchanged = (updatedOrder.body.items as { id: string; status: string; paymentStatus: string }[])
-      .find((item) => item.id === o.id);
+    const unchanged = (
+      updatedOrder.body.items as { id: string; status: string; paymentStatus: string }[]
+    ).find((item) => item.id === o.id);
     expect(unchanged).toMatchObject({ status: 'delivered', paymentStatus: 'awaiting_collection' });
   });
 

@@ -10,11 +10,8 @@ import {
 } from '@jogylink/shared';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { printSingleCopySaleReceipt } from '../../src/billing/printer';
-import {
-  getPosBillingRepository,
-  type PosPaymentMethod,
-  type PosShopSummary,
-} from '../../src/billing/repository';
+import { getPosBillingRepository, type PosShopSummary } from '../../src/billing/repository';
+import { PAYMENT_METHODS, type PaymentMethod } from '../../src/storage/records';
 import { PosMoneyDisplay, posPalette } from '../../src/components/PosBillingComponents';
 
 function generateClientUuid(): string {
@@ -43,7 +40,7 @@ export default function PosPaymentScreen() {
   const saleIdRef = useRef<string | null>(null);
   const [shop, setShop] = useState<PosShopSummary | null>(null);
   const [mode, setMode] = useState<PaymentType>('part_cash');
-  const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [paidInput, setPaidInput] = useState<string>('0');
   const [savedSale, setSavedSale] = useState<SaleResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -197,95 +194,49 @@ export default function PosPaymentScreen() {
           }}
         >
           <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
-            PAYMENT METHOD FOR AMOUNT COLLECTED
+            HOW MUCH DID THE SHOP PAY?
           </Text>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             {(
               [
-                { key: 'cash', label: 'CASH' },
-                { key: 'payhere', label: 'PAYHERE' },
-              ] as const
-            ).map((option) => {
-              const active = paymentMethod === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  accessibilityRole="button"
-                  disabled={submitting || Boolean(savedSale)}
-                  onPress={() => setPaymentMethod(option.key)}
-                  style={{
-                    flex: 1,
-                    minHeight: 64,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: active ? posPalette.bucketRed : posPalette.charcoal,
-                    backgroundColor: active ? posPalette.bucketRed : posPalette.white,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    paddingHorizontal: 8,
-                    opacity: savedSale ? 0.6 : 1,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 16,
-                      fontWeight: '700',
-                      color: active ? posPalette.white : posPalette.charcoal,
-                      textAlign: 'center',
-                    }}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
-            HOW IS THE SHOP PAYING?
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            {(
-              [
-                { key: 'cash', label: 'FULL CASH' },
-                { key: 'part_cash', label: 'PART CASH' },
+                { key: 'cash', label: 'IN FULL' },
+                { key: 'part_cash', label: 'IN PART' },
                 { key: 'credit', label: 'ALL CREDIT' },
               ] as const
-            ).map((option) => {
-              const active = mode === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  accessibilityRole="button"
-                  disabled={submitting || Boolean(savedSale)}
-                  onPress={() => selectPaymentMode(option.key)}
-                  style={{
-                    flex: 1,
-                    minHeight: 64,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: active ? posPalette.bucketRed : posPalette.charcoal,
-                    backgroundColor: active ? posPalette.bucketRed : posPalette.white,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    paddingHorizontal: 8,
-                    opacity: savedSale ? 0.6 : 1,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 16,
-                      fontWeight: '700',
-                      color: active ? posPalette.white : posPalette.charcoal,
-                      textAlign: 'center',
-                    }}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            ).map((option) => (
+              <PaymentChoice
+                key={option.key}
+                label={option.label}
+                selected={mode === option.key}
+                disabled={submitting || Boolean(savedSale)}
+                onPress={() => selectPaymentMode(option.key)}
+              />
+            ))}
           </View>
+
+          {mode !== 'credit' && totalDueCents > 0 && (
+            <>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
+                PAYMENT METHOD
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                {PAYMENT_METHODS.map((method) => (
+                  <PaymentChoice
+                    key={method}
+                    label={method === 'payhere' ? 'CARD (PayHere)' : 'CASH'}
+                    selected={paymentMethod === method}
+                    disabled={submitting || Boolean(savedSale)}
+                    onPress={() => setPaymentMethod(method)}
+                  />
+                ))}
+              </View>
+              {paymentMethod === 'payhere' && (
+                <Text style={{ fontSize: 18, color: posPalette.charcoal }}>
+                  Record the amount shown on the successful PayHere receipt.
+                </Text>
+              )}
+            </>
+          )}
 
           <Text
             style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal, marginTop: 8 }}
@@ -294,7 +245,7 @@ export default function PosPaymentScreen() {
           </Text>
           <TextInput
             value={paidInput}
-            editable={mode === 'part_cash' && !savedSale}
+            editable={mode === 'part_cash' && !submitting && !savedSale}
             keyboardType="decimal-pad"
             onChangeText={setPaidInput}
             style={{
@@ -361,5 +312,49 @@ export default function PosPaymentScreen() {
         </Pressable>
       </ScrollView>
     </View>
+  );
+}
+
+function PaymentChoice({
+  label,
+  selected,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flex: 1,
+        minHeight: 64,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: selected ? posPalette.bucketRed : posPalette.charcoal,
+        backgroundColor: selected ? posPalette.bucketRed : posPalette.white,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 8,
+        opacity: disabled ? 0.6 : 1,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 18,
+          fontWeight: '700',
+          color: selected ? posPalette.white : posPalette.charcoal,
+          textAlign: 'center',
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }

@@ -53,7 +53,7 @@ export function describeType(type: string): string {
     case 'sale':
       return 'Sale';
     case 'payment':
-      return 'Cash received';
+      return 'Payment received';
     case 'return':
       return 'Return';
     default:

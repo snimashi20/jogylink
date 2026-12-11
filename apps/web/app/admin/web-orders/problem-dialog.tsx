@@ -35,10 +35,9 @@ export function ProblemDialog({ order, onClose, onDone }: Props) {
   const affectedWholeOrder =
     chosen.length === order.lines.length &&
     chosen.every((l) => quantities[l.productId] === l.quantity);
-  const suggestedRefund = chosen.reduce(
-    (s, l) => s + l.unitPrice * (quantities[l.productId] ?? 0),
-    0,
-  ) + (affectedWholeOrder ? order.deliveryCharge : 0);
+  const suggestedRefund =
+    chosen.reduce((s, l) => s + l.unitPrice * (quantities[l.productId] ?? 0), 0) +
+    (affectedWholeOrder ? order.deliveryCharge : 0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

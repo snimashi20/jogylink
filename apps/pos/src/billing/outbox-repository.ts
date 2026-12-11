@@ -1,10 +1,9 @@
 import type { ConfirmSignature, CreateSale, SaleResponse } from '@jogylink/shared';
 import { toCents } from '@jogylink/shared';
-import type { PosRepository, SaleLineInput, SaleInput } from '../storage';
+import type { PaymentMethod, PosRepository, SaleLineInput, SaleInput } from '../storage';
 import type { SyncEngine } from '../sync/engine';
 import type {
   PosBillingRepository,
-  PosPaymentMethod,
   PosSellableItem,
   PosShopSummary,
   PosSyncStatus,
@@ -95,7 +94,7 @@ export class OutboxBillingRepository implements PosBillingRepository {
   async saveSale(
     input: CreateSale,
     servedByName: string,
-    paymentMethod: PosPaymentMethod = 'cash',
+    paymentMethod: PaymentMethod = 'cash',
   ): Promise<SaleResponse> {
     const uuid = input.id ?? this.newUuid();
     const userId = this.currentUserId();
@@ -127,7 +126,7 @@ export class OutboxBillingRepository implements PosBillingRepository {
 
     await this.device.saveSale(sale);
 
-    const response = await this.base.saveSale({ ...input, id: uuid }, servedByName);
+    const response = await this.base.saveSale({ ...input, id: uuid }, servedByName, paymentMethod);
     // Fire and forget: with no signal this does nothing and the event stays queued, which is the
     // normal case. Never awaited, so a slow network cannot hold up the receipt.
     void this.engine?.syncNow().catch(() => undefined);

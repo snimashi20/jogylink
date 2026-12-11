@@ -425,9 +425,7 @@ export function formatThermalReceipt(
   lines.push(`${padRight('THIS BILL', 35)}${padLeft(formatReceiptMoney(sale.netBill), 13)}`);
   lines.push(singleLine);
   lines.push(`${padRight('TOTAL DUE', 35)}${padLeft(formatReceiptMoney(sale.totalDue), 13)}`);
-  lines.push(
-    `${padRight('PAID NOW (Cash)', 35)}${padLeft(formatReceiptMoney(sale.paidAmount), 13)}`,
-  );
+  lines.push(`${padRight('PAID NOW', 35)}${padLeft(formatReceiptMoney(sale.paidAmount), 13)}`);
   lines.push(singleLine);
   lines.push(
     `${padRight('OUTSTANDING BALANCE', 35)}${padLeft(formatReceiptMoney(sale.outstandingBalance), 13)}`,

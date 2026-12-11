@@ -120,8 +120,7 @@ export class WebOrderProblemsService {
       );
       const refundAmountCents =
         input.resolution === 'refund'
-          ? selectedAmountCents +
-            (wholeOrderWrong ? toCents(Number(order.deliveryCharge)) : 0)
+          ? selectedAmountCents + (wholeOrderWrong ? toCents(Number(order.deliveryCharge)) : 0)
           : null;
 
       if (input.resolution === 'refund') {
@@ -145,8 +144,7 @@ export class WebOrderProblemsService {
           lines,
           note: input.note ?? null,
           resolution: input.resolution,
-          refundAmount:
-            refundAmountCents === null ? null : fromCents(refundAmountCents).toFixed(2),
+          refundAmount: refundAmountCents === null ? null : fromCents(refundAmountCents).toFixed(2),
           createdBy: userId,
         })
         .returning();

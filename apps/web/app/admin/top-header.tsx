@@ -1,7 +1,8 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Bell, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { Bell, ChevronDown, UserRound } from 'lucide-react';
 import { useState } from 'react';
 
 /**
@@ -12,18 +13,21 @@ import { useState } from 'react';
  */
 
 const PAGE_TITLES: Record<string, string> = {
-  '/admin': 'Dashboard',
+  '/admin': 'Overview',
+  '/admin/dashboard': 'Dashboard',
   '/admin/products': 'Products',
   '/admin/returns': 'Returns',
   '/admin/returns/claims': 'Supplier claims',
   '/admin/credit': 'Credit',
   '/admin/web-orders': 'Website orders',
+  '/admin/payhere-reconciliation': 'PayHere reconciliation',
   '/admin/customers': 'Customers',
   '/admin/shops': 'Shops',
   '/admin/routes': 'Routes',
   '/admin/reports': 'Reports',
   '/admin/users': 'Users',
   '/admin/settings': 'Settings',
+  '/admin/profile': 'My profile',
 };
 
 function titleFor(pathname: string): string {
@@ -52,7 +56,7 @@ export function TopHeader({
     .toUpperCase();
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6 print:hidden">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-6 print:hidden">
       <h1 className="text-h2 font-bold text-foreground">{titleFor(pathname)}</h1>
 
       <div className="flex items-center gap-3">
@@ -90,6 +94,15 @@ export function TopHeader({
               <p className="px-2 pb-2 text-caption text-muted-foreground">
                 Signed in as <span className="font-semibold text-foreground">{user.name}</span>
               </p>
+              <Link
+                href="/admin/profile"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="mb-2 flex items-center gap-2 rounded-md px-2 py-2 text-body font-semibold text-foreground hover:bg-muted"
+              >
+                <UserRound className="h-4 w-4" aria-hidden />
+                My profile
+              </Link>
               {signOut}
             </div>
           ) : null}

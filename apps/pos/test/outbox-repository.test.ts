@@ -135,26 +135,39 @@ describe('OutboxBillingRepository', () => {
 
     const pending = await outbox.pending(10);
     expect(pending.map((event) => event.type).sort()).toEqual(['payment', 'sale']);
+    expect(pending.find((event) => event.type === 'payment')?.payload).toMatchObject({
+      method: 'cash',
+    });
     // The sale adds Rs 300 and the cash takes Rs 200 off, so the shop owes Rs 100 more.
     expect(await device.getBalance(SHOP)).toBe(10000);
   });
 
-  it('records PayHere as the method for an amount collected with a sale', async () => {
-    const { base } = fakeBase();
-    const repo = build(base);
+  it.each([200, 300])(
+    'records a PayHere collection of Rs %i once across retries',
+    async (amount) => {
+      const { base } = fakeBase();
+      const repo = build(base);
 
-    await repo.saveSale(createSale({ paidAmount: 200 }), 'Kamal', 'payhere');
+      const sale = createSale({ paidAmount: amount });
+      await repo.saveSale(sale, 'Kamal', 'payhere');
+      await repo.saveSale(sale, 'Kamal', 'payhere');
 
-    const payment = (await outbox.pending(10)).find((event) => event.type === 'payment');
-    expect(payment?.payload).toMatchObject({ method: 'payhere', amountCents: 20000 });
-    expect(await device.getBalance(SHOP)).toBe(10000);
-  });
+      const payments = (await outbox.pending(10)).filter((event) => event.type === 'payment');
+      expect(payments).toHaveLength(1);
+      expect(payments[0]?.payload).toMatchObject({
+        shopId: SHOP,
+        method: 'payhere',
+        amountCents: amount * 100,
+      });
+      expect(await device.getBalance(SHOP)).toBe((300 - amount) * 100);
+    },
+  );
 
   it('records no payment event when the shop paid nothing', async () => {
     const { base } = fakeBase();
     const repo = build(base);
 
-    await repo.saveSale(createSale({ paidAmount: 0 }), 'Kamal');
+    await repo.saveSale(createSale({ paidAmount: 0 }), 'Kamal', 'payhere');
 
     const pending = await outbox.pending(10);
     expect(pending.map((event) => event.type)).toEqual(['sale']);

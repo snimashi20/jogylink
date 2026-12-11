@@ -210,13 +210,17 @@ The tracking token is held in `sessionStorage` while the customer is away (`lib/
 because the return URL is one fixed address with no order in it. Session, not local: the token is
 the order's only secret and these computers get shared.
 
+## Recording a shop payment in the van
+
+Once PayHere confirms the collection, the rider selects **In full** or **In part** on the POS
+Payment screen, chooses **Card (PayHere)** and records the amount on the PayHere receipt. The
+device saves the sale and payment together offline. Sync applies the payment to the shop balance.
+**All credit** saves only the sale.
+
 ## Still to come
 
 - **Settlement.** `settled` is still only reachable by hand. Confirming it automatically needs
   PayHere's Business / Payment Retrieval API and a live merchant account.
 - **Refunds**, which are a portal action today.
-- **In-van card processing.** The POS can record a payment as PayHere after the rider has collected
-  it, but it does not process cards. Taking a card in the van still needs PayHere's mobile SDK in
-  the Expo app and a card reader decision; recording the payment in the ledger is not provider
-  verification.
+- **Starting a card charge on the POS** requires a separate provider integration.
 - A `chargedback` payment status, if M8 agree to add one.

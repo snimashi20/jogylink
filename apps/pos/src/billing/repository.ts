@@ -10,6 +10,7 @@ import {
   type ReturnDeductionInput,
   type SaleResponse,
 } from '@jogylink/shared';
+import type { PaymentMethod } from '../storage/records';
 
 export interface PosShopSummary {
   id: string;
@@ -41,8 +42,6 @@ export interface PosSyncStatus {
   lastSyncedAt: Date | null;
 }
 
-export type PosPaymentMethod = 'cash' | 'payhere';
-
 export interface PosBillingRepository {
   getRouteShops(query?: string): Promise<PosShopSummary[]>;
   getShopById(shopId: string): Promise<PosShopSummary | null>;
@@ -50,7 +49,7 @@ export interface PosBillingRepository {
   saveSale(
     input: CreateSale,
     servedByName: string,
-    paymentMethod?: PosPaymentMethod,
+    paymentMethod?: PaymentMethod,
   ): Promise<SaleResponse>;
   confirmSignature(saleId: string, input: string | ConfirmSignature): Promise<SaleResponse>;
   getSaleById(saleId: string): Promise<SaleResponse | null>;
@@ -61,7 +60,7 @@ export interface PosBillingRepository {
  * Default offline-capable repository implementation used until M6 binds the SQLite outbox adapter
  * via `setPosBillingRepository()`.
  */
-class InMemoryOfflineBillingRepository implements PosBillingRepository {
+export class InMemoryOfflineBillingRepository implements PosBillingRepository {
   private shops: PosShopSummary[] = [
     {
       id: '11111111-1111-4111-8111-111111111101',

@@ -2,11 +2,24 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, CircleSlash, Plus } from 'lucide-react';
+import {
+  CircleCheck,
+  CircleSlash,
+  PackageCheck,
+  Pencil,
+  Percent,
+  Plus,
+  Power,
+  PowerOff,
+  Search,
+  Tags,
+} from 'lucide-react';
 import { Button, ConfirmDialog } from '@jogylink/ui';
 import type { Product } from '@jogylink/shared';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatMarkup, formatRs } from '../../../lib/format';
+import { Avatar, PageHeader, Pill, StatTile } from '../_components/page-header';
+import { RowButton } from '../_components/row-button';
 import { ProductForm } from './product-form';
 
 interface Props {
@@ -34,6 +47,8 @@ export function ProductsView({ products, defaultMarkup }: Props) {
   }, [products, search, showInactive]);
 
   const inactiveCount = products.filter((p) => !p.active).length;
+  const liveCount = products.length - inactiveCount;
+  const ownMarkupCount = products.filter((p) => p.retailMarkupOverride !== null).length;
 
   async function setActive(product: Product, active: boolean) {
     setNotice(null);
@@ -50,65 +65,99 @@ export function ProductsView({ products, defaultMarkup }: Props) {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold">Products</h1>
-          <p className="mt-1 text-body text-stone">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Products"
+        description={
+          <>
             Wholesale prices are what you set. Website prices are worked out from them (shop-wide
             markup {formatMarkup(defaultMarkup)}).
-          </p>
-        </div>
-        <Button onClick={() => setAdding(true)}>
-          <Plus aria-hidden className="size-4" /> Add product
-        </Button>
+          </>
+        }
+        action={
+          <Button
+            onClick={() => setAdding(true)}
+            className="bg-gold! text-charcoal! shadow-level-2 hover:bg-gold! hover:brightness-95"
+          >
+            <Plus aria-hidden className="size-4" /> Add product
+          </Button>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile icon={<Tags />} label="Total products" value={products.length} />
+        <StatTile
+          icon={<PackageCheck />}
+          label="Live products"
+          value={liveCount}
+          hint={inactiveCount > 0 ? `${inactiveCount} turned off` : 'All on sale'}
+        />
+        <StatTile
+          icon={<Percent />}
+          label="Shop-wide markup"
+          value={`×${formatMarkup(defaultMarkup)}`}
+          hint={ownMarkupCount > 0 ? `${ownMarkupCount} with their own` : 'No exceptions'}
+        />
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-4">
-        <label className="flex flex-col gap-1 text-caption font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-sand bg-white p-3 shadow-level-1">
+        <label className="relative block">
           <span className="sr-only">Search products</span>
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone"
+          />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or code"
-            className="h-9 w-72 max-w-full rounded-control border border-sand bg-white px-3 text-body font-normal"
+            className="h-10 w-80 max-w-full rounded-control border border-sand bg-cream/60 pr-3 pl-9 text-body transition-colors outline-offset-0 placeholder:text-stone focus:border-brand focus:bg-white focus:outline-2 focus:outline-brand/30"
           />
         </label>
-        {inactiveCount > 0 ? (
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="checkbox"
-              checked={showInactive}
-              onChange={(e) => setShowInactive(e.target.checked)}
-              className="size-4"
-            />
-            Show switched-off products ({inactiveCount})
-          </label>
-        ) : null}
+        <div className="flex items-center gap-4">
+          <p className="text-caption text-stone" aria-live="polite">
+            Showing {visible.length} of {products.length}
+          </p>
+          {inactiveCount > 0 ? (
+            <label className="flex cursor-pointer items-center gap-2 text-body">
+              <input
+                type="checkbox"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+                className="size-4 accent-brand"
+              />
+              Show switched-off products ({inactiveCount})
+            </label>
+          ) : null}
+        </div>
       </div>
 
       {notice ? (
-        <p role="alert" className="mt-4 rounded-control bg-white px-3 py-2 text-body text-alarm">
+        <p
+          role="alert"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
+        >
           {notice}
         </p>
       ) : null}
 
       {products.length === 0 ? (
-        <div className="mt-8 rounded-card border border-sand bg-white p-10 text-center">
+        <div className="rounded-card border border-dashed border-sand bg-white p-12 text-center">
           <p className="text-h2 font-semibold">No products yet</p>
           <p className="mt-1 mb-4 text-body text-stone">Add your first product to start selling.</p>
           <Button onClick={() => setAdding(true)}>Add product</Button>
         </div>
       ) : visible.length === 0 ? (
-        <p className="mt-8 text-body text-stone">
+        <p className="rounded-card border border-sand bg-white p-8 text-center text-body text-stone">
           No products match “{search.trim()}”. Check the spelling or clear the search.
         </p>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+        <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
           <table className="w-full text-left text-body">
             <caption className="sr-only">Products with wholesale and website prices</caption>
-            <thead className="border-b border-sand bg-cream text-caption font-semibold">
+            <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
               <tr>
                 <th scope="col" className="px-4 py-3">
                   Code
@@ -135,15 +184,27 @@ export function ProductsView({ products, defaultMarkup }: Props) {
             </thead>
             <tbody>
               {visible.map((p) => (
-                <tr key={p.id} className="border-b border-sand last:border-0">
-                  <td className="px-4 py-3 font-mono text-caption">{p.sku}</td>
-                  <td className="px-4 py-3 font-semibold">{p.name}</td>
+                <tr
+                  key={p.id}
+                  className={`border-b border-sand transition-colors last:border-0 hover:bg-cream/60 ${p.active ? '' : 'bg-cream/40 text-stone'}`}
+                >
+                  <td className="px-4 py-3">
+                    <span className="rounded bg-sand/60 px-1.5 py-0.5 font-mono text-caption">
+                      {p.sku}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={p.name} tone={p.active ? 'brand' : 'ink'} />
+                      <span className="font-semibold">{p.name}</span>
+                    </div>
+                  </td>
                   <td className="px-4 py-3">{p.unitType === 'piece' ? 'Piece' : 'Weight'}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatRs(p.wholesalePrice)}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
-                    {formatRs(p.retailPrice)}
+                    <span className="font-semibold">{formatRs(p.retailPrice)}</span>
                     {p.retailMarkupOverride !== null ? (
                       <span className="block text-caption text-stone">
                         own markup ×{formatMarkup(p.retailMarkupOverride)}
@@ -152,40 +213,42 @@ export function ProductsView({ products, defaultMarkup }: Props) {
                   </td>
                   <td className="px-4 py-3">
                     {p.active ? (
-                      <span className="inline-flex items-center gap-1 text-safe">
-                        <CircleCheck aria-hidden className="size-4" /> Active
-                      </span>
+                      <Pill tone="safe" icon={<CircleCheck />}>
+                        Active
+                      </Pill>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-stone">
-                        <CircleSlash aria-hidden className="size-4" /> Switched off
-                      </span>
+                      <Pill tone="muted" icon={<CircleSlash />}>
+                        Switched off
+                      </Pill>
                     )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      <Button
-                        variant="secondary"
+                      <RowButton
+                        icon={<Pencil />}
                         aria-label={`Edit ${p.name}`}
                         onClick={() => setEditing(p)}
                       >
                         Edit
-                      </Button>
+                      </RowButton>
                       {p.active ? (
-                        <Button
-                          variant="secondary"
+                        <RowButton
+                          tone="danger"
+                          icon={<PowerOff />}
                           aria-label={`Switch off ${p.name}`}
                           onClick={() => setDeactivating(p)}
                         >
                           Switch off
-                        </Button>
+                        </RowButton>
                       ) : (
-                        <Button
-                          variant="secondary"
+                        <RowButton
+                          tone="success"
+                          icon={<Power />}
                           aria-label={`Switch on ${p.name}`}
                           onClick={() => setActive(p, true).catch(() => undefined)}
                         >
                           Switch on
-                        </Button>
+                        </RowButton>
                       )}
                     </div>
                   </td>
@@ -222,6 +285,6 @@ export function ProductsView({ products, defaultMarkup }: Props) {
           if (deactivating) await setActive(deactivating, false);
         }}
       />
-    </main>
+    </div>
   );
 }

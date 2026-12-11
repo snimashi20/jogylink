@@ -40,6 +40,18 @@ export const UpdateUserSchema = z.object({
 });
 export type UpdateUser = z.infer<typeof UpdateUserSchema>;
 
+/** A signed-in person editing their own account (the profile page). */
+export const UpdateOwnProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(80, 'Use at most 80 characters'),
+});
+export type UpdateOwnProfile = z.infer<typeof UpdateOwnProfileSchema>;
+
+export const ChangeOwnPasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password'),
+  newPassword: PasswordSchema,
+});
+export type ChangeOwnPassword = z.infer<typeof ChangeOwnPasswordSchema>;
+
 export const LoginRequestSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),

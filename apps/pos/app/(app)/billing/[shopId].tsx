@@ -195,23 +195,26 @@ export default function PosBillingScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          {/* Returns flow is owned by M7; disabled until M7 integrates line-backed returns */}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            disabled
+            onPress={() =>
+              router.push({
+                pathname: '/(app)/returns/add',
+                params: { shopId: shop.id, shopName: shop.name },
+              })
+            }
             style={{
               height: 72,
               paddingHorizontal: 16,
               borderRadius: 6,
               borderWidth: 1,
-              borderColor: posPalette.lightSand,
-              backgroundColor: posPalette.cream,
+              borderColor: posPalette.charcoal,
+              backgroundColor: posPalette.white,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.stone }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: posPalette.charcoal }}>
               + ADD RETURN
             </Text>
           </Pressable>
