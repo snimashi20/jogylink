@@ -19,6 +19,7 @@ import {
   formatMovement,
 } from '../../../../lib/credit-display';
 import { PaymentForm } from './payment-form';
+import { AdjustmentForm } from './adjustment-form';
 
 /** The API returns at most this many movements per statement (ShopLedgerQuery's default). */
 const STATEMENT_LIMIT = 100;
@@ -33,6 +34,7 @@ const STATEMENT_LIMIT = 100;
 export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): ReactElement {
   const router = useRouter();
   const [paying, setPaying] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reminding, setReminding] = useState(false);
 
@@ -124,6 +126,9 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
             Send balance SMS
           </Button>
           <Button onClick={() => setPaying(true)}>Record payment</Button>
+          <Button variant="secondary" onClick={() => setAdjusting(true)}>
+            Adjust balance
+          </Button>
         </div>
       </div>
 
@@ -210,6 +215,18 @@ export function ShopLedgerView({ ledger }: { ledger: ShopLedgerResponse }): Reac
         </div>
       )}
 
+      {adjusting && (
+        <AdjustmentForm
+          key={ledger.shopId}
+          ledger={ledger}
+          onClose={() => setAdjusting(false)}
+          onResult={(message) => {
+            setNotice(message);
+            setAdjusting(false);
+            router.refresh();
+          }}
+        />
+      )}
       <PaymentForm
         open={paying}
         onOpenChange={setPaying}
