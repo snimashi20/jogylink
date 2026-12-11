@@ -2,7 +2,7 @@
 
 **Owner:** M4
 **Purpose:** Verify that shop, route, stock, lorry-loading and reconciliation workflows work together and preserve an accurate stock record.
-**Status:** In progress. M4-01 through M4-07 and M4-13 pass in the API integration suite. Lorry loading, route reconciliation and reporting remain pending until their features and dependencies exist.
+**Status:** In progress. M4-01 through M4-07, M4-11 and M4-13 pass in the API integration suite. Lorry loading, route reconciliation and route performance reporting remain pending until their features and dependencies exist.
 
 ## Scope and boundaries
 
@@ -32,7 +32,7 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 | M4-08 | Prepare and load a lorry from a route suggestion | Request loading suggestion for a route using agreed historical demand and available stock; accept a subset/adjusted quantities and confirm loading. | Suggestion is traceable to its inputs; confirmed quantities move from `STORE` to `LORRY`; unavailable or non-sellable stock cannot be loaded. | Loading engine depends on purchase/sales history; load action also depends on stock movement. |
 | M4-09 | Complete route and reconcile remaining lorry stock | Start with known lorry quantities; record sales/returns through owning interfaces; count remaining items and submit end-of-route reconciliation. | Expected remaining quantity is calculated from loaded quantities and recorded movements; physical count and variance are stored; discrepancies are visible and do not get silently overwritten. | POS storage via M6; sale events via M5; returns via M7; reconciliation feature pending. |
 | M4-10 | Offline route workflow | Load/cache assigned route and shops, disconnect network, view shops and capture the M4 route workflow through M6's local repository interface; reconnect and sync. | Worker can use cached route data offline; M4 does not access the local database directly; server state converges after sync without duplicate movements. | Depends on M6 repository and sync implementation. |
-| M4-11 | Dashboard stock split | Query dashboard totals with known quantities in `STORE` and `LORRY`, plus quarantine/disposed quantities. | Widget reports store vs lorry sellable stock separately; excluded locations are not counted as sellable stock; totals reconcile to the stock ledger. | Blocked until stock data and M1 dashboard frame integration. |
+| M4-11 | Dashboard stock split | Query dashboard totals with known quantities in `STORE` and `LORRY`, plus quarantine/disposed quantities. | Widget reports store vs lorry sellable stock separately; excluded locations are not counted as sellable stock; totals reconcile to the stock ledger. | Pass on 2026-12-11; covered by the stock API integration test and M4 dashboard widget tests. |
 | M4-12 | Route performance report | Use a completed route with planned shops, recorded visits, sale quantities and reconciliation results. | Report distinguishes planned and visited shops, summarizes sales/quantities using M5-owned records, and exposes stock variance; empty routes return zero/empty results safely. | Depends on route execution/visit data and M5 sales contract. |
 | M4-13 | Reserve web-order stock through handoff/cancellation | Reserve checkout lines in the caller's transaction; retry reservation; release on cancellation or commit at courier handoff; retry each terminal action. | Reservations allocate eligible stock FEFO, reduce available stock, and are idempotent by order; release restores availability, while commit records one stock outflow. Insufficient stock leaves no partial reservation. | Pass for M4 service/port; M8 still needs to call the port from checkout, cancellation, and courier handoff transactions. |
 
@@ -52,6 +52,8 @@ Stock must use the five locations defined in [architecture.md](architecture.md#f
 | 2026-12-02 | `feature/m4-ui-guide-compliance` @ `3637510` | Shared UI test suite | Pass: 6 files, 59 tests | Existing suite passed; it does not directly cover the M4 C6/C20/C22 refinements. |
 | 2026-12-07 | `feature/m4-stock-ledger` | `corepack pnpm --filter @jogylink/api exec vitest run` | Pass: 20 files, 303 tests | Covers stock receipt, transfer conservation, movement history, idempotency, invalid transfers, M3 stock reads, and M7 quarantine integration. |
 | 2026-12-07 | `feature/m4-stock-ledger` | `corepack pnpm --filter @jogylink/api test` | Pass: 24 files, 341 tests | Includes web-order FEFO reservation/release/commit and M7 quarantine intake, route move, disposal, and retry coverage after rebasing onto M2 product-supplier integration. |
+| 2026-12-11 | working tree | `corepack pnpm --filter @jogylink/api exec vitest run test/stock.e2e.test.ts` | Pass: 1 file, 10 tests | Covers the M4 dashboard location split and exclusion of held and non-sellable stock. |
+| 2026-12-11 | working tree | `corepack pnpm --filter @jogylink/web exec vitest run test/m4-dashboard-widgets.test.tsx` | Pass: 1 file, 4 tests | Covers location totals, empty state, API errors, and login redirects. |
 
 ## Exit criteria
 

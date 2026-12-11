@@ -15,7 +15,11 @@ import {
   users,
   webOrders,
 } from '@jogylink/db';
-import { StockBalanceSchema, StockMovementSchema } from '@jogylink/shared';
+import {
+  StockBalanceSchema,
+  StockLocationSplitResponseSchema,
+  StockMovementSchema,
+} from '@jogylink/shared';
 import { StockService } from '../src/stock/stock.service';
 import { bearer, createTestApp, type TestApp } from './helpers/test-app';
 
@@ -109,6 +113,50 @@ describe('M4 stock ledger', () => {
         unitType: 'piece',
       }),
     ]);
+  });
+
+  it('reports sellable stock by location and excludes quarantine, disposed, and held stock', async () => {
+    await stock.transfer(
+      { batchId, from: 'STORE', to: 'LORRY', quantity: 4, idempotencyKey: randomUUID() },
+      ownerId,
+    );
+    await t.db.insert(stockBalances).values([
+      { productId, batchId, location: 'LORRY-QUARANTINE', quantity: 11 },
+      { productId, batchId, location: 'QUARANTINE', quantity: 7 },
+      { productId, batchId, location: 'DISPOSED', quantity: 9 },
+    ]);
+
+    const [heldBatch] = await t.db
+      .insert(batches)
+      .values({
+        batchCode: `HELD-${randomUUID().slice(0, 8).toUpperCase()}`,
+        productId,
+        supplierId,
+        qtyReceived: 5,
+        purchasePrice: '100.00',
+        productionDate: '2026-01-01',
+        expiryDate: '2027-12-31',
+        held: true,
+        recordedBy: ownerId,
+      })
+      .returning({ id: batches.id });
+    await t.db.insert(stockBalances).values({
+      productId,
+      batchId: heldBatch!.id,
+      location: 'STORE',
+      quantity: 5,
+    });
+
+    const response = await t.http
+      .get('/api/stock/analytics/location-split')
+      .set(bearer(ownerToken));
+
+    expect(response.status).toBe(200);
+    expect(StockLocationSplitResponseSchema.parse(response.body)).toEqual({
+      storeUnits: 6,
+      lorryUnits: 4,
+      totalUnits: 10,
+    });
   });
 
   it('records an idempotent goods receipt and serves M3 batch availability', async () => {

@@ -25,6 +25,13 @@ export const StockBalanceSchema = z.object({
 });
 export type StockBalance = z.infer<typeof StockBalanceSchema>;
 
+export const StockLocationSplitResponseSchema = z.object({
+  storeUnits: z.number().int().nonnegative(),
+  lorryUnits: z.number().int().nonnegative(),
+  totalUnits: z.number().int().nonnegative(),
+});
+export type StockLocationSplitResponse = z.infer<typeof StockLocationSplitResponseSchema>;
+
 export const StockMovementListQuerySchema = z.object({
   productId: z.string().uuid().optional(),
   batchId: z.string().uuid().optional(),

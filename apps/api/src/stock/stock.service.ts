@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
   batches,
   productStockPolicies,
@@ -23,10 +23,12 @@ import {
   pickFefo,
   PLACEHOLDER_WEB_FRESHNESS_RULE,
   resolveExpiryPolicy,
+  SELLABLE_LOCATIONS,
   validateStockMovement,
   type ClaimStatus,
   type FefoContext,
   type StockBalance,
+  type StockLocationSplitResponse,
   type StockListQuery,
   type StockMovementListQuery,
   type StockMovement,
@@ -103,6 +105,32 @@ export class StockService
           ? Math.max(0, row.quantity - (reservations.get(row.batchId) ?? 0))
           : row.quantity,
     }));
+  }
+
+  async getLocationSplit(): Promise<StockLocationSplitResponse> {
+    const rows = await this.db
+      .select({
+        location: stockBalances.location,
+        quantity: stockBalances.quantity,
+      })
+      .from(stockBalances)
+      .innerJoin(batches, eq(stockBalances.batchId, batches.id))
+      .where(
+        and(
+          inArray(stockBalances.location, [...SELLABLE_LOCATIONS]),
+          eq(batches.held, false),
+          gt(stockBalances.quantity, 0),
+        ),
+      );
+
+    let storeUnits = 0;
+    let lorryUnits = 0;
+    for (const row of rows) {
+      if (row.location === 'STORE') storeUnits += row.quantity;
+      if (row.location === 'LORRY') lorryUnits += row.quantity;
+    }
+
+    return { storeUnits, lorryUnits, totalUnits: storeUnits + lorryUnits };
   }
 
   async list(filter: BatchStockFilter = {}): Promise<BatchStockRow[]> {
