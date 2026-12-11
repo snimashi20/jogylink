@@ -10,6 +10,7 @@ import {
   type ReturnDeductionInput,
   type SaleResponse,
 } from '@jogylink/shared';
+import type { PaymentMethod } from '../storage/records';
 
 export interface PosShopSummary {
   id: string;
@@ -45,7 +46,11 @@ export interface PosBillingRepository {
   getRouteShops(query?: string): Promise<PosShopSummary[]>;
   getShopById(shopId: string): Promise<PosShopSummary | null>;
   getSellableVanCatalog(query?: string): Promise<PosSellableItem[]>;
-  saveSale(input: CreateSale, servedByName: string): Promise<SaleResponse>;
+  saveSale(
+    input: CreateSale,
+    servedByName: string,
+    paymentMethod?: PaymentMethod,
+  ): Promise<SaleResponse>;
   confirmSignature(saleId: string, input: string | ConfirmSignature): Promise<SaleResponse>;
   getSaleById(saleId: string): Promise<SaleResponse | null>;
   getSyncStatus(): PosSyncStatus;
