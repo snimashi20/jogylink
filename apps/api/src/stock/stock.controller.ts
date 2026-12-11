@@ -22,6 +22,11 @@ export class StockController {
     return this.stock.listBalances(query);
   }
 
+  @Get('analytics/location-split')
+  locationSplit() {
+    return this.stock.getLocationSplit();
+  }
+
   @Get('movements')
   listMovements(
     @Query(new ZodValidationPipe(StockMovementListQuerySchema)) query: StockMovementListQuery,
