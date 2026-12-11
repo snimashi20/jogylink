@@ -98,7 +98,7 @@ export function Pill({
   icon,
   children,
 }: {
-  tone: 'safe' | 'muted' | 'brand' | 'gold';
+  tone: 'safe' | 'muted' | 'brand' | 'gold' | 'alarm';
   icon?: ReactNode;
   children: ReactNode;
 }) {
@@ -107,6 +107,7 @@ export function Pill({
     muted: 'bg-sand/70 text-stone',
     brand: 'bg-brand/10 text-brand-deep',
     gold: 'bg-gold/25 text-charcoal',
+    alarm: 'bg-alarm/10 text-alarm',
   }[tone];
   return (
     <span

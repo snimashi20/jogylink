@@ -2,15 +2,18 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { ClipboardList, Phone, TriangleAlert } from 'lucide-react';
 import {
   PO_STATUSES,
   type PoStatus,
   type PurchaseOrderListResponse,
   type PurchaseOrderResponse,
 } from '@jogylink/shared';
-import { Button, DataTable, EmptyState, Modal, type DataTableColumn } from '@jogylink/ui';
+import { Button, EmptyState, Modal, type DataTableColumn } from '@jogylink/ui';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatRs } from '../../../lib/format';
+import { Avatar, PageHeader, Pill, StatTile } from '../_components/page-header';
+import { RowButton } from '../_components/row-button';
 
 /** A11 — purchase orders. The tabs are the statuses; "Overdue" is confirmed orders past their date. */
 const STATUS_LABEL: Record<PoStatus, string> = {
@@ -24,13 +27,13 @@ const STATUS_LABEL: Record<PoStatus, string> = {
 
 type Tab = 'all' | PoStatus;
 
-const STATUS_CLASS: Record<PoStatus, string> = {
-  draft: 'bg-cream text-charcoal',
-  confirmed: 'bg-info/15 text-info',
-  partially_received: 'bg-watch text-charcoal',
-  received: 'bg-safe text-white',
-  closed: 'bg-sand text-charcoal',
-  cancelled: 'bg-alarm/10 text-alarm',
+const STATUS_TONE: Record<PoStatus, 'gold' | 'brand' | 'safe' | 'muted' | 'alarm'> = {
+  draft: 'gold',
+  confirmed: 'brand',
+  partially_received: 'gold',
+  received: 'safe',
+  closed: 'muted',
+  cancelled: 'alarm',
 };
 
 const formatDate = (iso: string) =>
@@ -121,16 +124,19 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
       id: 'po',
       header: 'Order',
       cell: (po) => (
-        <div>
-          <button
-            type="button"
-            aria-expanded={openId === po.id}
-            onClick={() => setOpenId(openId === po.id ? null : po.id)}
-            className="font-semibold text-charcoal underline-offset-2 hover:underline"
-          >
-            {po.poNumber}
-          </button>
-          <p className="text-caption text-stone">{po.supplierName}</p>
+        <div className="flex items-center gap-3">
+          <Avatar name={po.supplierName} />
+          <div>
+            <button
+              type="button"
+              aria-expanded={openId === po.id}
+              onClick={() => setOpenId(openId === po.id ? null : po.id)}
+              className="font-semibold whitespace-nowrap text-charcoal underline-offset-2 hover:underline"
+            >
+              {po.poNumber}
+            </button>
+            <p className="text-caption text-stone">{po.supplierName}</p>
+          </div>
         </div>
       ),
     },
@@ -139,13 +145,9 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
       header: 'Status',
       cell: (po) => (
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`rounded-control px-2 py-0.5 text-caption font-semibold ${STATUS_CLASS[po.status]}`}
-          >
-            {STATUS_LABEL[po.status]}
-          </span>
+          <Pill tone={STATUS_TONE[po.status]}>{STATUS_LABEL[po.status]}</Pill>
           {po.overdue ? (
-            <span className="rounded-control bg-alarm px-2 py-0.5 text-caption font-semibold text-white">
+            <span className="rounded-full bg-alarm px-2.5 py-0.5 text-caption font-semibold text-white">
               ▲ Overdue
             </span>
           ) : null}
@@ -187,49 +189,81 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
       id: 'actions',
       header: 'Actions',
       cell: (po) => (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {po.status === 'draft' || po.status === 'confirmed' ? (
-            <Button variant="secondary" onClick={() => setCancelling(po)}>
+            <RowButton tone="danger" onClick={() => setCancelling(po)}>
               Cancel
-            </Button>
+            </RowButton>
           ) : null}
           {po.status === 'received' || po.status === 'partially_received' ? (
-            <Button variant="secondary" loading={busy} onClick={() => void close(po)}>
+            <RowButton onClick={() => void close(po)} {...(busy ? { disabled: true as const, disabledReason: 'Saving the order…' } : { disabled: false as const })}>
               Close order
-            </Button>
+            </RowButton>
           ) : null}
         </div>
       ),
     },
   ];
 
+  const overdueCount = data.items.filter((po) => po.overdue).length;
+  const openCount = data.items.filter(
+    (po) => po.status === 'draft' || po.status === 'confirmed' || po.status === 'partially_received',
+  ).length;
+  const firstRow = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+  const lastRow = Math.min(data.page * data.pageSize, data.total);
+  const reorderLink = () => (
+    <Link
+      href="/admin/purchase-orders/reorder"
+      className="inline-flex h-9 items-center gap-1.5 rounded-control bg-gold px-3 text-body font-semibold text-charcoal shadow-level-2 hover:brightness-95"
+    >
+      <Phone aria-hidden className="size-4" /> What to reorder
+    </Link>
+  );
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold text-charcoal">Purchase orders</h1>
-          <p className="mt-1 text-body text-stone">
-            Every order placed with a supplier. Orders are cancelled or closed, never deleted.
-          </p>
-        </div>
-        <Link
-          href="/admin/purchase-orders/reorder"
-          className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-3 text-body font-semibold text-charcoal hover:bg-cream"
-        >
-          What to reorder
-        </Link>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Purchase orders"
+        description="Every order placed with a supplier. Orders are cancelled or closed, never deleted."
+        action={reorderLink()}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          icon={<ClipboardList />}
+          label="Orders"
+          value={data.total}
+          hint={tab === 'all' ? 'All statuses' : STATUS_LABEL[tab]}
+        />
+        <StatTile
+          icon={<TriangleAlert />}
+          label="Overdue"
+          value={overdueCount}
+          hint={overdueCount === 0 ? 'None are late' : 'Past the date'}
+        />
+        <StatTile
+          icon={<Phone />}
+          label="Still open"
+          value={openCount}
+          hint="Not finished yet"
+        />
       </div>
 
       {error ? (
         <p
           role="alert"
-          className="mt-4 rounded-card bg-alarm/10 p-4 text-body font-semibold text-alarm"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
         >
           {error}
         </p>
       ) : null}
 
-      <div role="group" aria-label="Filter by status" className="mt-6 flex flex-wrap gap-2">
+      <div
+        role="group"
+        aria-label="Filter by status"
+        className="flex flex-wrap gap-2 rounded-card border border-sand bg-white p-3 shadow-level-1"
+      >
         {(['all', ...PO_STATUSES] as const).map((key) => (
           <button
             key={key}
@@ -248,40 +282,99 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
         ))}
       </div>
 
-      <div className="mt-6">
-        {!loading && data.total === 0 ? (
-          <EmptyState
-            title={
-              tab === 'all'
-                ? 'No purchase orders yet'
-                : `No ${STATUS_LABEL[tab as PoStatus].toLowerCase()} orders`
-            }
-            description="Orders appear here after you phone a supplier from the reorder screen."
-            action={
-              <Link
-                href="/admin/purchase-orders/reorder"
-                className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-3 text-body font-semibold text-charcoal hover:bg-cream"
+      {!loading && data.total === 0 ? (
+        <EmptyState
+          title={
+            tab === 'all'
+              ? 'No purchase orders yet'
+              : `No ${STATUS_LABEL[tab as PoStatus].toLowerCase()} orders`
+          }
+          description="Orders appear here after you phone a supplier from the reorder screen."
+          action={reorderLink()}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+          <table className="w-full text-left text-body">
+            <caption className="sr-only">Purchase orders</caption>
+            <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
+              <tr>
+                {columns.map((column) => (
+                  <th
+                    key={column.id}
+                    scope="col"
+                    className={`px-4 py-3 ${column.id === 'actions' ? 'text-right' : ''}`}
+                  >
+                    {column.header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((po) => (
+                <tr
+                  key={po.id}
+                  className="border-b border-sand transition-colors last:border-0 hover:bg-cream/60"
+                >
+                  {columns.map((column) => (
+                    <td key={column.id} className="px-4 py-3 align-top">
+                      {column.cell(po)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <nav
+            aria-label="Purchase orders pagination"
+            className="flex items-center justify-between gap-3 border-t border-sand px-4 py-3 text-caption text-stone"
+          >
+            <p>
+              Showing {firstRow}–{lastRow} of {data.total}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void load(tab, data.page - 1)}
+                {...(data.page <= 1
+                  ? { disabled: true as const, disabledReason: 'Already on the first page' }
+                  : { disabled: false as const })}
               >
-                What to reorder
-              </Link>
-            }
-          />
-        ) : (
-          <DataTable
-            caption="Purchase orders"
-            columns={columns}
-            rows={data.items}
-            getRowKey={(po) => po.id}
-            loading={loading}
-            pagination={{
-              page: data.page,
-              pageSize: data.pageSize,
-              totalRows: data.total,
-              onPageChange: (next) => void load(tab, next),
-            }}
-          />
-        )}
-      </div>
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void load(tab, data.page + 1)}
+                {...(lastRow >= data.total
+                  ? { disabled: true as const, disabledReason: 'Already on the last page' }
+                  : { disabled: false as const })}
+              >
+                Next
+              </Button>
+            </div>
+          </nav>
+        </div>
+      )}
+
+      <section aria-label="How orders are handled" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <Phone aria-hidden className="size-5 text-brand" /> Call before you order
+          </p>
+          <p className="mt-2 text-body text-stone">
+            What to reorder groups the short stock by supplier. Phone them, agree the quantity and
+            price, then the order appears in this list.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <ClipboardList aria-hidden className="size-5 text-brand" /> Close, do not delete
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Cancel an order that will not arrive, with a reason. Close it once the goods are in.
+            The history stays, so the same order is never raised twice by mistake.
+          </p>
+        </div>
+      </section>
 
       <Modal
         open={cancelling !== null}
@@ -322,7 +415,7 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
           </p>
         ) : null}
       </Modal>
-    </main>
+    </div>
   );
 }
 

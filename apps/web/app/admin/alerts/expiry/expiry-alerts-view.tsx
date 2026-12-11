@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { BellRing, ShieldAlert, TriangleAlert } from 'lucide-react';
 import {
   allowedOutcomes,
   type StockAlertListResponse,
@@ -10,6 +11,7 @@ import {
 import { Button, Modal } from '@jogylink/ui';
 import { AlertPanel, alertRowFromStockAlert } from '../../../../components/m3';
 import { ApiError, callApi } from '../../../../lib/client-api';
+import { PageHeader, StatTile } from '../../_components/page-header';
 
 /** What each outcome means, in the words the owner sees (spec §9.2). */
 const OUTCOME_LABEL: Record<StockAlertOutcome, string> = {
@@ -100,26 +102,46 @@ export function ExpiryAlertsView({ initialAlerts, total, today }: ExpiryAlertsVi
   }
 
   const choices = selected ? allowedOutcomes(selected) : [];
+  const blocked = alerts.filter((alert) => alert.stage === 'blocked').length;
+  const actNow = alerts.filter((alert) => alert.stage === 'act_now').length;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold text-charcoal">Expiry alerts</h1>
-          <p className="mt-1 text-body text-stone">
-            Batches that need a decision, most urgent first. An alert stays here until you record
-            what you decided.
-          </p>
-        </div>
-        <Button variant="secondary" loading={busy && !selected} onClick={() => void recalculate()}>
-          Refresh alerts
-        </Button>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Expiry alerts"
+        description="Batches that need a decision, most urgent first. An alert stays here until you record what you decided."
+        action={
+          <Button
+            className="bg-gold! text-charcoal! shadow-level-2 hover:bg-gold! hover:brightness-95"
+            loading={busy && !selected}
+            onClick={() => void recalculate()}
+          >
+            <BellRing aria-hidden className="size-4" /> Refresh alerts
+          </Button>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          icon={<BellRing />}
+          label="Open alerts"
+          value={remaining}
+          hint={remaining === 0 ? 'Nothing waiting' : 'Most urgent first'}
+        />
+        <StatTile icon={<ShieldAlert />} label="Blocked" value={blocked} hint="Cannot be sold" />
+        <StatTile
+          icon={<TriangleAlert />}
+          label="Act now"
+          value={actNow}
+          hint="Discount or return"
+        />
       </div>
 
       {message ? (
         <p
           role="status"
-          className="mt-4 rounded-card bg-safe/10 p-3 text-body font-semibold text-safe"
+          className="rounded-control border border-safe/30 bg-safe/5 px-3 py-2 text-body text-safe"
         >
           {message}
         </p>
@@ -127,25 +149,44 @@ export function ExpiryAlertsView({ initialAlerts, total, today }: ExpiryAlertsVi
       {error && !selected ? (
         <p
           role="alert"
-          className="mt-4 rounded-card bg-alarm/10 p-3 text-body font-semibold text-alarm"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="mt-6">
-        <AlertPanel
-          title={`Open expiry alerts (${remaining})`}
-          rows={rows}
-          limit={100}
-          emptyText="No batches need a decision. New alerts are raised every night at 00:05."
-        />
-        {remaining > alerts.length ? (
-          <p className="mt-2 text-caption text-stone">
-            Showing the {alerts.length} most urgent of {remaining}.
+      <AlertPanel
+        title={`Open expiry alerts (${remaining})`}
+        rows={rows}
+        limit={100}
+        emptyText="No batches need a decision. New alerts are raised every night at 00:05."
+      />
+      {remaining > alerts.length ? (
+        <p className="text-caption text-stone">
+          Showing the {alerts.length} most urgent of {remaining}.
+        </p>
+      ) : null}
+
+      <section aria-label="What to do with an alert" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <TriangleAlert aria-hidden className="size-5 text-brand" /> Watch and act now
           </p>
-        ) : null}
-      </div>
+          <p className="mt-2 text-body text-stone">
+            Watch stock is sold first, before fresher batches. Act now means discount it or send it
+            back. Record the decision so the same batch is not raised again tomorrow.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <ShieldAlert aria-hidden className="size-5 text-brand" /> Blocked
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Too close to expiry, already expired, or held. It cannot be billed or loaded. Write it
+            off or return it to the supplier, then record that decision.
+          </p>
+        </div>
+      </section>
 
       <Modal
         open={selected !== null}
@@ -200,6 +241,6 @@ export function ExpiryAlertsView({ initialAlerts, total, today }: ExpiryAlertsVi
           </p>
         ) : null}
       </Modal>
-    </main>
+    </div>
   );
 }

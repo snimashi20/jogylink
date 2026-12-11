@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useRef, useState, type ReactElement } from 'react';
-import { PackageCheck, Plus } from 'lucide-react';
+import { PackageCheck, Plus, ShieldAlert } from 'lucide-react';
 import {
   BatchListResponseSchema,
   type BatchListResponse,
@@ -12,17 +12,16 @@ import {
 } from '@jogylink/shared';
 import {
   Button,
-  DataTable,
   EmptyState,
   FilterChips,
   SearchBar,
-  StatusChip,
   type DataTableColumn,
   type FilterChipOption,
 } from '@jogylink/ui';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatRs } from '../../../lib/format';
 import { formatBatchQty, formatColomboDateTime } from '../../../lib/m2-display';
+import { Avatar, PageHeader, Pill, StatTile } from '../_components/page-header';
 import { BatchForm } from './batch-form';
 
 interface BatchesViewProps {
@@ -152,9 +151,12 @@ export function BatchesView({
       header: 'Product',
       sortValue: (row) => row.productName,
       cell: (row) => (
-        <div>
-          <span className="font-semibold text-charcoal">{row.productName}</span>
-          <span className="block font-mono text-caption text-stone">{row.sku}</span>
+        <div className="flex items-center gap-3">
+          <Avatar name={row.productName} />
+          <div>
+            <span className="font-semibold text-charcoal">{row.productName}</span>
+            <span className="block font-mono text-caption text-stone">{row.sku}</span>
+          </div>
         </div>
       ),
     },
@@ -204,7 +206,7 @@ export function BatchesView({
       header: 'Status',
       sortValue: (row) => (row.held ? 1 : 0),
       cell: (row) => (
-        <StatusChip tone={row.held ? 'alarm' : 'safe'} label={row.held ? 'Held' : 'Available'} />
+        <Pill tone={row.held ? 'alarm' : 'safe'}>{row.held ? 'Held' : 'Available'}</Pill>
       ),
     },
   ];
@@ -212,22 +214,45 @@ export function BatchesView({
   const hasFilters =
     search.trim() !== '' || heldFilter !== 'all' || productId !== '' || supplierId !== '';
 
+  const heldOnPage = data.items.filter((row) => row.held).length;
+  const firstRow = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+  const lastRow = Math.min(data.page * data.pageSize, data.total);
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold">Goods received</h1>
-          <p className="mt-1 text-body text-stone">
-            Log supplier deliveries by batch with purchase price, production date, and expiry date.
-          </p>
-        </div>
-        <Button type="button" onClick={() => setRecording(true)}>
-          <Plus aria-hidden className="size-4" />
-          Record goods received
-        </Button>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Goods received"
+        description="Log supplier deliveries by batch with purchase price, production date, and expiry date."
+        action={
+          <Button
+            type="button"
+            onClick={() => setRecording(true)}
+            className="bg-gold! text-charcoal! shadow-level-2 hover:bg-gold! hover:brightness-95"
+          >
+            <Plus aria-hidden className="size-4" />
+            Record goods received
+          </Button>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          icon={<PackageCheck />}
+          label="Batches"
+          value={data.total}
+          hint={hasFilters ? 'Matching filters' : 'All recorded'}
+        />
+        <StatTile
+          icon={<PackageCheck />}
+          label="Available"
+          value={data.items.length - heldOnPage}
+          hint="On this page"
+        />
+        <StatTile icon={<ShieldAlert />} label="Held" value={heldOnPage} hint="On this page" />
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 rounded-card border border-sand bg-white p-4">
+      <div className="flex flex-col gap-3 rounded-card border border-sand bg-white p-4 shadow-level-1">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <SearchBar
             label="Search batches"
@@ -297,50 +322,120 @@ export function BatchesView({
       </div>
 
       {notice ? (
-        <p role="alert" className="mt-4 rounded-control bg-white px-3 py-2 text-body text-alarm">
+        <p
+          role="alert"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
+        >
           {notice}
         </p>
       ) : null}
 
-      <div className="mt-4">
-        {data.items.length === 0 && !loading ? (
-          <EmptyState
-            icon={<PackageCheck className="h-6 w-6" />}
-            title={hasFilters ? 'No batches match these filters' : 'No goods received yet'}
-            description={
-              hasFilters
-                ? 'Try clearing your search or changing the batch filters.'
-                : 'Record your first supplier delivery to track batch expiry dates and purchase prices.'
-            }
-            action={
-              hasFilters ? (
-                <Button type="button" variant="secondary" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button type="button" onClick={() => setRecording(true)}>
-                  Record goods received
-                </Button>
-              )
-            }
-          />
-        ) : (
-          <DataTable
-            caption="Goods received batches"
-            columns={columns}
-            rows={data.items}
-            getRowKey={(row) => row.id}
-            loading={loading}
-            pagination={{
-              page: data.page,
-              pageSize: data.pageSize,
-              totalRows: data.total,
-              onPageChange: (nextPage) =>
-                void fetchBatches(nextPage, search, heldFilter, productId, supplierId),
-            }}
-          />
-        )}
-      </div>
+      {data.items.length === 0 && !loading ? (
+        <EmptyState
+          icon={<PackageCheck className="h-6 w-6" />}
+          title={hasFilters ? 'No batches match these filters' : 'No goods received yet'}
+          description={
+            hasFilters
+              ? 'Try clearing your search or changing the batch filters.'
+              : 'Record your first supplier delivery to track batch expiry dates and purchase prices.'
+          }
+          action={
+            hasFilters ? (
+              <Button type="button" variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : (
+              <Button type="button" onClick={() => setRecording(true)}>
+                Record goods received
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+          <table className="w-full text-left text-body">
+            <caption className="sr-only">Goods received batches</caption>
+            <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
+              <tr>
+                {columns.map((column) => (
+                  <th key={column.id} scope="col" className="px-4 py-3">
+                    {column.header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((row) => (
+                <tr
+                  key={row.id}
+                  className="border-b border-sand transition-colors last:border-0 hover:bg-cream/60"
+                >
+                  {columns.map((column) => (
+                    <td key={column.id} className="px-4 py-3 align-top">
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <nav
+            aria-label="Goods received pagination"
+            className="flex items-center justify-between gap-3 border-t border-sand px-4 py-3 text-caption text-stone"
+          >
+            <p>
+              Showing {firstRow}–{lastRow} of {data.total}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void fetchBatches(data.page - 1, search, heldFilter, productId, supplierId)
+                }
+                {...(data.page <= 1
+                  ? { disabled: true as const, disabledReason: 'Already on the first page' }
+                  : { disabled: false as const })}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void fetchBatches(data.page + 1, search, heldFilter, productId, supplierId)
+                }
+                {...(lastRow >= data.total
+                  ? { disabled: true as const, disabledReason: 'Already on the last page' }
+                  : { disabled: false as const })}
+              >
+                Next
+              </Button>
+            </div>
+          </nav>
+        </div>
+      )}
+
+      <section aria-label="How a delivery is recorded" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <PackageCheck aria-hidden className="size-5 text-brand" /> One batch per delivery
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Each delivery gets a batch code, a purchase price, and production and expiry dates. That
+            is what stock and expiry alerts use later.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <ShieldAlert aria-hidden className="size-5 text-brand" /> Hold a bad batch
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Available batches can be sold. Held batches stay out of the van and the website until
+            you release them.
+          </p>
+        </div>
+      </section>
 
       <BatchForm
         open={recording}
@@ -349,6 +444,6 @@ export function BatchesView({
         suppliers={suppliers}
         onSaved={() => void fetchBatches(1, search, heldFilter, productId, supplierId)}
       />
-    </main>
+    </div>
   );
 }

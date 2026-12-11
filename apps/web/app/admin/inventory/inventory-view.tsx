@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
+import { BellRing, Boxes, Clock, ShieldAlert, Store } from 'lucide-react';
 import {
   ExpiryStageSchema,
   STOCK_LOCATIONS,
@@ -11,10 +13,11 @@ import {
   type ExpiryStage,
   type StockLocation,
 } from '@jogylink/shared';
-import { Button, DataTable, EmptyState, type DataTableColumn } from '@jogylink/ui';
-import { MetricCard, STAGE_STYLE, StageChip } from '../../../components/m3';
+import { Button, EmptyState, type DataTableColumn } from '@jogylink/ui';
+import { STAGE_STYLE, StageChip } from '../../../components/m3';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatRs } from '../../../lib/format';
+import { Avatar, PageHeader, StatTile } from '../_components/page-header';
 
 /** A4 — inventory by batch, with the expiry stage of each batch. */
 const LOCATION_LABEL: Record<StockLocation, string> = {
@@ -88,11 +91,14 @@ export function InventoryView({ summary, initialBatches }: InventoryViewProps) {
       id: 'product',
       header: 'Product & batch',
       cell: (r) => (
-        <div>
-          <p className="font-semibold text-charcoal">{r.productName}</p>
-          <p className="text-caption text-stone">
-            {r.sku} · batch {r.batchCode}
-          </p>
+        <div className="flex items-center gap-3">
+          <Avatar name={r.productName} />
+          <div>
+            <p className="font-semibold text-charcoal">{r.productName}</p>
+            <p className="text-caption text-stone">
+              {r.sku} · batch {r.batchCode}
+            </p>
+          </div>
         </div>
       ),
     },
@@ -138,34 +144,52 @@ export function InventoryView({ summary, initialBatches }: InventoryViewProps) {
     },
   ];
 
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-h1 font-bold text-charcoal">Inventory</h1>
-      <p className="mt-1 text-body text-stone">
-        Every batch in stock and how close it is to its expiry date. Sellable stock only in the
-        totals below (store and lorry).
-      </p>
+  const stageIcon: Record<ExpiryStage, typeof Boxes> = {
+    blocked: ShieldAlert,
+    act_now: BellRing,
+    watch: Clock,
+    safe: Store,
+  };
+  const firstRow = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+  const lastRow = Math.min(data.page * data.pageSize, data.total);
 
-      <section
-        aria-label="Stock by expiry stage"
-        className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        {summary.stages.map((s) => (
-          <MetricCard
-            key={s.stage}
-            label={STAGE_STYLE[s.stage].label}
-            value={`${s.units.toLocaleString('en-US')} units`}
-            detail={
-              s.batches === 0
-                ? 'No batches'
-                : `${s.batches} ${s.batches === 1 ? 'batch' : 'batches'} · ${formatRs(s.valueAtCost)} at cost` +
-                  (s.batchesWithoutCost > 0 ? ` (${s.batchesWithoutCost} without cost)` : '')
-            }
-          />
-        ))}
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Stock"
+        description="Every batch in stock and how close it is to its expiry date. The numbers count sellable stock in the store and on the lorry."
+        action={
+          <Link
+            href="/admin/alerts/expiry"
+            className="inline-flex h-9 items-center gap-1.5 rounded-control bg-gold px-3 text-body font-semibold text-charcoal shadow-level-2 hover:brightness-95"
+          >
+            <BellRing aria-hidden className="size-4" /> Expiry alerts
+          </Link>
+        }
+      />
+
+      <section aria-label="Stock by expiry stage" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {summary.stages.map((s) => {
+          const Icon = stageIcon[s.stage];
+          return (
+            <StatTile
+              key={s.stage}
+              icon={<Icon />}
+              label={STAGE_STYLE[s.stage].label}
+              value={`${s.units.toLocaleString('en-US')} units`}
+              hint={
+                s.batches === 0
+                  ? 'No batches'
+                  : `${s.batches} ${s.batches === 1 ? 'batch' : 'batches'} · ${formatRs(s.valueAtCost)} at cost` +
+                    (s.batchesWithoutCost > 0 ? ` (${s.batchesWithoutCost} without cost)` : '')
+              }
+            />
+          );
+        })}
       </section>
 
-      <div className="mt-8 flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-card border border-sand bg-white p-3 shadow-level-1">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by stage">
           {(['all', ...ExpiryStageSchema.options] as const).map((key) => (
             <button
@@ -240,54 +264,116 @@ export function InventoryView({ summary, initialBatches }: InventoryViewProps) {
       {error ? (
         <p
           role="alert"
-          className="mt-4 rounded-card bg-alarm/10 p-4 text-body font-semibold text-alarm"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="mt-6">
-        {!loading && data.total === 0 ? (
-          filtered ? (
-            <EmptyState
-              title="No batches match these filters"
-              description="Clear the filters to see all stock."
-              action={
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setStage('all');
-                    setLocation('all');
-                    setQuery('');
-                    void load({ stage: 'all', location: 'all', q: '', page: 1 });
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              title="No stock recorded yet"
-              description="Batches appear here once goods are received into the store."
-            />
-          )
-        ) : (
-          <DataTable
-            caption="Batches in stock"
-            columns={columns}
-            rows={data.items}
-            getRowKey={(r) => `${r.batchId}:${r.location}`}
-            loading={loading}
-            pagination={{
-              page: data.page,
-              pageSize: data.pageSize,
-              totalRows: data.total,
-              onPageChange: (next) => void load({ stage, location, q: query, page: next }),
-            }}
+      {!loading && data.total === 0 ? (
+        filtered ? (
+          <EmptyState
+            title="No batches match these filters"
+            description="Clear the filters to see all stock."
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setStage('all');
+                  setLocation('all');
+                  setQuery('');
+                  void load({ stage: 'all', location: 'all', q: '', page: 1 });
+                }}
+              >
+                Clear filters
+              </Button>
+            }
           />
-        )}
-      </div>
-    </main>
+        ) : (
+          <EmptyState
+            title="No stock recorded yet"
+            description="Batches appear here once goods are received into the store."
+          />
+        )
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+          <table className="w-full text-left text-body">
+            <caption className="sr-only">Batches in stock</caption>
+            <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
+              <tr>
+                {columns.map((column) => (
+                  <th key={column.id} scope="col" className="px-4 py-3">
+                    {column.header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((row) => (
+                <tr
+                  key={`${row.batchId}:${row.location}`}
+                  className="border-b border-sand transition-colors last:border-0 hover:bg-cream/60"
+                >
+                  {columns.map((column) => (
+                    <td key={column.id} className="px-4 py-3 align-top">
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <nav
+            aria-label="Batches in stock pagination"
+            className="flex items-center justify-between gap-3 border-t border-sand px-4 py-3 text-caption text-stone"
+          >
+            <p>
+              Showing {firstRow}–{lastRow} of {data.total}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void load({ stage, location, q: query, page: data.page - 1 })}
+                {...(data.page <= 1
+                  ? { disabled: true as const, disabledReason: 'Already on the first page' }
+                  : { disabled: false as const })}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void load({ stage, location, q: query, page: data.page + 1 })}
+                {...(lastRow >= data.total
+                  ? { disabled: true as const, disabledReason: 'Already on the last page' }
+                  : { disabled: false as const })}
+              >
+                Next
+              </Button>
+            </div>
+          </nav>
+        </div>
+      )}
+
+      <section aria-label="Where stock sits" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <Store aria-hidden className="size-5 text-brand" /> Store and lorry
+          </p>
+          <p className="mt-2 text-body text-stone">
+            These can be sold. Safe stock sells normally. Watch stock is sold first. Act now needs
+            a discount or a return. Blocked stock cannot be billed.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <ShieldAlert aria-hidden className="size-5 text-brand" /> Quarantine and disposed
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Returned and held goods stay off the shelf. They are listed here so the quantity is
+            visible, and they are not counted as stock you can sell.
+          </p>
+        </div>
+      </section>
+    </div>
   );
 }

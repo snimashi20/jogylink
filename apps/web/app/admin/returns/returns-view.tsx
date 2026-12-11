@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { ClipboardList, PackageX, Phone, RotateCcw } from 'lucide-react';
 import {
   RETURN_REASONS,
   type ReturnListResponse,
@@ -9,16 +10,11 @@ import {
   type ReturnResponse,
   type SupplierClaimResponse,
 } from '@jogylink/shared';
-import {
-  Button,
-  DataTable,
-  EmptyState,
-  FormField,
-  Modal,
-  type DataTableColumn,
-} from '@jogylink/ui';
+import { Button, EmptyState, FormField, Modal, type DataTableColumn } from '@jogylink/ui';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatRs } from '../../../lib/format';
+import { Avatar, PageHeader, Pill, StatTile } from '../_components/page-header';
+import { RowButton } from '../_components/row-button';
 
 const CLAIM_RESULT_LABELS: Record<ReturnResponse['claimStatus'], string> = {
   awaiting: 'Awaiting claim',
@@ -27,6 +23,19 @@ const CLAIM_RESULT_LABELS: Record<ReturnResponse['claimStatus'], string> = {
   rejected: 'Not claimed',
   partial: 'Part claimed',
 };
+
+const CLAIM_TONE: Record<ReturnResponse['claimStatus'], 'gold' | 'brand' | 'safe' | 'alarm'> = {
+  awaiting: 'gold',
+  claimed: 'brand',
+  recovered: 'safe',
+  rejected: 'alarm',
+  partial: 'gold',
+};
+
+interface ReturnSummary {
+  awaitingClaimCount: number;
+  quarantineCount: number;
+}
 
 function claimCost(row: ReturnResponse): number {
   return row.unitCostSnapshot ?? row.creditAmount;
@@ -81,6 +90,7 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
   const [outcomeError, setOutcomeError] = useState<string | null>(null);
   const [savingOutcome, setSavingOutcome] = useState(false);
   const [claims, setClaims] = useState<readonly SupplierClaimResponse[]>([]);
+  const [summary, setSummary] = useState<ReturnSummary | null>(null);
 
   const pageSize = data.pageSize;
   const claimsById = useMemo(() => {
@@ -95,6 +105,24 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     const claim = claimsById.get(row.claimId);
     if (!claim || claim.status === 'claimed' || claim.returnCount !== 1) return null;
     return claim.recoveredAmount;
+  }
+
+  async function loadSummary() {
+    try {
+      const value = await callApi<Partial<ReturnSummary>>('GET', '/returns/summary');
+      if (
+        value &&
+        typeof value.awaitingClaimCount === 'number' &&
+        typeof value.quarantineCount === 'number'
+      ) {
+        setSummary({
+          awaitingClaimCount: value.awaitingClaimCount,
+          quarantineCount: value.quarantineCount,
+        });
+      }
+    } catch {
+      // The tiles fall back to the rows already on screen.
+    }
   }
 
   async function loadClaims() {
@@ -139,6 +167,7 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     function refresh() {
       void fetchReturns(data.page, reasonFilter, awaitingOnly, true);
       void loadClaims();
+      void loadSummary();
     }
     refresh();
     const timer = setInterval(refresh, 4000);
@@ -247,16 +276,19 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
       id: 'item',
       header: 'Shop & product',
       cell: (r) => (
-        <div>
-          <p className="font-semibold text-charcoal">{r.shopName}</p>
-          <p className="text-caption text-stone">
-            {r.productName} · {formatQuantity(r)}
-          </p>
-          <p className="text-caption text-stone">
-            {r.signatureReceived
-              ? `Signed by: ${r.signerName}`
-              : `Unsigned (${r.signatureRefusedReason})`}
-          </p>
+        <div className="flex items-center gap-3">
+          <Avatar name={r.shopName} />
+          <div>
+            <p className="font-semibold text-charcoal">{r.shopName}</p>
+            <p className="text-caption text-stone">
+              {r.productName} · {formatQuantity(r)}
+            </p>
+            <p className="text-caption text-stone">
+              {r.signatureReceived
+                ? `Signed by: ${r.signerName}`
+                : `Unsigned (${r.signatureRefusedReason})`}
+            </p>
+          </div>
         </div>
       ),
     },
@@ -265,9 +297,7 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
       header: 'Reason',
       cell: (r) => (
         <div>
-          <span className="inline-block rounded-control bg-cream px-2 py-0.5 text-caption font-semibold text-charcoal">
-            {REASON_LABELS[r.reason]}
-          </span>
+          <Pill tone="muted">{REASON_LABELS[r.reason]}</Pill>
           {r.note ? <p className="mt-1 text-caption text-stone">{r.note}</p> : null}
         </div>
       ),
@@ -309,83 +339,94 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     {
       id: 'status',
       header: 'Claim result',
-      cell: (r) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={[
-              'rounded-control px-2 py-0.5 text-caption font-semibold',
-              r.claimStatus === 'recovered'
-                ? 'bg-safe/15 text-safe'
-                : r.claimStatus === 'rejected'
-                  ? 'bg-alarm/15 text-alarm'
-                  : r.claimStatus === 'partial'
-                    ? 'bg-act/15 text-act'
-                    : r.claimStatus === 'claimed'
-                      ? 'bg-info/15 text-info'
-                      : 'bg-watch text-charcoal',
-            ].join(' ')}
-          >
-            {CLAIM_RESULT_LABELS[r.claimStatus]}
-          </span>
-          {r.claimStatus === 'partial' && savedRecovered(r) != null ? (
-            <span className="text-caption font-semibold text-charcoal">
-              Got {formatRs(savedRecovered(r) ?? 0)} of {formatRs(claimCost(r))}
-            </span>
-          ) : null}
-          <Button variant="secondary" onClick={() => openOutcome(r)}>
-            {r.claimStatus === 'recovered' ||
-            r.claimStatus === 'rejected' ||
-            r.claimStatus === 'partial'
-              ? 'Change result'
-              : 'Set result'}
-          </Button>
-          {r.quarantineActive ? (
-            <span className="rounded-control bg-alarm/10 px-2 py-0.5 text-caption font-semibold text-alarm">
-              In quarantine
-            </span>
-          ) : null}
-          {r.photoUrl ? (
-            <Button variant="text" onClick={() => setPhotoModalRow(r)}>
-              View photo
-            </Button>
-          ) : (
-            <span className="text-caption text-stone">Photo pending sync</span>
-          )}
-        </div>
-      ),
+      cell: (r) => {
+        const decided =
+          r.claimStatus === 'recovered' ||
+          r.claimStatus === 'rejected' ||
+          r.claimStatus === 'partial';
+        return (
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Pill tone={CLAIM_TONE[r.claimStatus]}>{CLAIM_RESULT_LABELS[r.claimStatus]}</Pill>
+              {r.quarantineActive ? <Pill tone="alarm">In quarantine</Pill> : null}
+            </div>
+            {r.claimStatus === 'partial' && savedRecovered(r) != null ? (
+              <span className="text-caption font-semibold text-charcoal">
+                Got {formatRs(savedRecovered(r) ?? 0)} of {formatRs(claimCost(r))}
+              </span>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <RowButton onClick={() => openOutcome(r)}>
+                {decided ? 'Change result' : 'Set result'}
+              </RowButton>
+              {r.photoUrl ? (
+                <RowButton onClick={() => setPhotoModalRow(r)}>View photo</RowButton>
+              ) : (
+                <span className="text-caption text-stone">Photo pending sync</span>
+              )}
+            </div>
+          </div>
+        );
+      },
     },
   ];
 
   const hasFilters = reasonFilter !== 'all' || awaitingOnly;
+  const awaitingCount =
+    summary?.awaitingClaimCount ??
+    data.items.filter((row) => row.claimStatus === 'awaiting').length;
+  const quarantineCount =
+    summary?.quarantineCount ?? data.items.filter((row) => row.quarantineActive).length;
+  const firstRow = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+  const lastRow = Math.min(data.page * data.pageSize, data.total);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold text-charcoal">Returns</h1>
-          <p className="mt-1 text-body text-stone">
-            Whole-pack, partial-pack, and loose-weight returns captured from shops, kept separate
-            from sellable inventory.
-          </p>
-        </div>
-        <Link
-          href="/admin/returns/claims"
-          className="inline-flex h-9 items-center rounded-control bg-brand px-4 text-body font-semibold text-white hover:bg-brand-deep"
-        >
-          Supplier claims
-        </Link>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Returns"
+        description="Shops hand goods back on the van. The shop is credited at once. The supplier claim is settled here, after the call."
+        action={
+          <Link
+            href="/admin/returns/claims"
+            className="inline-flex h-9 items-center gap-1.5 rounded-control bg-gold px-3 text-body font-semibold text-charcoal shadow-level-2 hover:brightness-95"
+          >
+            <ClipboardList aria-hidden className="size-4" /> Supplier claims
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          icon={<RotateCcw />}
+          label="Recorded"
+          value={data.total}
+          hint={hasFilters ? 'Matching these filters' : 'From the van'}
+        />
+        <StatTile
+          icon={<Phone />}
+          label="Awaiting claim"
+          value={awaitingCount}
+          hint={awaitingCount === 0 ? 'Nothing left to call' : 'Still to call the supplier'}
+        />
+        <StatTile
+          icon={<PackageX />}
+          label="In quarantine"
+          value={quarantineCount}
+          hint="Kept off the sellable shelf"
+        />
       </div>
 
       {loadError ? (
         <p
           role="alert"
-          className="mt-4 rounded-card bg-alarm/10 p-4 text-body font-semibold text-alarm"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
         >
           {loadError}
         </p>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-card border border-sand bg-white p-3 shadow-level-1">
         {(['all', ...RETURN_REASONS] as const).map((key) => {
           const active = reasonFilter === key;
           return (
@@ -421,38 +462,108 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
         </button>
       </div>
 
-      <div className="mt-6">
-        {!loading && data.total === 0 && !hasFilters ? (
-          <EmptyState
-            title="No returns recorded yet"
-            description="When the worker captures whole or partial returns on the POS, they sync here automatically with photo evidence."
-          />
-        ) : !loading && data.items.length === 0 && hasFilters ? (
-          <EmptyState
-            title="No returns match these filters"
-            description="Clear your filters to see all recorded shop returns."
-            action={
-              <Button variant="secondary" onClick={clearFilters}>
-                Clear filters
+      {!loading && data.total === 0 && !hasFilters ? (
+        <EmptyState
+          title="No returns recorded yet"
+          description="When the worker captures whole or partial returns on the POS, they sync here automatically with photo evidence."
+        />
+      ) : loading && data.items.length === 0 ? (
+        <p className="rounded-card border border-sand bg-white p-8 text-center text-body text-stone">
+          Loading returns…
+        </p>
+      ) : !loading && data.items.length === 0 && hasFilters ? (
+        <EmptyState
+          title="No returns match these filters"
+          description="Clear your filters to see all recorded shop returns."
+          action={
+            <Button variant="secondary" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+          <table className="w-full text-left text-body">
+            <caption className="sr-only">Recorded shop returns</caption>
+            <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
+              <tr>
+                {columns.map((column) => (
+                  <th
+                    key={column.id}
+                    scope="col"
+                    className={`px-4 py-3 ${column.id === 'status' ? 'text-right' : ''}`}
+                  >
+                    {column.header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((row) => (
+                <tr
+                  key={row.id}
+                  className="border-b border-sand transition-colors last:border-0 hover:bg-cream/60"
+                >
+                  {columns.map((column) => (
+                    <td key={column.id} className="px-4 py-3 align-top">
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <nav
+            aria-label="Recorded shop returns pagination"
+            className="flex items-center justify-between gap-3 border-t border-sand px-4 py-3 text-caption text-stone"
+          >
+            <p>
+              Showing {firstRow}–{lastRow} of {data.total}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void fetchReturns(data.page - 1, reasonFilter, awaitingOnly)}
+                {...(data.page <= 1
+                  ? { disabled: true as const, disabledReason: 'Already on the first page' }
+                  : { disabled: false as const })}
+              >
+                Previous
               </Button>
-            }
-          />
-        ) : (
-          <DataTable
-            caption="Recorded shop returns"
-            columns={columns}
-            rows={data.items}
-            getRowKey={(r) => r.id}
-            loading={loading}
-            pagination={{
-              page: data.page,
-              pageSize: data.pageSize,
-              totalRows: data.total,
-              onPageChange: (nextPage) => void fetchReturns(nextPage, reasonFilter, awaitingOnly),
-            }}
-          />
-        )}
-      </div>
+              <Button
+                variant="secondary"
+                onClick={() => void fetchReturns(data.page + 1, reasonFilter, awaitingOnly)}
+                {...(lastRow >= data.total
+                  ? { disabled: true as const, disabledReason: 'Already on the last page' }
+                  : { disabled: false as const })}
+              >
+                Next
+              </Button>
+            </div>
+          </nav>
+        </div>
+      )}
+
+      <section aria-label="What the two amounts mean" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <RotateCcw aria-hidden className="size-5 text-brand" /> Shop credit
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Credited to the shop as soon as the return reaches the office. It reduces what the shop
+            owes. A rejected claim does not take this back.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <Phone aria-hidden className="size-5 text-brand" /> Supplier claim
+          </p>
+          <p className="mt-2 text-body text-stone">
+            The amount to ask the supplier, at the batch purchase cost. After the call, record
+            claimed in full, not claimed, or only part claimed.
+          </p>
+        </div>
+      </section>
 
       <Modal
         open={photoModalRow !== null}
@@ -566,6 +677,6 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
           </div>
         ) : null}
       </Modal>
-    </main>
+    </div>
   );
 }

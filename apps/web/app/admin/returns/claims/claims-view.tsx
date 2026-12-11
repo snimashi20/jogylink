@@ -2,21 +2,24 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { ClipboardList, Phone, RotateCcw } from 'lucide-react';
 import {
   type SupplierClaimGroup,
   type SupplierClaimGroupsOverview,
   type SupplierClaimResponse,
 } from '@jogylink/shared';
-import {
-  Button,
-  DataTable,
-  EmptyState,
-  FormField,
-  Modal,
-  type DataTableColumn,
-} from '@jogylink/ui';
+import { Button, EmptyState, FormField, Modal, type DataTableColumn } from '@jogylink/ui';
 import { ApiError, callApi } from '../../../../lib/client-api';
 import { formatRs } from '../../../../lib/format';
+import { Avatar, PageHeader, Pill, StatTile } from '../../_components/page-header';
+import { RowButton } from '../../_components/row-button';
+
+const STATUS_TONE = {
+  claimed: 'gold',
+  recovered: 'safe',
+  partial: 'gold',
+  rejected: 'alarm',
+} as const;
 
 export interface ClaimsViewProps {
   initialOverview: SupplierClaimGroupsOverview;
@@ -28,6 +31,7 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
   const [claims, setClaims] = useState<SupplierClaimResponse[]>(initialClaims);
   const [creatingSupplierId, setCreatingSupplierId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [claimPage, setClaimPage] = useState(1);
 
   const [resolvingClaim, setResolvingClaim] = useState<SupplierClaimResponse | null>(null);
   const [outcomeStatus, setOutcomeStatus] = useState<'recovered' | 'partial' | 'rejected'>(
@@ -50,6 +54,7 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
       });
       setGroups((prev) => prev.filter((g) => g.supplierId !== group.supplierId));
       setClaims((prev) => [created, ...prev]);
+      setClaimPage(1);
     } catch (err) {
       setPageError(
         err instanceof ApiError && err.message
@@ -144,9 +149,14 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
       header: 'Supplier',
       sortValue: (c) => c.supplierName ?? c.supplierId,
       cell: (c) => (
-        <div>
-          <p className="font-semibold text-charcoal">{c.supplierName ?? c.supplierId}</p>
-          <p className="text-caption text-stone">{c.returnCount} returns grouped</p>
+        <div className="flex items-center gap-3">
+          <Avatar name={c.supplierName ?? 'Supplier'} />
+          <div>
+            <p className="font-semibold text-charcoal">{c.supplierName ?? c.supplierId}</p>
+            <p className="text-caption text-stone">
+              {c.returnCount} {c.returnCount === 1 ? 'return' : 'returns'} grouped
+            </p>
+          </div>
         </div>
       ),
     },
@@ -189,20 +199,9 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
       sortValue: (c) => c.status,
       cell: (c) => (
         <div>
-          <span
-            className={[
-              'inline-block rounded-control px-2 py-0.5 text-caption font-semibold capitalize',
-              c.status === 'recovered'
-                ? 'bg-safe/15 text-safe'
-                : c.status === 'rejected'
-                  ? 'bg-alarm/15 text-alarm'
-                  : c.status === 'partial'
-                    ? 'bg-act/15 text-act'
-                    : 'bg-watch text-charcoal',
-            ].join(' ')}
-          >
-            {c.status}
-          </span>
+          <Pill tone={STATUS_TONE[c.status]}>
+            <span className="capitalize">{c.status}</span>
+          </Pill>
           {c.outcomeNote ? <p className="mt-1 text-caption text-stone">{c.outcomeNote}</p> : null}
         </div>
       ),
@@ -212,122 +211,219 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
       header: 'Action',
       cell: (c) =>
         c.status === 'claimed' ? (
-          <Button variant="secondary" onClick={() => openResolveModal(c)}>
-            Record outcome
-          </Button>
+          <RowButton onClick={() => openResolveModal(c)}>Record outcome</RowButton>
         ) : (
           <span className="text-caption text-stone">Quarantine cleared</span>
         ),
     },
   ];
 
+  const waitingCost = groups.reduce((sum, group) => sum + group.totalClaimCost, 0);
+  const openClaims = claims.filter((claim) => claim.status === 'claimed').length;
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(claims.length / pageSize));
+  const safePage = Math.min(claimPage, pageCount);
+  const pageRows = claims.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const firstRow = claims.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const lastRow = Math.min(safePage * pageSize, claims.length);
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-h1 font-bold text-charcoal">Supplier claims</h1>
-          <p className="mt-1 text-body text-stone">
-            Telephone the supplier when value or age triggers fire, then log the agreed outcome so
-            unrecovered losses are posted accurately.
-          </p>
-        </div>
-        <Link
-          href="/admin/returns"
-          className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-4 text-body font-semibold text-charcoal hover:bg-cream"
-        >
-          Back to returns
-        </Link>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="Supplier claims"
+        description="Telephone the supplier when value or age triggers fire, then log the agreed outcome so unrecovered losses are posted accurately."
+        action={
+          <Link
+            href="/admin/returns"
+            className="inline-flex h-9 items-center gap-1.5 rounded-control bg-gold px-3 text-body font-semibold text-charcoal shadow-level-2 hover:brightness-95"
+          >
+            <RotateCcw aria-hidden className="size-4" /> Back to returns
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          icon={<Phone />}
+          label="Waiting"
+          value={groups.length}
+          hint={groups.length === 0 ? 'Nothing left to call' : 'Grouped by supplier'}
+        />
+        <StatTile
+          icon={<ClipboardList />}
+          label="Still to claim"
+          value={formatRs(waitingCost)}
+          hint="Not logged yet"
+        />
+        <StatTile
+          icon={<RotateCcw />}
+          label="Logged"
+          value={claims.length}
+          hint={openClaims === 0 ? 'No open calls' : `${openClaims} still to settle`}
+        />
       </div>
 
       {pageError ? (
         <p
           role="alert"
-          className="mt-4 rounded-card bg-alarm/10 p-4 text-body font-semibold text-alarm"
+          className="rounded-control border border-alarm/30 bg-alarm/5 px-3 py-2 text-body text-alarm"
         >
           {pageError}
         </p>
       ) : null}
 
-      <section className="mt-8">
-        <h2 className="text-h2 font-semibold text-charcoal">Returns awaiting supplier claim</h2>
-        <div className="mt-4">
-          {groups.length === 0 ? (
-            <EmptyState
-              compact
-              headingLevel="h3"
-              title="No ungrouped supplier returns"
-              description="New returns linked to a supplier will group here automatically until claimed."
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {groups.map((group) => (
-                <article
-                  key={group.supplierId}
-                  className="flex flex-col justify-between gap-4 rounded-card border border-sand bg-white p-5 shadow-level-1"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="space-y-4">
+        <h2 className="text-h3 font-semibold text-charcoal">Returns awaiting supplier claim</h2>
+        {groups.length === 0 ? (
+          <EmptyState
+            compact
+            headingLevel="h3"
+            title="No ungrouped supplier returns"
+            description="New returns linked to a supplier will group here automatically until claimed."
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {groups.map((group) => (
+              <article
+                key={group.supplierId}
+                className="flex flex-col justify-between gap-4 rounded-card border border-sand bg-white p-5 shadow-level-1"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={group.supplierName} />
                       <h3 className="text-h3 font-semibold text-charcoal">{group.supplierName}</h3>
-                      {group.triggered ? (
-                        <span className="rounded-control bg-act px-2.5 py-0.5 text-caption font-semibold text-white">
-                          Call supplier now ({group.triggerReasons.join(' & ')} trigger)
-                        </span>
-                      ) : (
-                        <span className="rounded-control bg-cream px-2.5 py-0.5 text-caption font-semibold text-stone">
-                          Accumulating
-                        </span>
-                      )}
                     </div>
-
-                    <p className="mt-2 text-h2 font-bold tabular-nums text-charcoal">
-                      {formatRs(group.totalClaimCost)}
-                    </p>
-                    <p className="text-caption text-stone">
-                      {group.returnCount} {group.returnCount === 1 ? 'return' : 'returns'} · Oldest:{' '}
-                      {group.oldestReturnDays} {group.oldestReturnDays === 1 ? 'day' : 'days'} ago
-                    </p>
-
-                    {group.isCostEstimated ? (
-                      <p className="mt-2 rounded-control bg-watch/30 px-2.5 py-1 text-caption font-semibold text-charcoal">
-                        Estimated from wholesale credit (batch purchase cost not recorded yet)
-                      </p>
-                    ) : null}
+                    {group.triggered ? (
+                      <span className="rounded-full bg-alarm px-2.5 py-0.5 text-caption font-semibold text-white">
+                        Call supplier now ({group.triggerReasons.join(' & ')} trigger)
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-sand/70 px-2.5 py-0.5 text-caption font-semibold text-stone">
+                        Accumulating
+                      </span>
+                    )}
                   </div>
 
-                  <div>
-                    <Button
-                      loading={creatingSupplierId === group.supplierId}
-                      loadingLabel="Creating claim…"
-                      onClick={() => void handleCreateClaim(group)}
-                    >
-                      Log supplier claim
-                    </Button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
+                  <p className="mt-3 text-h2 font-bold text-charcoal tabular-nums">
+                    {formatRs(group.totalClaimCost)}
+                  </p>
+                  <p className="text-caption text-stone">
+                    {group.returnCount} {group.returnCount === 1 ? 'return' : 'returns'} · Oldest:{' '}
+                    {group.oldestReturnDays} {group.oldestReturnDays === 1 ? 'day' : 'days'} ago
+                  </p>
+
+                  {group.isCostEstimated ? (
+                    <p className="mt-2 rounded-control bg-gold/25 px-2.5 py-1 text-caption font-semibold text-charcoal">
+                      Estimated from wholesale credit (batch purchase cost not recorded yet)
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <Button
+                    className="bg-gold! text-charcoal! shadow-level-2 hover:bg-gold! hover:brightness-95"
+                    loading={creatingSupplierId === group.supplierId}
+                    loadingLabel="Creating claim…"
+                    onClick={() => void handleCreateClaim(group)}
+                  >
+                    Log supplier claim
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
-      <section className="mt-10">
-        <h2 className="text-h2 font-semibold text-charcoal">Claim history & outcomes</h2>
-        <div className="mt-4">
-          {claims.length === 0 ? (
-            <EmptyState
-              compact
-              headingLevel="h3"
-              title="No supplier claims logged yet"
-              description="Once you group returns and telephone a supplier, the claim and its outcome appear here."
-            />
-          ) : (
-            <DataTable
-              caption="Supplier claims"
-              columns={claimColumns}
-              rows={claims}
-              getRowKey={(c) => c.id}
-            />
-          )}
+      <section className="space-y-4">
+        <h2 className="text-h3 font-semibold text-charcoal">Claim history & outcomes</h2>
+        {claims.length === 0 ? (
+          <EmptyState
+            compact
+            headingLevel="h3"
+            title="No supplier claims logged yet"
+            description="Once you group returns and telephone a supplier, the claim and its outcome appear here."
+          />
+        ) : (
+          <div className="overflow-x-auto rounded-card border border-sand bg-white shadow-level-1">
+            <table className="w-full text-left text-body">
+              <caption className="sr-only">Supplier claims</caption>
+              <thead className="border-b border-sand bg-cream text-caption font-semibold tracking-wide text-stone uppercase">
+                <tr>
+                  {claimColumns.map((column) => (
+                    <th key={column.id} scope="col" className="px-4 py-3">
+                      {column.header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((claim) => (
+                  <tr
+                    key={claim.id}
+                    className="border-b border-sand transition-colors last:border-0 hover:bg-cream/60"
+                  >
+                    {claimColumns.map((column) => (
+                      <td key={column.id} className="px-4 py-3 align-top">
+                        {column.cell(claim)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <nav
+              aria-label="Supplier claims pagination"
+              className="flex items-center justify-between gap-3 border-t border-sand px-4 py-3 text-caption text-stone"
+            >
+              <p>
+                Showing {firstRow}–{lastRow} of {claims.length}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => setClaimPage(safePage - 1)}
+                  {...(safePage <= 1
+                    ? { disabled: true as const, disabledReason: 'Already on the first page' }
+                    : { disabled: false as const })}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setClaimPage(safePage + 1)}
+                  {...(safePage >= pageCount
+                    ? { disabled: true as const, disabledReason: 'Already on the last page' }
+                    : { disabled: false as const })}
+                >
+                  Next
+                </Button>
+              </div>
+            </nav>
+          </div>
+        )}
+      </section>
+
+      <section aria-label="How a claim is settled" className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <Phone aria-hidden className="size-5 text-brand" /> Call, then log it
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Returns sit here until you phone the supplier. Log the claim once you have spoken, so
+            the same goods are not raised again.
+          </p>
+        </div>
+        <div className="rounded-card border border-sand bg-white p-5 shadow-level-1">
+          <p className="flex items-center gap-2 text-h3 font-semibold">
+            <ClipboardList aria-hidden className="size-5 text-brand" /> Record what they paid
+          </p>
+          <p className="mt-2 text-body text-stone">
+            Full, part, or nothing. The difference is the loss. The shop was already credited when
+            the return was taken, and that credit stays.
+          </p>
         </div>
       </section>
 
@@ -417,7 +513,7 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
           </div>
         ) : null}
       </Modal>
-    </main>
+    </div>
   );
 }
 
