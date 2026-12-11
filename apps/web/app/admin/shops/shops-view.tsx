@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
+import Link from 'next/link';
 import { CircleCheck, CircleSlash, Plus, Route as RouteIcon, Store } from 'lucide-react';
 import type { ShopListResponse, ShopResponse } from '@jogylink/shared';
 import { Button, ConfirmDialog, DataTable, FormField } from '@jogylink/ui';
@@ -102,7 +103,17 @@ export function ShopsView({ initialShops }: ShopsViewProps): ReactElement {
     {
       id: 'name',
       header: 'Shop',
-      cell: (shop) => <span className="font-semibold">{shop.name}</span>,
+      cell: (shop) => (
+        <div>
+          <span className="font-semibold">{shop.name}</span>
+          <Link
+            href={`/admin/credit/${shop.id}`}
+            className="block text-caption text-brand-deep underline"
+          >
+            Credit statement
+          </Link>
+        </div>
+      ),
     },
     {
       id: 'contact',
