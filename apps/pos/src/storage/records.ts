@@ -1,4 +1,4 @@
-import type { Cents, UnitType } from '@jogylink/shared';
+import type { Cents, ReturnReason, UnitType } from '@jogylink/shared';
 
 /**
  * The shapes the POS screens hand to the repository, and get back from it.
@@ -60,15 +60,27 @@ export interface ReturnInput {
   shopId: string;
   productId: string;
   batchId?: string | null;
+  /** Original bill, when the return is tied to one sale line. Both or neither. */
+  saleUuid?: string | null;
+  saleLineNo?: number | null;
   returnUnit: UnitType;
-  /** Pieces, or grams for a weight product. */
+  /** Pieces, loose pieces from an opened pack, or grams for a weight product. */
   quantityReturned: number;
+  /** Required for a partial piece return; omitted for whole packs and weight. */
+  unitsPerPack?: number | null;
   /** Part of a pack or a loose weight rather than whole units — M7's partial return. */
   isPartial: boolean;
-  /** What the shop is credited. Reduces what it owes. */
+  /** What the shop is credited, in integer cents. Strictly positive. */
   creditCents: Cents;
-  /** Where the evidence photo sits on the device, if one was taken. */
+  reason: ReturnReason;
+  note?: string | null;
+  /** Where the evidence photo sits on the device until it is uploaded. Not sent on `/sync`. */
   photoPath?: string | null;
+  /** SHA-256 of the compressed photo bytes, captured before the return is queued. */
+  photoSha256?: string | null;
+  signatureReceived: boolean;
+  signerName?: string | null;
+  signatureRefusedReason?: string | null;
   returnedAt: Date;
 }
 

@@ -1,25 +1,41 @@
+import { stockBalances } from '../schema';
 import type { StockPlanRow } from './generate';
 
 /**
- * M4 adapter: where each demo batch's units sit (STORE, LORRY, LORRY-QUARANTINE, QUARANTINE,
- * DISPOSED). The generator already computes the plan — every expiry scenario batch, every
- * goods-received batch and the latest delivery of each product — so loading it is one insert.
+ * Writes the demo stock plan into `stock_balance`.
  *
- * TODO(M4): contract needed — once M4's `stock_balance` table is on `main`, insert the plan here:
- *
- *   await tx.insert(stockBalances).values(plan.map((r) => ({
- *     productId: r.productId, batchId: r.batchId, location: r.location, quantity: r.quantity,
- *   })));
- *
- * (and the matching `stock_movement` receipt rows if M4 wants a journal behind each balance).
- * Until then nothing is stored, and M3's batch stock source has nothing to read.
+ * Expiry alerts and FEFO read this table. Without these rows every batch looks empty, so the
+ * expiry alerts page stays blank even when batches are close to their date.
  */
 export async function loadDemoStock(
-  _tx: unknown,
+  tx: {
+    insert: (table: typeof stockBalances) => {
+      values: (rows: Array<typeof stockBalances.$inferInsert>) => Promise<unknown>;
+    };
+  },
   plan: readonly StockPlanRow[],
-): Promise<{
-  loaded: number;
-  planned: number;
-}> {
-  return { loaded: 0, planned: plan.length };
+): Promise<{ loaded: number; planned: number }> {
+  const merged = new Map<string, StockPlanRow>();
+  for (const row of plan) {
+    if (!Number.isInteger(row.quantity) || row.quantity <= 0) continue;
+    const key = `${row.batchId}:${row.location}`;
+    const existing = merged.get(key);
+    if (existing) existing.quantity += row.quantity;
+    else merged.set(key, { ...row });
+  }
+
+  const rows = [...merged.values()];
+  const chunk = 500;
+  for (let i = 0; i < rows.length; i += chunk) {
+    await tx.insert(stockBalances).values(
+      rows.slice(i, i + chunk).map((row) => ({
+        productId: row.productId,
+        batchId: row.batchId,
+        location: row.location,
+        quantity: row.quantity,
+      })),
+    );
+  }
+
+  return { loaded: rows.length, planned: plan.length };
 }

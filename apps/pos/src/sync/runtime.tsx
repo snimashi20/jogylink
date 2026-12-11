@@ -22,7 +22,8 @@ import {
   type PosBillingRepository,
 } from '../billing/repository';
 import { OutboxBillingRepository } from '../billing/outbox-repository';
-import { auth } from '../auth';
+import { auth, authorizedFetch } from '../auth';
+import { alignUnsyncedReturns } from '../returns/align-returns';
 import { createSyncApi } from './api';
 import { createNetInfoMonitor } from './netinfo';
 import { SyncEngine } from './engine';
@@ -85,6 +86,23 @@ const UNAVAILABLE: SyncRuntime = {
 
 const Context = createContext<SyncRuntime>(UNAVAILABLE);
 
+/**
+ * The one device store the signed-in app is using. Return screens must write here, not open a
+ * second database: a second file never reaches the engine that uploads to the server, so the
+ * admin returns page stays unchanged.
+ */
+let liveDevice: {
+  repository: PosRepository;
+  syncNow: () => Promise<SyncRunResult>;
+} | null = null;
+
+export function getLiveDevice(): {
+  repository: PosRepository;
+  syncNow: () => Promise<SyncRunResult>;
+} | null {
+  return liveDevice;
+}
+
 /** M5's own repository, kept so a remount never wraps a wrapper. See the note in the effect. */
 let baseBilling: PosBillingRepository | null = null;
 
@@ -109,6 +127,7 @@ async function startRealRuntime(): Promise<Started> {
     outbox,
     api: createSyncApi(),
     connectivity: createNetInfoMonitor(),
+    beforeUpload: () => alignUnsyncedReturns(repository, (path) => authorizedFetch(path)),
   });
   return { db, repository, engine };
 }
@@ -129,6 +148,7 @@ export function SyncProvider({ children, start = startRealRuntime }: SyncProvide
   useEffect(() => {
     mounted.current = true;
     let engine: SyncEngine | null = null;
+    let repository: PosRepository | null = null;
 
     void (async () => {
       try {
@@ -167,6 +187,11 @@ export function SyncProvider({ children, start = startRealRuntime }: SyncProvide
         // The sign-out guard: a worker must not be able to sign out over unsent sales.
         setUnsentCountReader(() => runtime.repository.getUnsentCount());
 
+        repository = runtime.repository;
+        liveDevice = {
+          repository: runtime.repository,
+          syncNow: () => runtime.engine.syncNow(),
+        };
         setStarted(runtime);
         setStatus('ready');
         await runtime.engine.start();
@@ -185,6 +210,7 @@ export function SyncProvider({ children, start = startRealRuntime }: SyncProvide
 
     return () => {
       mounted.current = false;
+      if (repository && liveDevice?.repository === repository) liveDevice = null;
       engine?.stop();
       setUnsentCountReader(null);
     };

@@ -15,6 +15,36 @@ import {
 } from './records';
 import type { RejectedEvent, SqliteDriver, SqlValue, SyncStatus } from './types';
 
+/** A return the server already accepted, whose picture is still only on this phone. */
+export interface PendingReturnPhoto {
+  uuid: string;
+  photoPath: string;
+  photoSha256: string;
+}
+
+/** A queued return joined to whatever shop and product the phone still has cached. */
+export interface UnsyncedReturnTarget {
+  uuid: string;
+  payload: string;
+  shopId: string;
+  productId: string;
+  returnUnit: string;
+  quantityReturned: number;
+  unitsPerPack: number | null;
+  isPartial: boolean;
+  productSku: string | null;
+  shopCode: string | null;
+}
+
+/** The shop, product and credit a queued return should carry so the server will accept it. */
+export interface ReturnRetarget {
+  uuid: string;
+  shopId: string;
+  productId: string;
+  creditCents: number;
+  payload: unknown;
+}
+
 /**
  * What every POS screen uses, and the only way M4, M5 and M7 touch storage.
  *
@@ -49,6 +79,29 @@ export interface PosRepository {
   getRejectedEvents(limit?: number): Promise<RejectedEvent[]>;
   /** Puts refused events back in the queue. Only ever from an explicit action by a person. */
   retryRejected(uuids?: readonly string[]): Promise<number>;
+  /**
+   * Deletes unsynced returns the server will never accept: a payload below v2, or a shop or
+   * product that is not in the cache (the old demo catalog). Nothing already confirmed is touched.
+   */
+  discardUnsyncedLegacyReturns(): Promise<number>;
+  /**
+   * Returns the server has accepted, whose photo file is still only on this phone.
+   * The hash went with the return; the picture itself has not.
+   */
+  getReturnsAwaitingPhoto(): Promise<PendingReturnPhoto[]>;
+  /** The office stored this return's photo. Do not upload it again. */
+  markPhotoUploaded(uuid: string): Promise<void>;
+  /** The server no longer has this return (it was restarted). Send the return again. */
+  requeueReturn(uuid: string): Promise<void>;
+  /** Unsynced returns, including ones the server refused, with the cached shop code and product sku. */
+  listUnsyncedReturnTargets(): Promise<UnsyncedReturnTarget[]>;
+  /**
+   * Points a queued return at the shop and product the server has now, and puts it back in the
+   * queue. The sale link is cleared because that bill was for the old product id.
+   */
+  rewriteUnsyncedReturn(update: ReturnRetarget): Promise<void>;
+  /** Drops cached products the server no longer has, except ones an unsent return still names. */
+  forgetProductsExcept(ids: readonly string[]): Promise<void>;
   /**
    * Applies a successful sync: confirmations and fresh cached rows, in one transaction.
    *
@@ -155,21 +208,32 @@ export class SqlitePosRepository implements PosRepository {
 
     await this.db.transaction(async () => {
       const inserted = await this.db.run(
-        `INSERT INTO "return" (uuid, shop_id, product_id, batch_id, return_unit,
-                               quantity_returned, is_partial, credit_cents, photo_path,
+        `INSERT INTO "return" (uuid, shop_id, product_id, batch_id, sale_uuid, sale_line_no,
+                               return_unit, quantity_returned, units_per_pack, is_partial,
+                               credit_cents, reason, note, photo_path, photo_sha256,
+                               signature_received, signer_name, signature_refused_reason,
                                returned_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (uuid) DO NOTHING;`,
         [
           ret.uuid,
           ret.shopId,
           ret.productId,
           ret.batchId ?? null,
+          ret.saleUuid ?? null,
+          ret.saleLineNo ?? null,
           ret.returnUnit,
           ret.quantityReturned,
+          ret.unitsPerPack ?? null,
           ret.isPartial ? 1 : 0,
           ret.creditCents,
+          ret.reason,
+          ret.note ?? null,
           ret.photoPath ?? null,
+          ret.photoSha256 ?? null,
+          ret.signatureReceived ? 1 : 0,
+          ret.signerName ?? null,
+          ret.signatureRefusedReason ?? null,
           ret.returnedAt.getTime(),
           this.now(),
         ],
@@ -322,6 +386,146 @@ export class SqlitePosRepository implements PosRepository {
 
   retryRejected(uuids?: readonly string[]): Promise<number> {
     return this.outbox.clearRejections(uuids);
+  }
+
+  async discardUnsyncedLegacyReturns(): Promise<number> {
+    const rows = await this.db.all<{
+      uuid: string;
+      payload: string;
+      shop_id: string | null;
+      product_id: string | null;
+    }>(
+      `SELECT o.uuid, o.payload, r.shop_id, r.product_id
+         FROM outbox o
+         LEFT JOIN "return" r ON r.uuid = o.uuid
+        WHERE o.event_type = 'return' AND o.synced_at IS NULL;`,
+    );
+    const knownShops = new Set(
+      (await this.db.all<{ id: string }>('SELECT id FROM shop;')).map((row) => row.id),
+    );
+    const knownProducts = new Set(
+      (await this.db.all<{ id: string }>('SELECT id FROM product;')).map((row) => row.id),
+    );
+    const stale = rows.filter((row) => {
+      if (isLegacyReturnPayload(row.payload)) return true;
+      if (row.shop_id == null || row.product_id == null) return false;
+      return !knownShops.has(row.shop_id) || !knownProducts.has(row.product_id);
+    });
+    if (stale.length === 0) return 0;
+
+    await this.db.transaction(async () => {
+      for (const row of stale) {
+        await this.db.run(`DELETE FROM outbox WHERE uuid = ? AND synced_at IS NULL;`, [row.uuid]);
+        await this.db.run(`DELETE FROM "return" WHERE uuid = ?;`, [row.uuid]);
+      }
+    });
+    return stale.length;
+  }
+
+  async getReturnsAwaitingPhoto(): Promise<PendingReturnPhoto[]> {
+    const rows = await this.db.all<{
+      uuid: string;
+      photo_path: string;
+      photo_sha256: string;
+    }>(
+      `SELECT r.uuid, r.photo_path, r.photo_sha256
+         FROM "return" r
+         INNER JOIN outbox o ON o.uuid = r.uuid
+        WHERE o.event_type = 'return'
+          AND o.synced_at IS NOT NULL
+          AND o.rejected_at IS NULL
+          AND r.photo_path IS NOT NULL
+          AND r.photo_sha256 IS NOT NULL
+          AND r.photo_uploaded_at IS NULL;`,
+    );
+    return rows.map((row) => ({
+      uuid: row.uuid,
+      photoPath: row.photo_path,
+      photoSha256: row.photo_sha256,
+    }));
+  }
+
+  async markPhotoUploaded(uuid: string): Promise<void> {
+    await this.db.run(`UPDATE "return" SET photo_uploaded_at = ? WHERE uuid = ?;`, [
+      this.now(),
+      uuid,
+    ]);
+  }
+
+  async requeueReturn(uuid: string): Promise<void> {
+    await this.db.run(
+      `UPDATE outbox SET synced_at = NULL
+        WHERE uuid = ? AND event_type = 'return' AND rejected_at IS NULL;`,
+      [uuid],
+    );
+  }
+
+  async listUnsyncedReturnTargets(): Promise<UnsyncedReturnTarget[]> {
+    const rows = await this.db.all<{
+      uuid: string;
+      payload: string;
+      shop_id: string;
+      product_id: string;
+      return_unit: string;
+      quantity_returned: number;
+      units_per_pack: number | null;
+      is_partial: number;
+      product_sku: string | null;
+      shop_code: string | null;
+    }>(
+      `SELECT o.uuid, o.payload, r.shop_id, r.product_id, r.return_unit, r.quantity_returned,
+              r.units_per_pack, r.is_partial, p.sku AS product_sku, s.code AS shop_code
+         FROM outbox o
+         JOIN "return" r ON r.uuid = o.uuid
+         LEFT JOIN product p ON p.id = r.product_id
+         LEFT JOIN shop s ON s.id = r.shop_id
+        WHERE o.event_type = 'return' AND o.synced_at IS NULL;`,
+    );
+    return rows.map((row) => ({
+      uuid: row.uuid,
+      payload: row.payload,
+      shopId: row.shop_id,
+      productId: row.product_id,
+      returnUnit: row.return_unit,
+      quantityReturned: row.quantity_returned,
+      unitsPerPack: row.units_per_pack,
+      isPartial: row.is_partial === 1,
+      productSku: row.product_sku,
+      shopCode: row.shop_code,
+    }));
+  }
+
+  async rewriteUnsyncedReturn(update: ReturnRetarget): Promise<void> {
+    await this.db.transaction(async () => {
+      await this.db.run(
+        `UPDATE "return"
+            SET shop_id = ?, product_id = ?, credit_cents = ?,
+                sale_uuid = NULL, sale_line_no = NULL
+          WHERE uuid = ?;`,
+        [update.shopId, update.productId, update.creditCents, update.uuid],
+      );
+      await this.db.run(
+        `UPDATE outbox
+            SET payload = ?, rejected_at = NULL, rejection_reason = NULL, last_error = NULL
+          WHERE uuid = ? AND event_type = 'return' AND synced_at IS NULL;`,
+        [JSON.stringify(update.payload), update.uuid],
+      );
+    });
+  }
+
+  async forgetProductsExcept(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(', ');
+    await this.db.run(
+      `DELETE FROM product
+        WHERE id NOT IN (${placeholders})
+          AND id NOT IN (
+            SELECT r.product_id FROM "return" r
+            JOIN outbox o ON o.uuid = r.uuid
+            WHERE o.synced_at IS NULL AND r.product_id IS NOT NULL
+          );`,
+      [...ids],
+    );
   }
 
   /**
@@ -499,18 +703,36 @@ function paymentEvent(payment: PaymentInput) {
   };
 }
 
+/**
+ * The outbox payload for `POST /sync` (`type: 'return'`).
+ *
+ * The server defers anything below v2: it is neither accepted nor rejected, so the van keeps
+ * showing "the server accepted none of the events" and the return never leaves the phone.
+ * Photo path stays on the device; only the capture-time hash goes up, and the bytes follow
+ * after the server confirms this event.
+ */
 function returnEvent(ret: ReturnInput) {
   return {
-    v: 1,
+    v: 2 as const,
     uuid: ret.uuid,
     shopId: ret.shopId,
     productId: ret.productId,
     batchId: ret.batchId ?? null,
+    saleUuid: ret.saleUuid ?? null,
+    saleLineNo: ret.saleLineNo ?? null,
     returnUnit: ret.returnUnit,
     quantityReturned: ret.quantityReturned,
+    unitsPerPack: ret.isPartial && ret.returnUnit === 'piece' ? (ret.unitsPerPack ?? null) : null,
     isPartial: ret.isPartial,
     creditCents: ret.creditCents,
-    photoPath: ret.photoPath ?? null,
+    reason: ret.reason,
+    note: ret.note?.trim() ? ret.note.trim() : null,
+    photoSha256: ret.photoSha256 ?? null,
+    signatureReceived: ret.signatureReceived,
+    signerName: ret.signatureReceived ? (ret.signerName?.trim() ?? null) : null,
+    signatureRefusedReason: ret.signatureReceived
+      ? null
+      : (ret.signatureRefusedReason?.trim() ?? null),
     returnedAt: ret.returnedAt.toISOString(),
   };
 }
@@ -567,6 +789,46 @@ function validateReturn(ret: ReturnInput): void {
     throw new Error(`A return needs a positive whole quantity, got ${ret.quantityReturned}.`);
   }
   requireCents(ret.creditCents, 'A return credit');
+  if (ret.creditCents === 0) throw new Error('A return credit of nothing is not a return.');
+
+  const hasSale = ret.saleUuid != null;
+  const hasLine = ret.saleLineNo != null;
+  if (hasSale !== hasLine) {
+    throw new Error('A return linked to a bill needs both the sale and the line number.');
+  }
+
+  if (ret.reason === 'other' && !ret.note?.trim()) {
+    throw new Error('Enter a brief note explaining the return when reason is "other".');
+  }
+
+  if (ret.signatureReceived) {
+    if (!ret.signerName?.trim()) {
+      throw new Error('Record the name of the person who signed for the return.');
+    }
+  } else if (!ret.signatureRefusedReason?.trim()) {
+    throw new Error('Record why the shop did not sign for the return.');
+  }
+
+  if (ret.returnUnit === 'piece' && ret.isPartial) {
+    if (
+      ret.unitsPerPack == null ||
+      ret.unitsPerPack < 2 ||
+      ret.quantityReturned >= ret.unitsPerPack
+    ) {
+      throw new Error(
+        'A partial pack return needs a pack size of at least 2, and fewer pieces than that.',
+      );
+    }
+  }
+}
+
+function isLegacyReturnPayload(payload: string): boolean {
+  try {
+    const parsed = JSON.parse(payload) as { v?: unknown };
+    return typeof parsed.v !== 'number' || parsed.v < 2;
+  } catch {
+    return true;
+  }
 }
 
 function requireUuid(uuid: string, what: string): void {

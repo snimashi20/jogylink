@@ -248,23 +248,6 @@ export function ClaimsView({ initialOverview, initialClaims }: ClaimsViewProps) 
         </p>
       ) : null}
 
-      {initialOverview.unlinkedReturnCount > 0 ? (
-        <div
-          role="status"
-          className="mt-6 rounded-card border border-watch bg-watch/20 p-4 text-body text-charcoal"
-        >
-          <p className="font-semibold">
-            Waiting for supplier data (M2): {initialOverview.unlinkedReturnCount}{' '}
-            {initialOverview.unlinkedReturnCount === 1 ? 'return' : 'returns'} (
-            {formatRs(initialOverview.unlinkedClaimCost)})
-          </p>
-          <p className="mt-1 text-caption text-stone">
-            These returns are recorded in quarantine without a supplier link yet and will group here
-            once batch and supplier records are connected.
-          </p>
-        </div>
-      ) : null}
-
       <section className="mt-8">
         <h2 className="text-h2 font-semibold text-charcoal">Returns awaiting supplier claim</h2>
         <div className="mt-4">

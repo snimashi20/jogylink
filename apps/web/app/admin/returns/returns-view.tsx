@@ -1,16 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   RETURN_REASONS,
   type ReturnListResponse,
   type ReturnReason,
   type ReturnResponse,
+  type SupplierClaimResponse,
 } from '@jogylink/shared';
-import { Button, DataTable, EmptyState, Modal, type DataTableColumn } from '@jogylink/ui';
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  FormField,
+  Modal,
+  type DataTableColumn,
+} from '@jogylink/ui';
 import { ApiError, callApi } from '../../../lib/client-api';
 import { formatRs } from '../../../lib/format';
+
+const CLAIM_RESULT_LABELS: Record<ReturnResponse['claimStatus'], string> = {
+  awaiting: 'Awaiting claim',
+  claimed: 'On claim',
+  recovered: 'Claimed in full',
+  rejected: 'Not claimed',
+  partial: 'Part claimed',
+};
+
+function claimCost(row: ReturnResponse): number {
+  return row.unitCostSnapshot ?? row.creditAmount;
+}
 
 const REASON_LABELS: Record<ReturnReason, string> = {
   expired: 'Expired',
@@ -52,15 +72,47 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [photoModalRow, setPhotoModalRow] = useState<ReturnResponse | null>(null);
+  const [outcomeRow, setOutcomeRow] = useState<ReturnResponse | null>(null);
+  const [outcomeStatus, setOutcomeStatus] = useState<'recovered' | 'partial' | 'rejected'>(
+    'recovered',
+  );
+  const [recoveredDraft, setRecoveredDraft] = useState('');
+  const [outcomeNote, setOutcomeNote] = useState('');
+  const [outcomeError, setOutcomeError] = useState<string | null>(null);
+  const [savingOutcome, setSavingOutcome] = useState(false);
+  const [claims, setClaims] = useState<readonly SupplierClaimResponse[]>([]);
 
   const pageSize = data.pageSize;
+  const claimsById = useMemo(() => {
+    const byId = new Map<string, SupplierClaimResponse>();
+    for (const claim of claims) byId.set(claim.id, claim);
+    return byId;
+  }, [claims]);
+
+  /** The rupees the supplier actually paid for this one return, once a result is saved. */
+  function savedRecovered(row: ReturnResponse): number | null {
+    if (!row.claimId) return null;
+    const claim = claimsById.get(row.claimId);
+    if (!claim || claim.status === 'claimed' || claim.returnCount !== 1) return null;
+    return claim.recoveredAmount;
+  }
+
+  async function loadClaims() {
+    try {
+      const rows = await callApi<SupplierClaimResponse[]>('GET', '/returns/claims');
+      setClaims(Array.isArray(rows) ? rows : []);
+    } catch {
+      // The return list still shows. The saved part amount appears on the next successful load.
+    }
+  }
 
   async function fetchReturns(
     nextPage: number,
     nextReason: 'all' | ReturnReason,
     nextAwaitingOnly: boolean,
+    silent = false,
   ) {
-    setLoading(true);
+    if (!silent) setLoading(true);
     setLoadError(null);
     const params = new URLSearchParams({
       page: String(nextPage),
@@ -83,6 +135,20 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     }
   }
 
+  useEffect(() => {
+    function refresh() {
+      void fetchReturns(data.page, reasonFilter, awaitingOnly, true);
+      void loadClaims();
+    }
+    refresh();
+    const timer = setInterval(refresh, 4000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [awaitingOnly, data.page, pageSize, reasonFilter]);
+
   function applyReason(nextReason: 'all' | ReturnReason) {
     setReasonFilter(nextReason);
     void fetchReturns(1, nextReason, awaitingOnly);
@@ -98,6 +164,82 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     setReasonFilter('all');
     setAwaitingOnly(false);
     void fetchReturns(1, 'all', false);
+  }
+
+  function openOutcome(row: ReturnResponse) {
+    const initial =
+      row.claimStatus === 'rejected' || row.claimStatus === 'partial' || row.claimStatus === 'recovered'
+        ? row.claimStatus
+        : 'recovered';
+    const saved = savedRecovered(row);
+    setOutcomeRow(row);
+    setOutcomeStatus(initial);
+    setRecoveredDraft(
+      initial === 'rejected'
+        ? '0.00'
+        : initial === 'partial' && saved != null
+          ? saved.toFixed(2)
+          : claimCost(row).toFixed(2),
+    );
+    setOutcomeNote('');
+    setOutcomeError(null);
+  }
+
+  function changeOutcomeStatus(next: 'recovered' | 'partial' | 'rejected') {
+    setOutcomeStatus(next);
+    setOutcomeError(null);
+    if (!outcomeRow) return;
+    if (next === 'recovered') setRecoveredDraft(claimCost(outcomeRow).toFixed(2));
+    else if (next === 'rejected') setRecoveredDraft('0.00');
+    else if (next === 'partial') {
+      const saved = savedRecovered(outcomeRow);
+      const total = claimCost(outcomeRow);
+      if (saved != null && saved > 0 && saved < total) setRecoveredDraft(saved.toFixed(2));
+    }
+  }
+
+  async function saveOutcome() {
+    if (!outcomeRow) return;
+    const total = claimCost(outcomeRow);
+    const parsedRecovered = Number(recoveredDraft);
+    if (Number.isNaN(parsedRecovered) || parsedRecovered < 0) {
+      setOutcomeError('Enter a valid rupee amount.');
+      return;
+    }
+    if (outcomeStatus === 'partial' && (parsedRecovered <= 0 || parsedRecovered >= total)) {
+      setOutcomeError(
+        `Enter a part greater than Rs 0.00 and less than ${formatRs(total)}.`,
+      );
+      return;
+    }
+    if (!outcomeNote.trim()) {
+      setOutcomeError('Write a short note about what the supplier said.');
+      return;
+    }
+
+    setSavingOutcome(true);
+    setOutcomeError(null);
+    try {
+      await callApi('PATCH', `/returns/${outcomeRow.id}/outcome`, {
+        status: outcomeStatus,
+        recoveredAmount:
+          outcomeStatus === 'recovered' ? total : outcomeStatus === 'rejected' ? 0 : parsedRecovered,
+        outcomeNote: outcomeNote.trim(),
+      });
+      setOutcomeRow(null);
+      await Promise.all([
+        fetchReturns(data.page, reasonFilter, awaitingOnly, true),
+        loadClaims(),
+      ]);
+    } catch (err) {
+      setOutcomeError(
+        err instanceof ApiError && err.message
+          ? err.message
+          : 'Could not save the claim result. Try again.',
+      );
+    } finally {
+      setSavingOutcome(false);
+    }
   }
 
   const columns: readonly DataTableColumn<ReturnResponse>[] = [
@@ -166,17 +308,37 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
     },
     {
       id: 'status',
-      header: 'Quarantine & evidence',
+      header: 'Claim result',
       cell: (r) => (
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={[
               'rounded-control px-2 py-0.5 text-caption font-semibold',
-              r.claimId ? 'bg-info/15 text-info' : 'bg-watch text-charcoal',
+              r.claimStatus === 'recovered'
+                ? 'bg-safe/15 text-safe'
+                : r.claimStatus === 'rejected'
+                  ? 'bg-alarm/15 text-alarm'
+                  : r.claimStatus === 'partial'
+                    ? 'bg-act/15 text-act'
+                    : r.claimStatus === 'claimed'
+                      ? 'bg-info/15 text-info'
+                      : 'bg-watch text-charcoal',
             ].join(' ')}
           >
-            {r.claimId ? 'On claim' : 'Awaiting claim'}
+            {CLAIM_RESULT_LABELS[r.claimStatus]}
           </span>
+          {r.claimStatus === 'partial' && savedRecovered(r) != null ? (
+            <span className="text-caption font-semibold text-charcoal">
+              Got {formatRs(savedRecovered(r) ?? 0)} of {formatRs(claimCost(r))}
+            </span>
+          ) : null}
+          <Button variant="secondary" onClick={() => openOutcome(r)}>
+            {r.claimStatus === 'recovered' ||
+            r.claimStatus === 'rejected' ||
+            r.claimStatus === 'partial'
+              ? 'Change result'
+              : 'Set result'}
+          </Button>
           {r.quarantineActive ? (
             <span className="rounded-control bg-alarm/10 px-2 py-0.5 text-caption font-semibold text-alarm">
               In quarantine
@@ -321,6 +483,86 @@ export function ReturnsView({ initialReturns }: ReturnsViewProps) {
                 Verified SHA-256: <code className="font-mono">{photoModalRow.photoSha256}</code>
               </p>
             ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={outcomeRow !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingOutcome) setOutcomeRow(null);
+        }}
+        title="Claim result"
+        description={
+          outcomeRow
+            ? `${outcomeRow.shopName} · ${outcomeRow.productName} · Claim cost ${formatRs(claimCost(outcomeRow))}`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setOutcomeRow(null)}
+              {...(savingOutcome
+                ? { disabled: true as const, disabledReason: 'Saving the claim result…' }
+                : { disabled: false as const })}
+            >
+              Cancel
+            </Button>
+            <Button loading={savingOutcome} onClick={() => void saveOutcome()}>
+              Save result
+            </Button>
+          </>
+        }
+      >
+        {outcomeRow ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Claim result">
+              {(
+                [
+                  { id: 'recovered', label: 'Claimed in full' },
+                  { id: 'rejected', label: 'Not claimed' },
+                  { id: 'partial', label: 'Part claimed' },
+                ] as const
+              ).map((opt) => {
+                const active = outcomeStatus === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => changeOutcomeStatus(opt.id)}
+                    className={[
+                      'h-9 rounded-control border px-3 text-body font-semibold',
+                      active
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-sand bg-white text-charcoal hover:bg-cream',
+                    ].join(' ')}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {outcomeStatus === 'partial' ? (
+              <FormField
+                label="Amount the supplier paid (Rs)"
+                required
+                inputMode="decimal"
+                value={recoveredDraft}
+                onChange={(e) => setRecoveredDraft(e.target.value)}
+                helperText={`Greater than Rs 0.00 and less than ${formatRs(claimCost(outcomeRow))}`}
+              />
+            ) : null}
+            <FormField
+              label="Note"
+              required
+              value={outcomeNote}
+              onChange={(e) => setOutcomeNote(e.target.value)}
+              placeholder="What the supplier agreed"
+              error={outcomeError ?? undefined}
+            />
           </div>
         ) : null}
       </Modal>
