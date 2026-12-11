@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import { SalesSummaryResponseSchema } from '@jogylink/shared';
-import type { DateRange } from '../lib/date-range';
+import { type DateRange, salesTitle } from '../lib/date-range';
 import { formatRs } from '../lib/format';
 import { apiGet } from '../lib/server-api';
 import { BigNumber, WidgetCard } from './widget-card';
@@ -15,14 +15,14 @@ export async function TodaysSalesWidget({ range }: { range: DateRange }): Promis
 
     if (summary.salesCount === 0) {
       return (
-        <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand" state="empty">
+        <WidgetCard title={salesTitle(range)} owner="M5" icon="receipt" tone="brand" state="empty">
           No POS sales recorded in this period ({range.from} to {range.to}).
         </WidgetCard>
       );
     }
 
     return (
-      <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand">
+      <WidgetCard title={salesTitle(range)} owner="M5" icon="receipt" tone="brand">
         <BigNumber
           value={formatRs(summary.totalNetSales)}
           caption={`${summary.salesCount} ${summary.salesCount === 1 ? 'receipt' : 'receipts'} issued`}
@@ -32,7 +32,7 @@ export async function TodaysSalesWidget({ range }: { range: DateRange }): Promis
   } catch (err) {
     unstable_rethrow(err);
     return (
-      <WidgetCard title="Today's sales" owner="M5" icon="receipt" tone="brand" state="error">
+      <WidgetCard title={salesTitle(range)} owner="M5" icon="receipt" tone="brand" state="error">
         Could not load sales totals. Check that the API is running.
       </WidgetCard>
     );

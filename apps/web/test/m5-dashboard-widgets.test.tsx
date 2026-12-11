@@ -35,7 +35,7 @@ describe('M5 Dashboard Widgets (A1)', () => {
       '/sales/analytics/summary?from=2026-11-09&to=2026-12-08',
       expect.any(Function),
     );
-    expect(screen.getByRole('region', { name: "Today's sales" })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Last 30 days' sales" })).toBeInTheDocument();
     expect(screen.getByText('Rs 12,500.50')).toBeInTheDocument();
     expect(screen.getByText('3 receipts issued')).toBeInTheDocument();
   });

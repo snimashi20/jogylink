@@ -3,6 +3,15 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": [
+        "NODE_ENV",
+        "API_URL",
+        "WEB_PUBLIC_URL",
+        "SHOP_PHONE",
+        "SHOP_WHATSAPP",
+        "SHOP_EMAIL",
+        "SHOP_ADDRESS"
+      ],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "typecheck": {

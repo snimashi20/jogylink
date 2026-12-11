@@ -101,3 +101,23 @@ export function describeRange(r: DateRange): string {
   const sameYear = r.from.slice(0, 4) === r.to.slice(0, 4);
   return `${fmt(r.from, !sameYear)} – ${fmt(r.to, true)}`;
 }
+
+/**
+ * A heading for a sales figure that matches the chosen range, so the dashboard never says
+ * "Today's sales" above a 30-day total. Written out per preset rather than built from the
+ * preset label, because English needs the possessive: "Last 30 days'", "This month's".
+ */
+export function salesTitle(r: DateRange): string {
+  switch (r.range) {
+    case 'today':
+      return "Today's sales";
+    case '7d':
+      return "Last 7 days' sales";
+    case '30d':
+      return "Last 30 days' sales";
+    case 'month':
+      return "This month's sales";
+    default:
+      return 'Sales for this period';
+  }
+}

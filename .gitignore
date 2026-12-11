@@ -10,3 +10,7 @@ build/
 .next/
 *.tsbuildinfo
 .tools/
+.vercel
+.env.local
+.env.*.local
+!.env.example
