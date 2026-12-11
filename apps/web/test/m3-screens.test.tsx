@@ -578,7 +578,7 @@ describe('PurchaseOrdersView (A11)', () => {
     expect(screen.getByRole('heading', { name: 'No purchase orders yet' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'What to reorder' })[0]).toHaveAttribute(
       'href',
-      '/purchase-orders/reorder',
+      '/admin/purchase-orders/reorder',
     );
   });
 });

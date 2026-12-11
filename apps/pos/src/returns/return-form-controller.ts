@@ -96,6 +96,8 @@ export interface ReturnFormControllerOptions {
 export class ReturnFormController {
   private state: ReturnFormState;
   private listeners = new Set<() => void>();
+  /** Kept when a save fails after the return is already on the phone, so a retry is the same return. */
+  private pendingUuid: string | null = null;
 
   constructor(private readonly options: ReturnFormControllerOptions) {
     const first = options.products[0] ?? null;
@@ -254,7 +256,7 @@ export class ReturnFormController {
     const hasSaleLink = product.saleUuid != null && product.saleLineNo != null;
 
     const submission: PosReturnSubmission = {
-      uuid: this.options.generateUuid(),
+      uuid: this.pendingUuid ?? this.options.generateUuid(),
       shopId: this.options.shopId,
       productId: product.id,
       batchId: product.batchId ?? null,
@@ -275,9 +277,11 @@ export class ReturnFormController {
       returnedAt: this.state.photo.capturedAt,
     };
 
+    this.pendingUuid = submission.uuid;
     this.set({ ...this.state, saving: true, error: null });
     try {
       await this.options.repository.saveReturn(submission);
+      this.pendingUuid = null;
       this.set({
         ...this.state,
         saving: false,

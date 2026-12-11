@@ -1,53 +1,93 @@
-import { toCents } from '@jogylink/shared';
 import { uuid } from 'expo';
-import { getPosBillingRepository } from '../billing/repository';
-import { openDeviceDatabase } from '../storage/device';
-import { createPosRepository, type PosRepository } from '../storage/repository';
+import { authorizedFetch } from '../auth';
+import { getLiveDevice } from '../sync/runtime';
+import type { SyncRunResult } from '../sync/types';
+import type { PosRepository } from '../storage/repository';
 import { createExpoPhotoCaptureAdapter } from './camera-adapter';
 import type { PosReturnProductOption } from './return-form-controller';
-import type { PosReturnsRuntime } from './runtime';
+import { uploadPendingReturnPhotos } from './photo-upload';
+import { refreshReturnCatalog } from './server-catalog';
+import type { PosReturnShopOption, PosReturnsRuntime } from './runtime';
 
-let storage: Promise<PosRepository> | null = null;
+/** The sync engine opens the database. Returns wait for that one store instead of opening another. */
+async function liveRepository(): Promise<{
+  repository: PosRepository;
+  syncNow: () => Promise<SyncRunResult>;
+}> {
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline) {
+    const live = getLiveDevice();
+    if (live) return live;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('The phone is not ready to save a return yet. Wait a moment and try again.');
+}
 
-/** Opens the device database on first use; a failed open is retried on the next call. */
-function openStorage(): Promise<PosRepository> {
-  storage ??= openDeviceDatabase()
-    .then((db) => createPosRepository(db))
-    .catch((error: unknown) => {
-      storage = null;
-      throw error;
-    });
-  return storage;
+async function loadCatalog(): Promise<PosRepository> {
+  const { repository } = await liveRepository();
+  try {
+    await refreshReturnCatalog(repository, (path) => authorizedFetch(path));
+  } catch {
+    // Offline: the last successful copy is still in SQLite.
+  }
+  return repository;
+}
+
+async function getShops(): Promise<readonly PosReturnShopOption[]> {
+  const shops = await (await loadCatalog()).getRouteList(new Date(0));
+  return shops.map((shop) => ({ id: shop.id, name: shop.name }));
 }
 
 async function getCachedProducts(): Promise<readonly PosReturnProductOption[]> {
-  const cached = await (await openStorage()).getProducts();
-  if (cached.length > 0 || !__DEV__) return cached;
-
-  // Development only: nothing has synced yet, so use the demo van catalog billing shows.
-  const demo = await getPosBillingRepository().getSellableVanCatalog();
-  return demo.map((item) => ({
-    id: item.productId,
-    sku: item.sku,
-    name: item.name,
-    unitType: 'piece' as const,
-    wholesalePriceCents: toCents(item.wholesalePrice),
-    batchId: item.batchId,
-    batchCode: item.batchCode,
+  const cached = await (await loadCatalog()).getProducts();
+  return cached.map((product) => ({
+    id: product.id,
+    sku: product.sku,
+    name: product.name,
+    unitType: product.unitType,
+    wholesalePriceCents: product.wholesalePriceCents,
   }));
 }
 
 /**
- * The runtime the POS app mounts. No `photoSyncWorker` yet: M6's repository does not offer
- * `getReturnsAwaitingPhoto` / `markPhotoUploaded`, so photos stay on the device.
+ * The runtime the POS app mounts. Saves go into the same outbox the sync engine uploads, and
+ * the upload starts immediately so the admin returns page can show the return.
  */
 export const deviceReturnsRuntime: PosReturnsRuntime = {
   repository: {
     async saveReturn(ret) {
-      await (await openStorage()).saveReturn(ret);
+      const live = await liveRepository();
+      await live.repository.saveReturn(ret);
+      const result = await live.syncNow();
+      const refused = (await live.repository.getRejectedEvents()).find(
+        (event) => event.uuid === ret.uuid,
+      );
+      if (refused) throw new Error(refused.reason);
+      if (result.error) throw new Error(result.error);
+      await uploadPendingReturnPhotos(live.repository, {
+        syncNow: () => live.syncNow(),
+        requeueOnMissing: true,
+        throwOnFailure: true,
+      });
     },
   },
   photoAdapter: createExpoPhotoCaptureAdapter(),
+  getShops,
   getCachedProducts,
   generateUuid: () => uuid.v4(),
+  flushPendingPhotos: async () => {
+    const live = await liveRepository();
+    try {
+      await refreshReturnCatalog(live.repository, (path) => authorizedFetch(path));
+    } catch {
+      // Offline: the last shop list is still in SQLite.
+    }
+    await uploadPendingReturnPhotos(live.repository, {
+      syncNow: () => live.syncNow(),
+      // A missing return stays on the phone. Sending it again would put a wiped test return
+      // back on the office list.
+      requeueOnMissing: false,
+      throwOnFailure: false,
+    });
+  },
 };

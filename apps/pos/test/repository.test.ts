@@ -1,3 +1,4 @@
+import { SyncReturnPayloadSchema } from '@jogylink/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Outbox } from '../src/storage/outbox';
 import type { CachedShop, PaymentInput, ReturnInput, SaleInput } from '../src/storage/records';
@@ -58,6 +59,8 @@ function payment(overrides: Partial<PaymentInput> = {}): PaymentInput {
     ...overrides,
   };
 }
+
+const PHOTO_SHA256 = 'ab'.repeat(32);
 
 function shopReturn(overrides: Partial<ReturnInput> = {}): ReturnInput {
   return {
@@ -256,6 +259,54 @@ describe('POS repository', () => {
       expect(await outbox.pendingCount()).toBe(3);
     });
 
+    it('queues a v2 return the server will accept', async () => {
+      const uuid = '11111111-1111-4111-8111-111111111111';
+      const shopId = '22222222-2222-4222-8222-222222222222';
+      const productId = '33333333-3333-4333-8333-333333333333';
+      await repo.saveReturn(
+        shopReturn({
+          uuid,
+          shopId,
+          productId,
+          reason: 'expired',
+          photoSha256: PHOTO_SHA256,
+          signerName: 'Sunil Gamage',
+        }),
+      );
+
+      const [event] = await outbox.pending();
+      expect(event?.type).toBe('return');
+      expect(event?.payload).toEqual({
+        v: 2,
+        uuid,
+        shopId,
+        productId,
+        batchId: null,
+        saleUuid: null,
+        saleLineNo: null,
+        returnUnit: 'piece',
+        quantityReturned: 1,
+        unitsPerPack: null,
+        isPartial: false,
+        creditCents: 5000,
+        reason: 'expired',
+        note: null,
+        photoSha256: PHOTO_SHA256,
+        signatureReceived: true,
+        signerName: 'Sunil Gamage',
+        signatureRefusedReason: null,
+        returnedAt: '2026-11-26T08:00:00.000Z',
+      });
+      expect(SyncReturnPayloadSchema.safeParse(event?.payload).success).toBe(true);
+    });
+
+    it('refuses a return the server would leave queued forever', async () => {
+      await expect(
+        repo.saveReturn(shopReturn({ signatureReceived: false, signerName: 'Sunil Gamage' })),
+      ).rejects.toThrow(/reason the shop would not sign/);
+      expect(await outbox.pendingCount()).toBe(0);
+    });
+
     it('keeps the return photo path, so the evidence survives until it is uploaded', async () => {
       await repo.saveReturn(shopReturn());
       const [row] = await db.all<{ photo_path: string; is_partial: number }>(
@@ -264,6 +315,23 @@ describe('POS repository', () => {
       );
       expect(row?.photo_path).toBe('file:///photos/return-1.jpg');
       expect(row?.is_partial).toBe(0);
+    });
+
+    it('offers a synced return photo until the office has it', async () => {
+      await repo.saveReturn(shopReturn());
+      expect(await repo.getReturnsAwaitingPhoto()).toEqual([]);
+
+      await db.run('UPDATE outbox SET synced_at = 1 WHERE uuid = ?', ['return-1']);
+      expect(await repo.getReturnsAwaitingPhoto()).toEqual([
+        {
+          uuid: 'return-1',
+          photoPath: 'file:///photos/return-1.jpg',
+          photoSha256: 'a'.repeat(64),
+        },
+      ]);
+
+      await repo.markPhotoUploaded('return-1');
+      expect(await repo.getReturnsAwaitingPhoto()).toEqual([]);
     });
 
     it('ignores a return saved twice', async () => {

@@ -28,6 +28,10 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ClaimsService } from './claims.service';
 import { ReturnsService } from './returns.service';
 
+const PhotoBytesSchema = z.object({
+  imageBase64: z.string().min(1).max(16_000_000),
+});
+
 const ReportRangeQuerySchema = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -74,6 +78,16 @@ export class ReturnsController {
     return this.claimsService.createClaim(body, user.id);
   }
 
+  @Patch(':id/outcome')
+  @Roles('owner')
+  recordReturnOutcome(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(ResolveSupplierClaimSchema)) body: ResolveSupplierClaim,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.claimsService.recordReturnOutcome(id, body, user.id);
+  }
+
   @Patch('claims/:id/resolve')
   @Roles('owner')
   resolveClaim(
@@ -111,6 +125,15 @@ export class ReturnsController {
     @Body(new ZodValidationPipe(AttachReturnPhotoSchema)) body: AttachReturnPhoto,
   ) {
     return this.returnsService.attachPhoto(id, body);
+  }
+
+  /** The phone posts the captured JPEG. The hash recorded with the return must match. */
+  @Post(':id/photo-bytes')
+  attachPhotoBytes(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(PhotoBytesSchema)) body: { imageBase64: string },
+  ) {
+    return this.returnsService.attachPhotoBytes(id, body.imageBase64);
   }
 
   @Get(':id')

@@ -379,6 +379,42 @@ describe('sync engine', () => {
       expect(await outbox.pendingCount()).toBe(6);
     });
 
+    it('drops unsynced v1 returns and still sends a v2 return', async () => {
+      const oldId = '11111111-1111-4111-8111-111111111111';
+      const newId = '11111111-1111-4111-8111-111111111112';
+      await outbox.append({
+        uuid: oldId,
+        type: 'return',
+        payload: { v: 1, uuid: oldId, creditCents: 27000 },
+      });
+      await db.run(
+        `INSERT INTO "return" (uuid, shop_id, product_id, return_unit, quantity_returned,
+                               is_partial, credit_cents, returned_at, created_at)
+         VALUES (?, 'shop-1', 'product-1', 'piece', 1, 0, 27000, ?, ?);`,
+        [oldId, START, START],
+      );
+      time.advance(1);
+      await outbox.append({
+        uuid: newId,
+        type: 'return',
+        payload: { v: 2, uuid: newId, creditCents: 5000 },
+      });
+
+      const run = await engine.syncNow();
+
+      expect(run.error).toBeNull();
+      expect(run.uploaded).toBe(1);
+      expect(server.calls).toHaveLength(1);
+      expect(server.calls[0]?.map((event) => event.uuid)).toEqual([newId]);
+      expect(server.calls[0]?.[0]?.payload).toMatchObject({ v: 2 });
+      expect(await outbox.pendingCount()).toBe(0);
+      const leftover = await db.all<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM "return" WHERE uuid = ?',
+        [oldId],
+      );
+      expect(leftover[0]?.n).toBe(0);
+    });
+
     it('treats a reply that accepts nothing as a failure rather than looping', async () => {
       await repo.saveSale(sale('sale-1'));
       server.set(async () => ({ accepted: [] }));

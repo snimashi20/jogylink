@@ -72,6 +72,11 @@ export interface SyncEngineOptions {
   batchSize?: number;
   retryDelaysMs?: readonly number[];
   scheduler?: Scheduler;
+  /**
+   * Runs online, before anything is uploaded. The returns screen uses it to point a queued
+   * return at the product the server has now, when a restart gave that product a new id.
+   */
+  beforeUpload?: () => Promise<void>;
   /** Injectable so a test does not have to wait a quarter of an hour. */
   catalogueIntervalMs?: number;
 }
@@ -173,7 +178,17 @@ export class SyncEngine {
    * rather than starting a second one, so events are never in two requests at once.
    */
   syncNow(): Promise<SyncRunResult> {
-    this.inFlight ??= this.run().finally(() => {
+    if (this.inFlight) {
+      // A return saved while this run is already finishing would otherwise sit on the phone
+      // until the next timer. If anything is still queued when the run ends, send again.
+      return this.inFlight.then(async (result) => {
+        if (result.error !== null) return result;
+        const status = await this.options.repository.getSyncStatus();
+        if (status.pending === 0) return result;
+        return this.syncNow();
+      });
+    }
+    this.inFlight = this.run().finally(() => {
       this.inFlight = null;
     });
     return this.inFlight;
@@ -203,6 +218,20 @@ export class SyncEngine {
     let catalogueWanted = this.catalogueDue();
 
     this.patch({ phase: 'syncing', lastUploaded: 0 });
+
+    if (this.options.beforeUpload) {
+      try {
+        await this.options.beforeUpload();
+      } catch {
+        // A pre-upload catalogue alignment must not stop queued events from syncing.
+      }
+    }
+
+    // Returns saved before v2 cannot be accepted: the reason and signature were never stored.
+    // Leaving them queued makes every Send now report "accepted none". Drop them so a return
+    // captured with the current form can leave the phone.
+    const dropped = await this.options.repository.discardUnsyncedLegacyReturns();
+    if (dropped > 0) await this.refreshCounts();
 
     if (catalogueWanted && this.state.pending === 0) {
       /*
@@ -405,7 +434,6 @@ export class SyncEngine {
   }
 }
 
-/** Whatever went wrong, in one line the worker could read out over the phone. */
 function describe(error: unknown): string {
   if (error instanceof Error && error.message.length > 0) return error.message;
   return 'The upload failed for an unknown reason.';

@@ -1,7 +1,20 @@
+import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { SETTING_DEFINITIONS, toCents, fromCents, type SettingKey } from '@jogylink/shared';
 import { products, settings, users } from './schema';
+
+/**
+ * The same sku always gets the same id. A demo restart used to mint new product ids, and every
+ * return still on a phone was then refused as "product was not found".
+ */
+export function stableProductId(sku: string): string {
+  const hex = createHash('sha256').update(`jogylink-product:${sku}`).digest('hex').split('');
+  hex[12] = '4';
+  hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+  const raw = hex.slice(0, 32).join('');
+  return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<PgQueryResultHKT, any>;
@@ -92,6 +105,7 @@ export async function seed(db: Db, options: SeedOptions): Promise<void> {
     .insert(products)
     .values(
       SAMPLE_PRODUCTS.map((p) => ({
+        id: stableProductId(p.sku),
         sku: p.sku,
         name: p.name,
         unitType: p.unitType,

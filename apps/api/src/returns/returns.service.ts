@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   Inject,
@@ -7,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
-import { products, returns, shops } from '@jogylink/db';
+import { products, returns, shops, supplierClaims } from '@jogylink/db';
 import {
   calculateClaimLineCost,
   calculateReturnCreditCents,
@@ -325,22 +326,74 @@ export class ReturnsService implements ReturnsSyncHandler {
     return this.getById(returnId);
   }
 
+  /**
+   * The phone sends the picture itself. The bytes must hash to the SHA-256 taken at capture,
+   * then the office stores them where the returns page can show the image.
+   */
+  async attachPhotoBytes(returnId: string, imageBase64: string): Promise<ReturnResponse> {
+    const [row] = await this.db
+      .select({
+        id: returns.id,
+        photoSha256: returns.photoSha256,
+        photoUrl: returns.photoUrl,
+      })
+      .from(returns)
+      .where(eq(returns.id, returnId))
+      .limit(1);
+
+    if (!row) {
+      throw new NotFoundException(`Return ${returnId} was not found`);
+    }
+    if (!row.photoSha256) {
+      throw new BadRequestException(
+        'Cannot verify photo integrity because no capture-time SHA-256 hash was stored',
+      );
+    }
+    if (row.photoUrl) {
+      return this.getById(returnId);
+    }
+
+    const cleaned = imageBase64
+      .replace(/\s/g, '')
+      .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
+    const bytes = Buffer.from(cleaned, 'base64');
+    if (bytes.byteLength === 0 || bytes.byteLength > 10 * 1024 * 1024) {
+      throw new BadRequestException('Uploaded photo size is invalid');
+    }
+    const actualSha256 = createHash('sha256').update(bytes).digest('hex');
+    if (actualSha256 !== row.photoSha256) {
+      throw new BadRequestException(
+        'Uploaded photo bytes do not match the SHA-256 hash recorded when the photo was taken',
+      );
+    }
+
+    const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg';
+    await this.db
+      .update(returns)
+      .set({ photoUrl: `data:${mime};base64,${cleaned}` })
+      .where(eq(returns.id, returnId));
+
+    return this.getById(returnId);
+  }
+
   async getById(id: string): Promise<ReturnResponse> {
     const [row] = await this.db
       .select({
         ret: returns,
         shopName: shops.name,
         productName: products.name,
+        claimStatus: supplierClaims.status,
       })
       .from(returns)
       .innerJoin(shops, eq(returns.shopId, shops.id))
       .innerJoin(products, eq(returns.productId, products.id))
+      .leftJoin(supplierClaims, eq(returns.claimId, supplierClaims.id))
       .where(eq(returns.id, id))
       .limit(1);
 
     if (!row) throw new NotFoundException(`Return ${id} was not found`);
     const names = await this.lookupSupplierNames(row.ret.supplierId ? [row.ret.supplierId] : []);
-    return this.toResponse(row.ret, row.shopName, row.productName, names);
+    return this.toResponse(row.ret, row.shopName, row.productName, names, row.claimStatus);
   }
 
   async list(query: ReturnListQuery): Promise<ReturnListResponse> {
@@ -370,10 +423,12 @@ export class ReturnsService implements ReturnsSyncHandler {
         ret: returns,
         shopName: shops.name,
         productName: products.name,
+        claimStatus: supplierClaims.status,
       })
       .from(returns)
       .innerJoin(shops, eq(returns.shopId, shops.id))
       .innerJoin(products, eq(returns.productId, products.id))
+      .leftJoin(supplierClaims, eq(returns.claimId, supplierClaims.id))
       .where(whereClause)
       .orderBy(desc(returns.returnedAt), desc(returns.receivedAt))
       .limit(query.pageSize)
@@ -385,7 +440,9 @@ export class ReturnsService implements ReturnsSyncHandler {
     const names = await this.lookupSupplierNames(supplierIds);
 
     return {
-      items: rows.map((r) => this.toResponse(r.ret, r.shopName, r.productName, names)),
+      items: rows.map((r) =>
+        this.toResponse(r.ret, r.shopName, r.productName, names, r.claimStatus),
+      ),
       page: query.page,
       pageSize: query.pageSize,
       total: countRow?.count ?? 0,
@@ -448,6 +505,7 @@ export class ReturnsService implements ReturnsSyncHandler {
     shopName: string,
     productName: string,
     supplierNames: ReadonlyMap<string, string>,
+    claimStatus: ReturnResponse['claimStatus'] | null,
   ): ReturnResponse {
     return {
       id: ret.id,
@@ -479,6 +537,7 @@ export class ReturnsService implements ReturnsSyncHandler {
       returnedAt: ret.returnedAt,
       receivedAt: ret.receivedAt,
       claimId: ret.claimId,
+      claimStatus: claimStatus ?? 'awaiting',
       quarantineActive: ret.quarantineExitedAt == null,
     };
   }

@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
-import { returns, supplierClaims } from '@jogylink/db';
+import { productSuppliers, returns, supplierClaims, suppliers } from '@jogylink/db';
 import {
   evaluateClaimTrigger,
   fromCents,
@@ -232,6 +232,135 @@ export class ClaimsService {
   }
 
   /**
+   * Records the owner's result for one return: claimed in full, not claimed, or only part claimed.
+   * A return that shares an open claim with others is split off first, so the rest of that claim
+   * stays open.
+   */
+  async recordReturnOutcome(
+    returnId: string,
+    dto: ResolveSupplierClaim,
+    ownerId: string,
+  ): Promise<SupplierClaimResponse> {
+    const prepared = await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(returns).where(eq(returns.id, returnId)).limit(1);
+      if (!row) throw new NotFoundException(`Return ${returnId} was not found`);
+
+      let supplierId = row.supplierId;
+      if (!supplierId) {
+        const [link] = await tx
+          .select({ supplierId: productSuppliers.supplierId })
+          .from(productSuppliers)
+          .where(eq(productSuppliers.productId, row.productId))
+          .orderBy(desc(productSuppliers.isPreferred))
+          .limit(1);
+        if (link) {
+          supplierId = link.supplierId;
+        } else {
+          await tx
+            .insert(suppliers)
+            .values({
+              code: 'UNASSIGNED',
+              name: 'No supplier on file',
+              deliveryMethod: 'doorstep',
+              leadTimeDays: 0,
+              isActive: false,
+            })
+            .onConflictDoNothing({ target: suppliers.code });
+          const [unassigned] = await tx
+            .select({ id: suppliers.id })
+            .from(suppliers)
+            .where(eq(suppliers.code, 'UNASSIGNED'))
+            .limit(1);
+          if (!unassigned) {
+            throw new BadRequestException(
+              'This product has no supplier, so the claim result cannot be saved.',
+            );
+          }
+          supplierId = unassigned.id;
+        }
+        await tx.update(returns).set({ supplierId }).where(eq(returns.id, returnId));
+      }
+
+      if (row.claimId) {
+        const [claim] = await tx
+          .select()
+          .from(supplierClaims)
+          .where(eq(supplierClaims.id, row.claimId))
+          .limit(1);
+        if (!claim) throw new NotFoundException(`Supplier claim ${row.claimId} was not found`);
+
+        const siblings = await tx
+          .select({
+            id: returns.id,
+            unitCostSnapshot: returns.unitCostSnapshot,
+            creditAmount: returns.creditAmount,
+          })
+          .from(returns)
+          .where(eq(returns.claimId, claim.id));
+
+        if (siblings.length === 1 && claim.status === 'claimed') {
+          return { claimId: claim.id, alreadyResolved: false };
+        }
+        if (siblings.length === 1) {
+          return { claimId: claim.id, alreadyResolved: true };
+        }
+        if (claim.status !== 'claimed') {
+          throw new ConflictException(
+            'This return shares a closed claim with other returns. Close those from Supplier claims.',
+          );
+        }
+
+        let remainingCents = 0;
+        let remainingEstimated = false;
+        for (const sibling of siblings) {
+          if (sibling.id === returnId) continue;
+          remainingCents += toCents(Number(sibling.unitCostSnapshot ?? sibling.creditAmount));
+          if (sibling.unitCostSnapshot == null) remainingEstimated = true;
+        }
+        await tx
+          .update(supplierClaims)
+          .set({
+            totalClaimedCost: centsToDecimal(remainingCents),
+            isCostEstimated: remainingEstimated,
+          })
+          .where(and(eq(supplierClaims.id, claim.id), eq(supplierClaims.status, 'claimed')));
+        await tx.update(returns).set({ claimId: null }).where(eq(returns.id, returnId));
+      }
+
+      const costCents = toCents(Number(row.unitCostSnapshot ?? row.creditAmount));
+      const [claim] = await tx
+        .insert(supplierClaims)
+        .values({
+          supplierId,
+          status: 'claimed',
+          totalClaimedCost: centsToDecimal(costCents),
+          isCostEstimated: row.unitCostSnapshot == null,
+          triggerReason: 'manual',
+          createdBy: ownerId,
+        })
+        .returning();
+
+      const attached = await tx
+        .update(returns)
+        .set({ claimId: claim!.id })
+        .where(and(eq(returns.id, returnId), isNull(returns.claimId)))
+        .returning({ id: returns.id });
+      if (attached.length !== 1) {
+        throw new ConflictException('This return was updated at the same time. Refresh and try again.');
+      }
+      return { claimId: claim!.id, alreadyResolved: false };
+    });
+
+    if (prepared.alreadyResolved) return this.replaceResolvedOutcome(prepared.claimId, dto);
+    if (this.quarantineStock) {
+      await this.db.transaction(async (tx) => {
+        await this.quarantineStock!.moveReturnsToQuarantine([returnId], tx);
+      });
+    }
+    return this.resolveClaim(prepared.claimId, dto);
+  }
+
+  /**
    * Resolves an open claim after the owner speaks with the supplier, records any unrecovered loss,
    * and clears all linked returns out of quarantine regardless of outcome.
    */
@@ -424,6 +553,53 @@ export class ClaimsService {
       totalRecovered: fromCents(grandRecoveredCents),
       totalLoss: fromCents(grandLossCents),
     };
+  }
+
+  /** Changes the result on a claim that is already closed and holds only this return. */
+  private async replaceResolvedOutcome(
+    claimId: string,
+    dto: ResolveSupplierClaim,
+  ): Promise<SupplierClaimResponse> {
+    const [claim] = await this.db
+      .select()
+      .from(supplierClaims)
+      .where(eq(supplierClaims.id, claimId))
+      .limit(1);
+    if (!claim) throw new NotFoundException(`Supplier claim ${claimId} was not found`);
+
+    const totalCents = toCents(Number(claim.totalClaimedCost));
+    const recoveredCents = toCents(dto.recoveredAmount);
+    if (dto.status === 'recovered' && recoveredCents !== totalCents) {
+      throw new BadRequestException(
+        `A fully recovered claim must recover the full claimed cost (${claim.totalClaimedCost})`,
+      );
+    }
+    if (dto.status === 'rejected' && recoveredCents !== 0) {
+      throw new BadRequestException('A rejected claim must have a recovered amount of 0');
+    }
+    if (dto.status === 'partial' && (recoveredCents <= 0 || recoveredCents >= totalCents)) {
+      throw new BadRequestException(
+        `A partial recovery must be greater than 0 and less than ${claim.totalClaimedCost}`,
+      );
+    }
+
+    const [updated] = await this.db
+      .update(supplierClaims)
+      .set({
+        status: dto.status,
+        recoveredAmount: centsToDecimal(recoveredCents),
+        lossAmount: centsToDecimal(totalCents - recoveredCents),
+        outcomeNote: dto.outcomeNote.trim(),
+        resolvedAt: claim.resolvedAt ?? new Date(),
+      })
+      .where(eq(supplierClaims.id, claimId))
+      .returning();
+    if (!updated) throw new NotFoundException(`Supplier claim ${claimId} was not found`);
+
+    const names = this.batchLookup?.resolveSupplierNames
+      ? await this.batchLookup.resolveSupplierNames([updated.supplierId])
+      : new Map<string, string>();
+    return this.toClaimResponse(updated, 1, names.get(updated.supplierId) ?? null);
   }
 
   private toClaimResponse(

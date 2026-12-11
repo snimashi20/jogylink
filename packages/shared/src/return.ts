@@ -319,6 +319,11 @@ export const ReturnResponseSchema = z.object({
   /** Authoritative server timestamp when the event was received. */
   receivedAt: z.coerce.date(),
   claimId: z.string().uuid().nullable(),
+  /**
+   * `awaiting` until the owner records a result. `claimed` means a claim is open.
+   * `recovered`, `partial`, and `rejected` are the owner's decision for this return.
+   */
+  claimStatus: z.enum(['awaiting', 'claimed', 'recovered', 'partial', 'rejected']),
   quarantineActive: z.boolean(),
 });
 export type ReturnResponse = z.infer<typeof ReturnResponseSchema>;

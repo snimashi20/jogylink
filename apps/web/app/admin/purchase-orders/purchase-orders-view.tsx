@@ -213,7 +213,7 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
           </p>
         </div>
         <Link
-          href="/purchase-orders/reorder"
+          href="/admin/purchase-orders/reorder"
           className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-3 text-body font-semibold text-charcoal hover:bg-cream"
         >
           What to reorder
@@ -259,7 +259,7 @@ export function PurchaseOrdersView({ initialOrders }: PurchaseOrdersViewProps) {
             description="Orders appear here after you phone a supplier from the reorder screen."
             action={
               <Link
-                href="/purchase-orders/reorder"
+                href="/admin/purchase-orders/reorder"
                 className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-3 text-body font-semibold text-charcoal hover:bg-cream"
               >
                 What to reorder

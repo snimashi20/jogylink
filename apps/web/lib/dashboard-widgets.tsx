@@ -6,6 +6,7 @@ import type { DateRange } from './date-range';
 import { CashCollectedWidget, TodaysSalesWidget } from '../components/m5-dashboard-widgets';
 import { NewWebsiteOrdersWidget } from '../components/m8-widgets';
 import { StockValueWidget } from '../components/m2-dashboard-widgets';
+import { BelowReorderWidget, ExpiringSoonWidget } from '../components/m3-dashboard-widgets';
 import { StockLocationSplitWidget } from '../components/m4-dashboard-widgets';
 import { QuarantineValueWidget, ReturnsAwaitingClaimWidget } from '../components/returns-widgets';
 
@@ -54,8 +55,18 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     owner: 'M5',
     render: (range) => <CashCollectedWidget range={range} />,
   },
-  comingSoon('expiring-soon', 'Expiring soon', 'M3', 'calendar-clock', 'act'),
-  comingSoon('below-reorder', 'Below reorder level', 'M3', 'package-search', 'watch'),
+  {
+    id: 'expiring-soon',
+    title: 'Expiring soon',
+    owner: 'M3',
+    render: () => <ExpiringSoonWidget />,
+  },
+  {
+    id: 'below-reorder',
+    title: 'Below reorder level',
+    owner: 'M3',
+    render: () => <BelowReorderWidget />,
+  },
   {
     id: 'stock-value',
     title: 'Stock value on hand',

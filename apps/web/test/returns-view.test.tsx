@@ -40,12 +40,17 @@ const SAMPLE_RETURN: ReturnResponse = {
   returnedAt: new Date('2026-12-04T08:00:00.000Z'),
   receivedAt: new Date('2026-12-04T08:45:00.000Z'),
   claimId: null,
+  claimStatus: 'awaiting',
   quarantineActive: true,
 };
 
 describe('ReturnsView (A10)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(clientApi.callApi).mockImplementation(async (_method, path) => {
+      if (path === '/returns/claims') return [];
+      return { items: [], page: 1, pageSize: 25, total: 0 };
+    });
   });
 
   it('renders C12 EmptyState when no returns exist yet', () => {
@@ -55,9 +60,13 @@ describe('ReturnsView (A10)', () => {
 
   it('queries the server when filtering, shows signer details, and opens the verified photo modal', async () => {
     const user = userEvent.setup();
-    vi.mocked(clientApi.callApi)
-      .mockResolvedValueOnce({ items: [], page: 1, pageSize: 25, total: 0 })
-      .mockResolvedValueOnce({ items: [SAMPLE_RETURN], page: 1, pageSize: 25, total: 1 });
+    vi.mocked(clientApi.callApi).mockImplementation(async (_method, path) => {
+      if (path === '/returns/claims') return [];
+      if (String(path).includes('reason=expired')) {
+        return { items: [], page: 1, pageSize: 25, total: 0 };
+      }
+      return { items: [SAMPLE_RETURN], page: 1, pageSize: 25, total: 1 };
+    });
 
     render(
       <ReturnsView initialReturns={{ items: [SAMPLE_RETURN], page: 1, pageSize: 25, total: 1 }} />,
@@ -79,6 +88,44 @@ describe('ReturnsView (A10)', () => {
     await user.click(screen.getAllByRole('button', { name: 'View photo' })[0]!);
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(new RegExp('a'.repeat(24)))).toBeInTheDocument();
+  });
+
+  it('shows the saved part amount again, not the full claim cost', async () => {
+    const user = userEvent.setup();
+    const row: ReturnResponse = {
+      ...SAMPLE_RETURN,
+      claimId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      claimStatus: 'partial',
+      creditAmount: 270,
+      unitCostSnapshot: 270,
+      isCostEstimated: false,
+    };
+    const claim: SupplierClaimResponse = {
+      id: row.claimId!,
+      supplierId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      supplierName: 'Ruhunu Sweet Producers',
+      status: 'partial',
+      totalClaimedCost: 270,
+      isCostEstimated: false,
+      recoveredAmount: 100,
+      lossAmount: 170,
+      triggerReason: 'manual',
+      outcomeNote: 'Supplier paid half',
+      claimedAt: new Date('2026-12-04T10:00:00.000Z'),
+      resolvedAt: new Date('2026-12-04T11:00:00.000Z'),
+      returnCount: 1,
+    };
+    vi.mocked(clientApi.callApi).mockImplementation(async (_method, path) => {
+      if (path === '/returns/claims') return [claim];
+      return { items: [row], page: 1, pageSize: 25, total: 1 };
+    });
+
+    render(<ReturnsView initialReturns={{ items: [row], page: 1, pageSize: 25, total: 1 }} />);
+
+    expect((await screen.findAllByText('Got Rs 100.00 of Rs 270.00')).length).toBeGreaterThan(0);
+
+    await user.click(screen.getAllByRole('button', { name: 'Change result' })[0]!);
+    expect(screen.getByRole('textbox', { name: /Amount the supplier paid/ })).toHaveValue('100.00');
   });
 });
 
@@ -142,7 +189,7 @@ describe('ClaimsView (Supplier Claims & Outcomes)', () => {
       />,
     );
 
-    expect(screen.getByText(/Waiting for supplier data \(M2\): 2 returns/i)).toBeVisible();
+    expect(screen.queryByText(/Waiting for supplier data/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Call supplier now/i)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Log supplier claim' }));

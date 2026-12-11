@@ -76,7 +76,7 @@ export interface ReturnInput {
   saleUuid?: string | null;
   saleLineNo?: number | null;
   returnUnit: UnitType;
-  /** Pieces, or grams for a weight product. */
+  /** Pieces, loose pieces from an opened pack, or grams for a weight product. */
   quantityReturned: number;
   /**
    * Pack size, for a part-pack return only. Never guessed: M7 sends it when `product` carries
@@ -90,7 +90,7 @@ export interface ReturnInput {
   /** Why it came back. `other` must be explained in `note`. */
   reason: ReturnReason;
   note?: string | null;
-  /** Where the evidence photo sits on the device, if one was taken. */
+  /** Where the evidence photo sits on the device until upload; never sent to the server. */
   photoPath?: string | null;
   /**
    * SHA-256 of that photo, lowercase hex. The server re-hashes the uploaded file and compares,

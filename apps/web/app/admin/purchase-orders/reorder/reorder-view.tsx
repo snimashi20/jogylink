@@ -85,7 +85,7 @@ export function ReorderView({ data, openAlerts, suppliers = {} }: ReorderViewPro
           </p>
         </div>
         <Link
-          href="/purchase-orders"
+          href="/admin/purchase-orders"
           className="inline-flex h-9 items-center rounded-control border border-charcoal bg-white px-3 text-body font-semibold text-charcoal hover:bg-cream"
         >
           Purchase orders
@@ -175,7 +175,7 @@ function PlacedNotice({ group, placed }: { group: ReorderSupplierGroup; placed: 
         </p>
       ) : null}
       <Link
-        href="/purchase-orders"
+        href="/admin/purchase-orders"
         className="mt-3 inline-block text-body font-semibold text-brand-deep hover:underline"
       >
         View purchase orders

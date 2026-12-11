@@ -1,18 +1,27 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
-import { getPosBillingRepository, type PosShopSummary } from '../../../src/billing/repository';
 import { Button } from '../../../src/components/Button';
+import { usePosReturnsRuntime, type PosReturnShopOption } from '../../../src/returns/runtime';
 import { theme } from '../../../src/theme';
 
 /** Picks the shop handing goods back, then opens the return form for it. */
 export default function ReturnShopSelectRoute() {
   const router = useRouter();
-  const [shops, setShops] = useState<PosShopSummary[]>([]);
+  const runtime = usePosReturnsRuntime();
+  const [shops, setShops] = useState<PosReturnShopOption[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    void getPosBillingRepository().getRouteShops().then(setShops);
-  }, []);
+    if (!runtime) return;
+    void runtime
+      .getShops()
+      .then((loaded) => {
+        setShops([...loaded]);
+        setProblem(loaded.length === 0 ? 'No shops came back from the server.' : null);
+      })
+      .catch(() => setProblem('Could not load shops. Check the connection and try again.'));
+  }, [runtime]);
 
   return (
     <ScrollView
@@ -25,6 +34,9 @@ export default function ReturnShopSelectRoute() {
       >
         Return from which shop?
       </Text>
+      {problem ? (
+        <Text style={{ fontSize: 17, color: theme.colors.muted }}>{problem}</Text>
+      ) : null}
       {shops.map((shop) => (
         <Button
           key={shop.id}
