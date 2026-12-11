@@ -45,9 +45,16 @@ describe('orderSmsText', () => {
   });
 
   it('sends nothing for in-between steps, to keep SMS costs down', () => {
-    for (const status of ['confirmed', 'packed', 'in_transit', 'delivered', 'returned'] as const) {
+    for (const status of ['confirmed', 'packed', 'in_transit', 'returned'] as const) {
       expect(orderSmsText(order({ status }), URL)).toBeNull();
     }
+  });
+
+  it('thanks the customer on delivery and links to the rating form, in one SMS', () => {
+    const text = orderSmsText(order({ status: 'delivered' }), URL)!;
+    expect(text).toContain('delivered');
+    expect(text).toContain(URL);
+    expect(text.length).toBeLessThanOrEqual(160);
   });
 });
 

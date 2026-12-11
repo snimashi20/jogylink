@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  WebOrderFeedbackCreateSchema,
   WebOrderCodCashUpdateSchema,
   WebOrderCourierUpdateSchema,
   WebOrderCreateSchema,
@@ -19,6 +20,10 @@ import {
   WebOrderStatusUpdateSchema,
   WebOrderTrackQuerySchema,
   type CodCashSummaryResponse,
+  type CustomerProblem,
+  type WebOrderFeedback,
+  type WebOrderFeedbackCreate,
+  type WebOrderFeedbackState,
   type WebOrderCodCashUpdate,
   type WebOrderCourierUpdate,
   type WebOrderCreate,
@@ -33,6 +38,8 @@ import {
 import { Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PublicRateLimitGuard, RateLimit } from './public-rate-limiter';
+import { WebOrderFeedbackService } from './web-order-feedback.service';
+import { WebOrderProblemsService } from './web-order-problems.service';
 import { WebOrdersService } from './web-orders.service';
 
 /**
@@ -43,12 +50,19 @@ import { WebOrdersService } from './web-orders.service';
  *   GET   /api/web-orders/:id           owner    one order (A8)
  *   PATCH /api/web-orders/:id/status    owner    move the order on (A8)
  *   PATCH /api/web-orders/:id/courier   owner    correct courier details after handover (A8)
+ *   GET   /api/web-orders/feedback?token=  public  can the customer rate it, and what they gave (W7)
+ *   POST  /api/web-orders/feedback      public   rate a delivered order, once (W7)
+ *   GET   /api/web-orders/track/problems?token=  public  the customer's reported problems (W7)
  *   GET   /api/web-orders/cod-cash      owner    COD cash: to collect, owed by courier, paid (A8)
  *   PATCH /api/web-orders/:id/cod-cash  owner    mark COD cash collected, then paid to Jogy (A8)
  */
 @Controller('web-orders')
 export class WebOrdersController {
-  constructor(@Inject(WebOrdersService) private readonly orders: WebOrdersService) {}
+  constructor(
+    @Inject(WebOrdersService) private readonly orders: WebOrdersService,
+    @Inject(WebOrderFeedbackService) private readonly feedback: WebOrderFeedbackService,
+    @Inject(WebOrderProblemsService) private readonly problems: WebOrderProblemsService,
+  ) {}
 
   @Public()
   @UseGuards(PublicRateLimitGuard)
@@ -70,6 +84,41 @@ export class WebOrdersController {
     @Query(new ZodValidationPipe(WebOrderTrackQuerySchema)) query: WebOrderTrackQuery,
   ): Promise<WebOrderTrackResponse> {
     return this.orders.track(query.token);
+  }
+
+  // Declared before ':id' so "feedback" is never read as an order id. Same budget as tracking:
+  // the token is long and random, so guessing one is not a way in.
+  @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('track')
+  @Get('feedback')
+  feedbackState(
+    @Query(new ZodValidationPipe(WebOrderTrackQuerySchema)) query: WebOrderTrackQuery,
+  ): Promise<WebOrderFeedbackState> {
+    return this.feedback.state(query.token);
+  }
+
+  // Declared here, before ':id' and before M8's owner-only problems controller, so
+  // "track/problems" is never read as an order id. Same budget as tracking.
+  @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('track')
+  @Get('track/problems')
+  customerProblems(
+    @Query(new ZodValidationPipe(WebOrderTrackQuerySchema)) query: WebOrderTrackQuery,
+  ): Promise<CustomerProblem[]> {
+    return this.problems.forCustomer(query.token);
+  }
+
+  @Public()
+  @UseGuards(PublicRateLimitGuard)
+  @RateLimit('track')
+  @Post('feedback')
+  @HttpCode(201)
+  giveFeedback(
+    @Body(new ZodValidationPipe(WebOrderFeedbackCreateSchema)) body: WebOrderFeedbackCreate,
+  ): Promise<WebOrderFeedback> {
+    return this.feedback.give(body);
   }
 
   @Roles('owner')

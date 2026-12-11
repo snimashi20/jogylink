@@ -40,8 +40,15 @@ export function orderSmsText(order: OrderRow, trackUrl: string): string | null {
       );
     case 'cancelled':
       return `Jogy Products: order ${n} was cancelled. Contact us if you did not expect this.`;
+    case 'delivered':
+      // About this order only (no offer), so it needs no promotional consent. The same private
+      // link opens the rating form on the tracking page.
+      return firstThatFits(
+        `Jogy Products: order ${n} delivered. Thank you! Tell us how it was: ${trackUrl}`,
+        `Jogy Products: order ${n} delivered. Rate it: ${trackUrl}`,
+      );
     default:
-      // Confirmed, packed, in transit, delivered, returned: shown on the tracking page only,
+      // Confirmed, packed, in transit, returned: shown on the tracking page only,
       // to keep SMS costs down.
       return null;
   }
@@ -64,6 +71,21 @@ function courierText(order: OrderRow, trackUrl: string, verb: string, short: str
     `Jogy Products: order ${n} ${short} ${order.trackingNumber}. Track: ${trackUrl}`,
     `Jogy Products: order ${n} is with the courier. Track: ${trackUrl}`,
   );
+}
+
+/** Sent when the owner marks a customer's problem as settled (A8, "Record a problem"). */
+export function problemDoneSmsText(
+  orderNumber: string,
+  problem: { resolution: 'refund' | 'replacement'; refundAmount: number | null },
+): string {
+  if (problem.resolution === 'refund') {
+    const amount = (problem.refundAmount ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `Jogy Products: we have refunded Rs ${amount} for order ${orderNumber}. Sorry for the trouble, and thank you for telling us.`;
+  }
+  return `Jogy Products: a replacement for order ${orderNumber} is on its way to you, free of charge. Sorry for the trouble.`;
 }
 
 /**
@@ -91,6 +113,14 @@ export class OrderSms {
   /** The SMS for a courier correction (see courierChangedSmsText). */
   async notifyCourierChanged(order: OrderRow): Promise<void> {
     await this.send(order, () => courierChangedSmsText(order, this.trackUrl(order)));
+  }
+
+  /** The customer's problem with a delivered order is settled (refund sent or replacement sent). */
+  async notifyProblemDone(
+    order: OrderRow,
+    problem: { resolution: 'refund' | 'replacement'; refundAmount: number | null },
+  ): Promise<void> {
+    await this.send(order, () => problemDoneSmsText(order.orderNumber, problem));
   }
 
   /**
