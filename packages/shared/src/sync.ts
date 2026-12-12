@@ -20,7 +20,7 @@ import { UnitTypeSchema } from './product';
  * well and never treats `createdAt` as authoritative.
  */
 
-export const SyncEventTypeSchema = z.enum(['sale', 'return', 'payment']);
+export const SyncEventTypeSchema = z.enum(['sale', 'return', 'payment', 'route_reconciliation']);
 export type SyncEventType = z.infer<typeof SyncEventTypeSchema>;
 
 /**

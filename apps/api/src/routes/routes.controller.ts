@@ -33,6 +33,11 @@ export class RoutesController {
     return this.routes.list(query);
   }
 
+  @Get(':id/loading-suggestion')
+  loadingSuggestion(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.routes.loadingSuggestion(id);
+  }
+
   @Get(':id')
   get(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.routes.get(id);

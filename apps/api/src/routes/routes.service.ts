@@ -1,6 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, count, eq, ilike, inArray, or } from 'drizzle-orm';
-import { routes, shops } from '@jogylink/db';
+import { and, count, eq, gte, ilike, inArray, lte, or, sum } from 'drizzle-orm';
+import { routes, sales, saleLines, shops } from '@jogylink/db';
 import type {
   ReplaceRouteShops,
   RouteCreate,
@@ -10,6 +10,9 @@ import type {
   RouteUpdate,
 } from '@jogylink/shared';
 import { DB, type Db } from '../db/db.module';
+import { StockService } from '../stock/stock.service';
+import type { LorryLoadSuggestion } from '@jogylink/shared';
+import { calculateLorryLoadSuggestion } from '@jogylink/shared';
 
 type RouteRecord = typeof routes.$inferSelect;
 type ShopRecord = typeof shops.$inferSelect;
@@ -30,7 +33,10 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class RoutesService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(StockService) private readonly stock: StockService,
+  ) {}
 
   async list(query: RouteListQuery) {
     const filters = [];
@@ -74,6 +80,79 @@ export class RoutesService {
     };
   }
 
+  /**
+   * History-only suggestion for one route visit. Uses completed, non-reversed sales from the
+   * trailing seven days as one run's demand. Pending shop orders are not modeled yet and are zero.
+   */
+  async loadingSuggestion(id: string): Promise<{
+    routeId: string;
+    windowStart: Date;
+    windowEnd: Date;
+    pendingOrdersIncluded: false;
+    suggestions: LorryLoadSuggestion[];
+  }> {
+    const [route] = await this.db.select().from(routes).where(eq(routes.id, id)).limit(1);
+    if (!route) throw new NotFoundException('Route not found');
+    if (!route.isActive)
+      throw new ConflictException('Cannot prepare loading for an inactive route');
+
+    const assignedShops = await this.db
+      .select({ id: shops.id })
+      .from(shops)
+      .where(and(eq(shops.routeId, id), eq(shops.isActive, true)));
+    const windowEnd = new Date();
+    const windowStart = new Date(windowEnd.getTime() - 7 * 24 * 60 * 60 * 1000);
+    if (assignedShops.length === 0)
+      return { routeId: id, windowStart, windowEnd, pendingOrdersIncluded: false, suggestions: [] };
+
+    const shopIds = assignedShops.map((shop) => shop.id);
+    const history = await this.db
+      .select({
+        shopId: sales.shopId,
+        productId: saleLines.productId,
+        quantity: sum(saleLines.qty),
+      })
+      .from(saleLines)
+      .innerJoin(sales, eq(saleLines.saleId, sales.id))
+      .where(
+        and(
+          inArray(sales.shopId, shopIds),
+          eq(sales.status, 'completed'),
+          gte(sales.soldAt, windowStart),
+          lte(sales.soldAt, windowEnd),
+        ),
+      )
+      .groupBy(sales.shopId, saleLines.productId);
+
+    const stockRows = await this.stock.listBalances({});
+    const byProduct = new Map<string, Map<string, number>>();
+    for (const row of history) {
+      if (!byProduct.has(row.productId)) byProduct.set(row.productId, new Map());
+      const demands = byProduct.get(row.productId)!;
+      demands.set(row.shopId, Number(row.quantity ?? 0));
+    }
+
+    const suggestions = calculateLorryLoadSuggestion({
+      products: [...byProduct.entries()].map(([productId, demandByShop]) => {
+        const productStock = stockRows.filter((row) => row.productId === productId && !row.held);
+        return {
+          productId,
+          shopDemands: [...demandByShop.entries()].map(([shopId, expectedQty]) => ({
+            shopId,
+            expectedQty,
+          })),
+          pendingOrderQty: 0,
+          currentLorryQty: productStock
+            .filter((row) => row.location === 'LORRY')
+            .reduce((total, row) => total + row.quantity, 0),
+          availableStoreQty: productStock
+            .filter((row) => row.location === 'STORE')
+            .reduce((total, row) => total + row.available, 0),
+        };
+      }),
+    });
+    return { routeId: id, windowStart, windowEnd, pendingOrdersIncluded: false, suggestions };
+  }
   async create(input: RouteCreate): Promise<RouteResponse> {
     try {
       const [row] = await this.db
