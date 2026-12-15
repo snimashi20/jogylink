@@ -10,6 +10,10 @@ const ADMIN_PAGES = ['batches', 'suppliers', 'inventory', 'alerts', 'purchase-or
 const nextConfig: NextConfig = {
   // @jogylink/ui ships TypeScript source, so Next compiles it together with the app.
   transpilePackages: ['@jogylink/ui'],
+  // SEO (M8): always put the <title> and <meta name="description"> in the <head>. Next 15 otherwise
+  // streams metadata into the <body> for some visitors (Googlebot among them), and Lighthouse's
+  // SEO audit only reads the <head>. Matching every user agent turns that streaming off.
+  htmlLimitedBots: /.*/,
   // The shop's home page is /shop (the owner's admin is at /admin). Without this, a customer
   // or a search engine opening the bare address would get a 404.
   async redirects() {
